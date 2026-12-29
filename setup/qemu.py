@@ -27,8 +27,9 @@ class QemuError(RuntimeError):
 
 
 def qemu_args(*, run_dir, disk=None, disk_format="raw", floppy=None, cdrom=None, boot="c", memory_mb=16,
-              cpu="pentium", gdb_port=None, no_reboot=False):
-    """The command line of the reference PC: no display, no network."""
+              cpu="pentium", gdb_port=None, no_reboot=False, disk_snapshot=False):
+    """The command line of the reference PC: no display, no network.
+    disk_snapshot: writes to the disk go to a temporary layer."""
     run_dir = pathlib.Path(run_dir)
     args = ["qemu-system-i386", "-M", "pc", "-accel", "tcg", "-cpu", cpu, "-m", str(memory_mb), "-smp", "1",
             "-vga", "std", "-nic", "none", "-display", "none",
@@ -37,7 +38,7 @@ def qemu_args(*, run_dir, disk=None, disk_format="raw", floppy=None, cdrom=None,
             "-pidfile", str(run_dir / "qemu.pid"),
             "-D", str(run_dir / "qemu.log")]
     if disk is not None:
-        args += ["-drive", f"file={disk},format={disk_format},if=ide,index=0"]
+        args += ["-drive", f"file={disk},format={disk_format},if=ide,index=0" + (",snapshot=on" if disk_snapshot else "")]
     if cdrom is not None:
         args += ["-drive", f"file={cdrom},format=raw,media=cdrom,if=ide,index=2,readonly=on"]
     if floppy is not None:
@@ -328,13 +329,14 @@ class Machine:
 
     def int_trace(self, action, vectors=(0x21, 0x2F, 0x31), limit=200):
         log = self.run_dir / "int.log"
-        with self.qmp() as qmp:
-            if action == "start":
-                log.unlink(missing_ok=True)
+        if action == "start":
+            log.unlink(missing_ok=True)
+            with self.qmp() as qmp:
                 qmp.hmp(f"logfile {log}")
                 qmp.hmp("log int")
-                return "tracing interrupts"
-            if action == "stop":
+            return "tracing interrupts"
+        if action == "stop":
+            with self.qmp() as qmp:
                 qmp.hmp("log none")
         if not log.exists():
             return ""

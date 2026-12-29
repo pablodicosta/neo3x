@@ -2,6 +2,7 @@
 """The reference VM: real Windows 3.1 (or any DOS disk) under QEMU, driven
 with text in and text out, to measure what neo3x has to do.
 
+    refvm.py launch --machine DIR      the reference VM of a neo3x machine
     refvm.py launch [--disk IMG] [--floppy IMG] [--boot a|c] [--gdb PORT]
     refvm.py screen [--png FILE]       exact text (text mode) or OCR
     refvm.py wait TEXT [--timeout S]   until TEXT (a regular expression) shows
@@ -13,9 +14,11 @@ with text in and text out, to measure what neo3x has to do.
     refvm.py status | quit
 
 The disk is never written: launch puts a qcow2 layer over it in the run
-folder (default build/refvm), which also holds the snapshots.
+folder (default build/refvm), which also holds the snapshots; launching
+another disk starts a new layer.
 """
 import argparse
+import json
 import os
 import pathlib
 import re
@@ -35,15 +38,29 @@ def machine(args):
     return qemu.Machine(args.run)
 
 
+def layer_base(layer):
+    """The disk a qcow2 layer was made over, or None."""
+    done = subprocess.run(["qemu-img", "info", "--output=json", "-U", str(layer)], capture_output=True, text=True)
+    if done.returncode:
+        return None
+    info = json.loads(done.stdout)
+    return info.get("full-backing-filename") or info.get("backing-filename")
+
+
 def launch(args):
     qemu.require_tools()
     run = pathlib.Path(args.run)
     run.mkdir(parents=True, exist_ok=True)
+    if args.machine:
+        reference = pathlib.Path(args.machine) / "reference"
+        args.disk = args.disk or str(reference / "disk.img")
+        args.floppy = args.floppy or str(reference / "boot.img")
+        args.boot = args.boot or "a"
     disk = None
     if args.disk:
         base = pathlib.Path(args.disk).resolve()
         layer = run / "layer.qcow2"
-        if args.fresh or not layer.exists():
+        if args.fresh or not layer.exists() or layer_base(layer) != str(base):
             layer.unlink(missing_ok=True)
             fmt = "qcow2" if base.suffix == ".qcow2" else "raw"
             subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-b", str(base), "-F", fmt, str(layer)],
@@ -130,6 +147,7 @@ def build_parser():
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("launch")
+    p.add_argument("--machine", help="a neo3x machine folder: boots its reference disk and floppy")
     p.add_argument("--disk")
     p.add_argument("--floppy")
     p.add_argument("--boot", choices=("a", "c"))

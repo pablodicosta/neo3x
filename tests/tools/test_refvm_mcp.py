@@ -24,6 +24,11 @@ class Protocol(unittest.TestCase):
         build = refvm_mcp.TOOLS["press_keys"][2]
         self.assertEqual(build({"keys": "alt-f r"}), ["keys", "alt-f r"])
 
+    def test_launch_of_a_machine(self):
+        build = refvm_mcp.TOOLS["launch"][2]
+        self.assertEqual(build({"machine": "m"}), ["launch", "--machine", "m"])
+        self.assertEqual(build({"disk": "d.img", "fresh": True}), ["launch", "--disk", "d.img", "--fresh"])
+
     def test_unknown_tool(self):
         reply = refvm_mcp.handle({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "nope"}})
         self.assertEqual(reply["error"]["code"], -32602)

@@ -28,11 +28,12 @@ _BOOL = {"type": "boolean"}
 
 # name -> (description, input schema, argv builder)
 TOOLS = {
-    "launch": ("Boot the reference VM: --disk image (never written; a qcow2 layer takes the writes) and/or a "
-               "boot floppy. Optional gdbstub port.",
-               _schema({"disk": _STR, "floppy": _STR, "boot": {"type": "string", "enum": ["a", "c"]},
+    "launch": ("Boot the reference VM: a neo3x machine folder (its reference disk and floppy), or a disk image "
+               "(never written; a qcow2 layer takes the writes) and/or a boot floppy. Optional gdbstub port.",
+               _schema({"machine": _STR, "disk": _STR, "floppy": _STR, "boot": {"type": "string", "enum": ["a", "c"]},
                         "memory_mb": _INT, "gdb_port": _INT, "fresh": _BOOL}),
-               lambda a: ["launch"] + (["--disk", a["disk"]] if a.get("disk") else [])
+               lambda a: ["launch"] + (["--machine", a["machine"]] if a.get("machine") else [])
+               + (["--disk", a["disk"]] if a.get("disk") else [])
                + (["--floppy", a["floppy"]] if a.get("floppy") else []) + (["--boot", a["boot"]] if a.get("boot") else [])
                + (["--memory", str(a["memory_mb"])] if a.get("memory_mb") else [])
                + (["--gdb", str(a["gdb_port"])] if a.get("gdb_port") else []) + (["--fresh"] if a.get("fresh") else [])),
