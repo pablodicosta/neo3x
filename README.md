@@ -17,10 +17,18 @@ milestone by milestone; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Building
 
 Needs Linux on x86-64, CMake, Ninja, a C++20 compiler, nasm, SDL2 and
-Unicorn; the installer needs Python 3, QEMU, mtools and tesseract.
+Unicorn; the installer needs Python 3, QEMU, mtools, nasm and tesseract.
 
     make          # build into build/
     make test     # build and run the tests
+
+## Installing Windows 3.1
+
+    python3 -I setup/neo3x_setup.py "path/to/the/Windows 3.1 disks"
+
+Takes floppy images, a folder of them, the disks' files, or an installed
+WINDOWS folder; runs Windows Setup unattended on FreeDOS (downloaded once)
+in QEMU, in about a minute. See [docs/INSTALLER.md](docs/INSTALLER.md).
 
 ## License
 

@@ -11,6 +11,7 @@ Real Windows 3.1 (or any DOS disk) under QEMU TCG, without a display. The
 disk image is never written; `launch` puts a qcow2 layer over it in the run
 folder (default `build/refvm`), which also keeps the snapshots.
 
+    python3 -I tools/refvm.py launch --machine DIR   # a neo3x machine's reference VM
     python3 -I tools/refvm.py launch --disk REF.img [--floppy BOOT.img] [--gdb 1234]
     python3 -I tools/refvm.py wait 'Program Manager' --timeout 120
     python3 -I tools/refvm.py screen            # exact text in a text mode, OCR in graphics
@@ -32,9 +33,10 @@ The same tools are an MCP server (`tools/refvm_mcp.py`, registered in
 folder): `launch`, `screen_text`, `wait_for_text`, `type_text`, `press_keys`,
 `serial`, `snapshot`, `int_trace`, `status`, `quit`.
 
-The disk image of the reference VM comes from the installer (M1). Until then
-any DOS boot floppy works, e.g. a blank qcow2 disk plus a boot floppy with
-`--boot a`.
+The reference VM of a machine is made by the installer (docs/INSTALLER.md):
+`launch --machine DIR` boots it, and Windows 3.1 reaches Program Manager in
+about 5 seconds. Any DOS boot floppy works too, e.g. a blank qcow2 disk plus
+a boot floppy with `--boot a`.
 
 ## kmcp: instruction-level debugging of the reference VM
 

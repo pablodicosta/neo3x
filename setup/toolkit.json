@@ -1,0 +1,16 @@
+{
+  "freedos-kernel": {
+    "version": "2043 (FreeDOS 1.4)",
+    "url": "https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/base/kernel.zip",
+    "sha256": "43ed55fec6e795bb24e658302c7fae9eec9eb8dfeaba15734317b3f8302706d6",
+    "license": "GPL-2.0 (DOC/KERNEL/COPYING); its sources are in SOURCE/KERNEL/SOURCES.ZIP",
+    "use": "BIN/KERNL386.SYS boots the installer's floppies; boot/boot.asm from the sources becomes their boot sector"
+  },
+  "freedos-freecom": {
+    "version": "0.86a (FreeDOS 1.4)",
+    "url": "https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/base/freecom.zip",
+    "sha256": "3a7cfa03cce242031926cd67b69e1fd030d1c27127885d927629945f3137b6f0",
+    "license": "GPL-2.0; its sources are in SOURCE/FREECOM/SOURCES.ZIP",
+    "use": "BIN/COMMAND.COM runs Windows 3.1 Setup, and WIN /S in the reference VM"
+  }
+}

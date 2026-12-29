@@ -88,7 +88,7 @@ neo3x host (C++, one process)      native 16-bit CPU | real-mode via Unicorn | D
 ## Repo layout (CMake, C++20, SDL2, Unicorn, nasm; Python 3 installer)
 
 - `COPYING` (GPL-2.0), `NOTICE` (credits for adapted code)
-- `setup/`: `neo3x_setup.py` (CLI), `media.py` (detects image set, contents folder or installed folder), `floppy.py` (mtools), `shh.py` (SETUP.SHH writer), `qemu.py`, `toolkit.json` (pinned QEMU, mtools and FreeDOS files with hashes), `freedos/` (licenses)
+- `setup/`: `neo3x_setup.py` (CLI), `media.py` (detects image set, contents folder or installed folder), `fat.py` (mtools), `freedos.py` (boot floppies), `shh.py` (SETUP.SHH writer), `qemu.py`, `toolkit.py` and `toolkit.json` (the FreeDOS files, pinned by URL and SHA-256)
 - `src/cpu/`: `bridge.S`, `native_cpu.cpp` (enter/leave 16-bit PM, signals, virtual IF), `ldt.cpp`, `realmode.cpp` (Unicorn), `memory.cpp` (guest linear space)
 - `src/dpmi/`: `dpmi.cpp` (INT 31h 0000–000C, 0100–0102, 0200–0205, 0300–0305, 0400, 0500–0503, 0600–0703 no-ops, 0900–0902), `int2f.cpp` (1600h, 1680h, 1687h, 1689h, 168Ah → absent)
 - `src/dos/`: `dos.cpp` (INT 21h), `files.cpp` (host folder as C:, 8.3 names, case-insensitive), `process.cpp` (PSP, environment, DOS memory arena), `bios.cpp` (INT 11h/12h/1Ah)
@@ -105,9 +105,10 @@ neo3x host (C++, one process)      native 16-bit CPU | real-mode via Unicorn | D
    - Find the media: image files, a folder of images, a folder of disk contents (`DISKn` folders or merged), or an installed folder (which is imported directly).
    - For disks: merge all disk contents into `C:\W31SETUP` on a new raw FAT16 disk image (mtools).
    - Write `SETUP.SHH` for unattended Setup: `SETUP /H:` with VGA, PS/2 mouse, US keyboard, `C:\WINDOWS`, no tutorial.
-   - Boot FreeDOS (kernel, FreeCOM, HIMEMX) from a generated boot floppy in headless QEMU TCG. Progress is read from serial-port milestones and the screen text.
+   - Boot FreeDOS (kernel and FreeCOM; Setup brings its own XMS manager) from a generated boot floppy in headless QEMU TCG. Progress is read from serial-port milestones and the screen text.
    - `AUTOEXEC.BAT` runs Setup, then `ECHO NEO3X_SETUP_COMPLETE>COM1`.
-   - Extract `C:\WINDOWS` into `<machine>/drive_c`, generate the neo3x drivers there, and patch `SYSTEM.INI [boot]` (display/keyboard/mouse/system/sound/comm.drv), keeping `SYSTEM.INI.ORIG`.
+   - Extract `C:\WINDOWS` into `<machine>/drive_c`. (Generating the neo3x drivers there and patching `SYSTEM.INI [boot]` moved to M4, when the drivers exist.)
+   - Done: see docs/INSTALLER.md.
    - Keep the QEMU disk image as the **reference VM**: real Win3.1 under `WIN /S`, used to measure the answers neo3x must give.
 3. **M2 CPU and DPMI core:**
    - Native 16-bit PM entry and exit, the signal path, the LDT, virtual IF, Unicorn real mode and the mode switch at INT 2Fh 1687h.
@@ -118,7 +119,7 @@ neo3x host (C++, one process)      native 16-bit CPU | real-mode via Unicorn | D
    - Exit criterion: the trace shows KERNEL opening `SYSTEM.INI` and `system.drv`.
    - Measure the answers Standard mode (DOSX) gives in the reference VM, with fixture programs and `int_trace`.
 5. **M4 Driver framework, SYSTEM, KEYBOARD and MOUSE:**
-   - The NE generator and the trap dispatch.
+   - The NE generator and the trap dispatch. The installer then generates the drivers into `drive_c` and patches `SYSTEM.INI [boot]` (display/keyboard/mouse/system/sound/comm.drv), keeping `SYSTEM.INI.ORIG` (moved here from M1).
    - Timers:
      - SYSTEM.DRV entry points: CreateSystemTimer/KillSystemTimer, Enable/DisableSystemTimers, GetSystemMsecCount, InquireSystem.
      - The guest-thread timer signal and the simulated interrupt frame (push the flags and return address, call the callback, return through a host gate, restore).
@@ -158,7 +159,7 @@ Exit criterion for M0: `refvm.py launch` + `wait_for_text "Program Manager"` suc
 
 ## Risks to check first
 
-1. **Win3.1 Setup under FreeDOS with HIMEMX, including Setup's Standard-mode Windows phase.** Fallback: accept a user-supplied MS-DOS boot floppy.
+1. ~~**Win3.1 Setup under FreeDOS, including Setup's Standard-mode Windows phase.**~~ Works (M1): FreeDOS 1.4, Setup's own XMS manager, two questions answered from the screen (docs/INSTALLER.md).
 2. **Which kernel Standard mode loads on a 386** (expected: KRNL386), and what its bootstrap needs from DOSX. Trace this in the reference VM.
 3. **How Linux reports #NP and #SS** (SIGBUS?) and their error codes. Needed for discarded segments; check in M2.
 4. **PUSHF/POPF can't show the virtual IF.** Accepted, as in other DPMI hosts.

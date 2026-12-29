@@ -14,6 +14,16 @@ The files:
 - setup/qemu.py follows the design of Neo98's tools/setup_win98.py
   (QEMU without a display, serial milestones, screen text through a
   screendump and tesseract); the code is new and speaks QMP.
+- setup/toolkit.py and setup/toolkit.json follow Neo98's pinned toolkit
+  (tools/setup_toolkit.py, tools/setup_toolkit.json): third-party files
+  named by URL and SHA-256; the code is new.
+
+FreeDOS
+-------
+The installer downloads the FreeDOS 1.4 kernel and FreeCOM (GPL-2.0) from
+the FreeDOS repository on the user's machine, checks them against the
+SHA-256 in setup/toolkit.json and uses them to run Windows Setup. neo3x does
+not include them; their sources are in the same packages.
 
 Windows 3.1
 -----------

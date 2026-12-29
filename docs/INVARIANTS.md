@@ -20,5 +20,16 @@ is finished. Only the user changes or removes a line, or weakens its test.
 | Neither the disk nor the floppy given to the reference VM is ever written | `tests/vmtest_refvm.py` |
 | No block of 70 tokens or more appears twice in src/, setup/, tools/ or tests/, even with other names or constants; the detector finds such copies across files | `tests/tools/test_check_duplicates.py` |
 
-Still to add when M1 delivers the Windows 3.1 disk: the reference VM boots it
-and finds "Program Manager" on the screen.
+## M1: installer
+
+| Guarantee | Test |
+|---|---|
+| From the Windows 3.1 floppy images (a folder of them), the installer runs Setup unattended and makes a machine: `drive_c/WINDOWS` with every file of `REQUIRED` and the four program groups, `reference/disk.img` and `reference/boot.img`, `machine.json`, `setup.log` | `tests/vmtest_setup.py` |
+| The user's media are never written | `tests/vmtest_setup.py`, `tests/setup/test_media.py` |
+| The reference VM of a machine starts Windows 3.1 to Program Manager (`refvm launch --machine`), and its interrupt trace shows INT 21h and INT 31h calls; its disk is never written | `tests/vmtest_setup.py` |
+| An installed WINDOWS folder is imported unchanged, and starts | `tests/vmtest_setup.py` |
+| Media are found as image files, a folder of images, one folder per disk or one merged folder, whatever the case of the names; files that differ between disks, a missing disk (named) and versions other than 3.1 are refused | `tests/setup/test_media.py` |
+| The disk has one FAT16 partition at sector 63 with a correct CHS partition entry; files go in and out unchanged; floppies keep their boot code | `tests/setup/test_fat.py` |
+| Downloads are used only with the pinned SHA-256, and only once; FreeDOS comes from the pinned URLs unless another source is given (a base URL or a local folder), which must have the same files | `tests/setup/test_toolkit.py` |
+| The two Setup questions are answered from their OCR text; error screens are recognized; SETUP.SHH selects VGA, PS/2 mouse, no network, no tutorial, exit to DOS | `tests/setup/test_neo3x_setup.py` |
+| A machine folder in use is never overwritten | `tests/setup/test_neo3x_setup.py` |
