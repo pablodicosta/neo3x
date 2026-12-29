@@ -33,3 +33,24 @@ is finished. Only the user changes or removes a line, or weakens its test.
 | Downloads are used only with the pinned SHA-256, and only once; FreeDOS comes from the pinned URLs unless another source is given (a base URL or a local folder), which must have the same files | `tests/setup/test_toolkit.py` |
 | The two Setup questions are answered from their OCR text; error screens are recognized; SETUP.SHH selects VGA, PS/2 mouse, no network, no tutorial, exit to DOS | `tests/setup/test_neo3x_setup.py` |
 | A machine folder in use is never overwritten | `tests/setup/test_neo3x_setup.py` |
+
+## M2: native CPU core, and what the originals need of KERNEL
+
+Tests without a file name are cases of `tests/cpu/test_cpu.cpp` (ctest `cpu_tests`).
+
+| Guarantee | Test |
+|---|---|
+| 16-bit code in several segments runs directly on the processor, calls C++ functions through stubs and gets their results; C++ calls 16-bit functions, also while it serves a call | `calls` |
+| Touching a segment that is not present asks the host for it, and the instruction runs again; for data, far calls, returns and the stack; without an answer it is reported | `not_present_segments`, `not_present_stack`, `not_present_unserved` |
+| Faults are reported with the place and the reason, and never end the process: general protection, writing to code, bad selectors, division by zero, invalid instructions, the stack's end, port access, a call of a stub that does not exist | `general_protection`, `write_to_code`, `bad_selector`, `divide_by_zero`, `invalid_instruction`, `stack_segment_limit`, `port_access`, `unknown_stub` |
+| Interrupts reach C++ with their number and registers | `software_interrupts` |
+| `CLI` and `STI` change the guest's own interrupt flag, not the processor's | `interrupt_flag` |
+| 16-bit code cannot make Linux system calls with INT 80h | `no_linux_calls` |
+| No segment can reach outside the guest's memory; a freed selector is not usable | `segments_stay_inside`, `freed_selector`, `descriptors` |
+| Another thread can break into 16-bit code at any moment, also one that never calls anything, and no break is lost | `break_in`, `break_before_run`, `break_races` |
+| Floating point works, and the guest's state is kept apart from the host's | `floating_point` |
+| Code that sets the alignment flag goes on | `alignment_flag` |
+| A crash in neo3x's own code is not taken for one of the guest's | `host_crash` |
+| NE files are read correctly: segments, exports by number and name, relocations, imports | `tests/tools/test_ne.py` |
+| The probe of the reference VM names modules, segments and tasks correctly, and adds up calls, instructions and accesses | `tests/tools/test_w31probe.py` |
+| The findings the design rests on still hold on the original: the order in which modules start, GDI's direct use of the local handle table, the signal at a program's end, and that neither USER, GDI, Notepad nor any driver uses a task database or a module table | `tests/vmtest_setup.py` |

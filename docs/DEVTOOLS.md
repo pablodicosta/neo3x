@@ -39,6 +39,25 @@ The reference VM of a machine is made by the installer (docs/INSTALLER.md):
 about 5 seconds. Any DOS boot floppy works too, e.g. a blank qcow2 disk plus
 a boot floppy with `--boot a`.
 
+## What Windows' modules use of KERNEL: `tools/w31probe.py`
+
+Starts the reference VM of a machine twice: once to find out where the modules
+are, then under a QEMU plugin (`tools/w31probe.c`, built by `make` when glib-2.0
+and `qemu-plugin.h` are installed). It logs each call of a KERNEL function with its
+registers, arguments and result, KERNEL's calls into the other modules, what
+they read and write in the blocks KERNEL manages, and the instructions neo3x
+has to serve. docs/KERNEL.md has the findings.
+
+    python3 -I tools/w31probe.py map --machine DIR    # modules, segments, tasks
+    python3 -I tools/w31probe.py run --machine DIR    # a session with eight programs, 90 seconds
+    python3 -I tools/w31probe.py run --machine DIR --scenario FILE
+
+The full log stays in `build/w31probe/log.txt`; `read_calls` in the tool reads it.
+Windows gives out the same selectors at every start, which is what makes the two
+runs fit together. KRNL386's own code is neither read nor logged.
+
+`tools/ne.py` reads NE files: exports, imports, segments, relocations.
+
 ## kmcp: instruction-level debugging of the reference VM
 
 [devasz/kmcp](https://github.com/devasz/kmcp) (MIT, Rust), built from source

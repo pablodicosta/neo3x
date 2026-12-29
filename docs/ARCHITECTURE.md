@@ -67,7 +67,7 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 - **Files and settings:** directly on the host folder that is C:, with 8.3 names; the .INI functions.
 - **Private interface:** USER and GDI also use undocumented KERNEL functions (`SetTaskQueue`, `SetTaskSignalProc`, `ExitKernel`, ...) and may read its task and module tables directly. Whatever they read must have KRNL386's layout; the rest is neo3x's own.
 - **Sources:** the SDK and DDK documentation, published descriptions, GPL code from Neo98's own 16-bit KERNEL, and the behaviour measured in the reference VM. No Microsoft code is copied.
-- **TOOLHELP.DLL** exists to read KRNL386's private tables, so it is expected to need rewriting too; M2 checks this.
+- **TOOLHELP.DLL** reads KRNL386's private tables (measured in M2, docs/KERNEL.md), so it will be rewritten when something needs it. In phase 1 nothing does: only Dr. Watson and Object Packager use it.
 - **DPMI:** only the INT 31h calls that original modules or programs make themselves, as measured. WIN.COM, DOSX.EXE and the DPMI host they need are not used.
 
 **Guest memory:**
@@ -105,14 +105,14 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 
 - `COPYING` (GPL-2.0), `NOTICE` (credits for adapted code)
 - `setup/`: `neo3x_setup.py` (CLI), `media.py` (detects image set, contents folder or installed folder), `fat.py` (mtools), `freedos.py` (boot floppies), `shh.py` (SETUP.SHH writer), `qemu.py`, `toolkit.py` and `toolkit.json` (the FreeDOS files, pinned by URL and SHA-256)
-- `src/cpu/`: `bridge.S`, `native_cpu.cpp` (enter/leave 16-bit PM, signals, virtual IF), `ldt.cpp`, `memory.cpp` (guest linear space), `gate.cpp` (trap stubs and the dispatch to C++)
+- `src/cpu/`: `bridge.S`, `native_cpu.cpp` (enter/leave 16-bit PM, signals, virtual IF), `ldt.cpp`, `memory.cpp` (guest linear space), `guest.cpp` (trap stubs, the dispatch to C++, and calls from C++ into the guest); see docs/CPU.md
 - `src/kernel/`: `loader.cpp` (NE modules, imports, segments), `global_heap.cpp`, `local_heap.cpp`, `task.cpp` (tasks and the scheduler), `resource.cpp`, `profile.cpp` (.INI files), `atom.cpp`, `strings.cpp`, `entries.cpp` (ordinal to function)
 - `src/dos/`: `dos.cpp` (INT 21h for programs), `files.cpp` (host folder as C:, 8.3 names, case-insensitive; shared with KERNEL), `psp.cpp` (PSP and environment), `int2f.cpp` and `int31.cpp` (the few calls programs make)
 - `src/drivers/`: `display.cpp`, `raster.cpp` (ROP3, patterns, lines, text), `keyboard.cpp` (US layout), `mouse.cpp`, `system.cpp` (timers), `stubs.cpp` (SOUND, COMM: "not present")
 - `tools/make_ne_driver.py`: generates the stub DLLs from `drivers/*.def` plus an original's entry table and resources
 - `src/host/`: `main.cpp` (`neo3x --machine DIR [--headless --screenshot F --input-script F --trace]`), `window.cpp`, `loop.cpp`
 - `tests/`: nasm fixtures, `run_tests.py`, golden images
-- `docs/`: `ARCHITECTURE.md`, `INSTALLER.md`, `KERNEL.md` (what USER, GDI and the programs need of KERNEL), `DRIVERS.md`
+- `docs/`: `ARCHITECTURE.md`, `INSTALLER.md`, `CPU.md` (the native CPU core), `KERNEL.md` (what USER, GDI and the programs need of KERNEL), `DRIVERS.md`
 
 ## Milestones
 
@@ -130,6 +130,7 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
    - Native 16-bit PM entry and exit, the signal path, the LDT, virtual IF, and the trap stubs with their dispatch to C++.
    - In the reference VM, measure what USER and GDI take from KERNEL besides the functions they import: which of its tables they read or write, what they expect in registers and memory when they are started, and in which order modules are loaded. Published descriptions first, then behaviour in the VM, then disassembly of USER's and GDI's side for what is still open. docs/KERNEL.md has the method, the first survey and the open questions; complete it.
    - Exit criterion: nasm fixtures pass. They run 16-bit code in several segments, call C++ through a stub and return, touch a not-present segment that the host then supplies, and raise a #GP that the host reports. docs/KERNEL.md lists the private interface.
+   - Done: see docs/CPU.md and docs/KERNEL.md. The dependence is narrow: published layouts only.
    - **Decision point:** if USER and GDI turn out to depend on KRNL386's internals too widely, stop and decide with the user before M3.
 4. **M3 KERNEL and DOS:**
    - In this order: the loader; global and local memory; tasks; files, settings and resources; the small functions (atoms, strings, selectors); INT 21h for programs that call it directly.
@@ -178,8 +179,8 @@ Exit criterion for M0: `refvm.py launch` + `wait_for_text "Program Manager"` suc
 ## Risks to check first
 
 1. ~~**Win3.1 Setup under FreeDOS, including Setup's Standard-mode Windows phase.**~~ Works (M1): FreeDOS 1.4, Setup's own XMS manager, two questions answered from the screen (docs/INSTALLER.md).
-2. **USER and GDI on another KERNEL.** They may depend on KRNL386's private tables, which their import lists don't show, and we found no project that has done this before. The first survey is encouraging (docs/KERNEL.md): neither module imports KERNEL's table of global variables, and the layout of the task database is published. Measured in M2, before KERNEL is written. Also check which kernel file Standard mode loads on a 386 (expected: KRNL386), so that the measurements look at the right one.
-3. **How Linux reports #NP and #SS** (SIGBUS?) and their error codes. Needed for segments that aren't loaded; check in M2.
+2. **USER and GDI on another KERNEL.** The project w16 reports that it works (docs/KERNEL.md, Prior work). Measured in M2: they read no task database, no module table and none of KERNEL's variables. They do depend on the layout of the local heap, on registers that KERNEL's functions leave alone, and on their `__GP` tables, which KERNEL has to consult when a pointer faults. All of these are published. What the measured session did not reach (errors, low memory, printing) stays a risk until M6.
+3. ~~**How Linux reports #NP and #SS** and their error codes.~~ Settled (M2): SIGBUS, with the selector as the error code; the instruction can be run again (docs/CPU.md).
 4. **PUSHF/POPF can't show the virtual IF.** Accepted, as DPMI hosts do.
 5. **Some Win3.1 code may assume ≤ 8 bpp.** Fallback: an 8-bit palette device.
 

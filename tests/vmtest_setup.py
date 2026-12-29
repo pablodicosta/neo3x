@@ -2,8 +2,11 @@
 """The installer, live: installs Windows 3.1 from the user's disks
 (NEO3X_WIN31_MEDIA, set in test.local.mk), imports the result as an
 installed folder, and starts the reference VM of the machine with
-tools/refvm.py. Run by `make test-vm`; about two minutes."""
+tools/refvm.py and under tools/w31probe.py. Run by `make test-vm`; about three
+minutes."""
+import contextlib
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -13,9 +16,10 @@ import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "setup"))
+sys.path[:0] = [str(ROOT / "setup"), str(ROOT / "tools")]
 
 import neo3x_setup  # noqa: E402
+import w31probe  # noqa: E402
 
 OUT = ROOT / "build" / "vmtest-setup"
 MEDIA = os.environ.get("NEO3X_WIN31_MEDIA", "")
@@ -85,6 +89,26 @@ class InstallFromDisks(unittest.TestCase):
         finally:
             refvm("quit")
         self.assertEqual(hashlib.sha256(disk.read_bytes()).hexdigest(), before, "the reference disk is never written")
+
+    @unittest.skipUnless(w31probe.PLUGIN.is_file(), "build/w31probe.so is not built: needs glib-2.0 and qemu-plugin.h")
+    def test_what_the_original_modules_use_of_kernel(self):
+        """The findings of docs/KERNEL.md that the design rests on, measured again."""
+        scenario = OUT / "scenario.txt"
+        scenario.write_text("keys alt-f r\nsleep 1\ntype notepad\nkeys ret\nstarted NOTEPAD\nsleep 1\n"
+                            "keys alt-f4\nended NOTEPAD\n")
+        shown = io.StringIO()
+        with contextlib.redirect_stdout(shown):
+            w31probe.main(["run", "--machine", str(self.machine), "--out", str(OUT / "w31probe"),
+                           "--scenario", str(scenario)])
+        report = shown.getvalue()
+        starts = report[report.index("Starts of modules"):report.index("Calls of KERNEL into")]
+        order = [line.split()[0] for line in starts.splitlines()[1:]]
+        self.assertEqual(order[:9], ["SYSTEM", "KEYBOARD", "MOUSE", "DISPLAY", "SOUND", "COMM", "GDI", "USER", "SHELL"])
+        self.assertRegex(report, r"SignalProc .* 0020 ")
+        used = report[report.index("What they read and write"):]
+        self.assertRegex(used, r"a local handle's entry: GDI writes 3,")
+        for block in ("task database", "module table"):
+            self.assertNotIn(f"  {block}: ", used, "only TOOLHELP, which this session does not load, uses these")
 
     def test_import_of_the_installed_folder(self):
         source = self.machine / "drive_c" / "WINDOWS"

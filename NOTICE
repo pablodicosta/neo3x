@@ -9,6 +9,8 @@ Neo98 contributors, GPL-2.0-or-later: running 16-bit Windows code natively
 on Linux, and installing Windows unattended in a headless QEMU. Every file
 adapted from Neo98 keeps its original copyright and SPDX lines, names the
 Neo98 file it comes from, and says what was changed for neo3x and when.
+The files so far have no copyright line in Neo98, only its SPDX line; their
+author, by Neo98's history, is Andreas Horvath.
 The files:
 
 - setup/qemu.py follows the design of Neo98's tools/setup_win98.py
@@ -17,6 +19,10 @@ The files:
 - setup/toolkit.py and setup/toolkit.json follow Neo98's pinned toolkit
   (tools/setup_toolkit.py, tools/setup_toolkit.json): third-party files
   named by URL and SHA-256; the code is new.
+- src/cpu/bridge.S and src/cpu/bridge.h are adapted from Neo98's
+  tools/direct_bridge.S and tools/direct_bridge.h.
+- src/cpu/native_cpu.cpp: the signal handler and the setup of the signals are
+  adapted from Neo98's tools/host_direct_cpu.inc; the rest is new.
 
 FreeDOS
 -------
