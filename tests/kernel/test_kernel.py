@@ -24,8 +24,13 @@ class ProgramsOnNeo3x(unittest.TestCase):
 
     def machine(self, name):
         machine = pathlib.Path(tempfile.mkdtemp(prefix=f"{name}-", dir=self.folder))
-        programs.make_machine(machine, [*self.files, self.programs.get(name, self.programs["start"])])
+        programs.make_machine(machine, self.programs.get(name, self.programs["start"]), self.files)
         return machine
+
+    def neo3x(self, machine, program, *options):
+        """Without what programs.run does for a program: only the options given."""
+        return subprocess.run([str(programs.NEO3X), "--machine", str(machine), "--program", program, *options],
+                              capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
 
     def check(self, *options):
         for name, program in self.programs.items():
@@ -52,8 +57,7 @@ class ProgramsOnNeo3x(unittest.TestCase):
 
     def why_not_started(self, machine, program):
         """What neo3x says, without "cannot start NAME: "."""
-        done = subprocess.run([str(programs.NEO3X), "--machine", str(machine), "--program", program],
-                              capture_output=True, text=True, timeout=30)
+        done = self.neo3x(machine, program, "--kernel-only")
         start = f"neo3x: cannot start {program}: "
         self.assertEqual((done.returncode, done.stderr[:len(start)]), (1, start), done.stderr)
         return done.stderr[len(start):]
@@ -104,7 +108,7 @@ class ProgramsOnNeo3x(unittest.TestCase):
                       self.why_not_started(machine, "BROKEN.EXE"))
         program = (windows / "BROKEN.EXE").read_bytes()
         (windows / "DRAWS.EXE").write_bytes(program.replace(b"\x06LIBONE", b"\x04USER\0\0"))
-        self.assertIn("it needs USER, a part of Windows that neo3x does not start yet",
+        self.assertIn("it needs USER, a part of Windows that was not started, because of --kernel-only",
                       self.why_not_started(machine, "DRAWS.EXE"))
 
     def test_what_a_running_program_misses(self):
@@ -137,12 +141,78 @@ class ProgramsOnNeo3x(unittest.TestCase):
             self.assertIn(reason, done.stderr)
 
     def test_a_program_that_waits_for_ever_is_reported(self):
-        """There is nothing yet that could wake it."""
+        """No timer runs, and it did not ask for the keyboard or the mouse."""
         machine = self.machine("start")
         written, said = programs.run(machine, machine / "drive_c/WINDOWS/WAITS.EXE")
         self.assertEqual(written, "it waits\n")
         self.assertTrue(said.startswith("exit code 1\n"), said)
-        self.assertIn("every task waits for an event (WAITS), and nothing can send one", said)
+        self.assertIn("every task waits for an event (WAITS), and nothing can send one: no timer runs, "
+                      "and no program asked for the keyboard or the mouse", said)
+
+    def test_a_program_waits_for_a_key_only_while_one_can_come(self):
+        """The input ends, but the program waits for more."""
+        machine = self.machine("start")
+        script = machine / "keys.txt"
+        script.write_text("keys 1E 9E\n")
+        done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", str(script))
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertEqual((machine / "drive_c/RESULT.TXT").read_text(), "it waits\na key=0041\na key=8041\n")
+        self.assertIn("every task waits for an event (WAITKEY), and nothing can send one: no timer runs, "
+                      "and there is no more input from the keyboard and the mouse", done.stderr)
+
+    def test_lines_of_the_input_script_that_say_nothing_known(self):
+        machine = self.machine("start")
+        script = machine / "input.txt"
+        for line, reason in (("keys 1E XY", '"XY" is not a hexadecimal number'), ("keys 1234", "a scan code is 01 to FF"),
+                             ("mouse 5", 'after "mouse" come two numbers'), ("mouse 40000 0", "cannot move that far"),
+                             ("mouse 5 1x", '"1x" is not a number'), ("buttons 4", 'after "buttons" comes one number'),
+                             ("wheel 1", 'there is no command "wheel"')):
+            script.write_text(f"\n{line}\nkeys 1E 9E\n")
+            done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", str(script))
+            with self.subTest(line=line):
+                self.assertIn(f"neo3x: line 2 of the input script {script} was left out: ", done.stderr)
+                self.assertIn(reason, done.stderr)
+                self.assertIn("a key=0041", (machine / "drive_c/RESULT.TXT").read_text(), "the next line counts")
+        done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", "/nothere")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("cannot read the input script /nothere: No such file or directory", done.stderr)
+
+    def test_a_missing_part_of_windows_is_named(self):
+        machine = self.machine("boot")
+        system = machine / "drive_c/WINDOWS/SYSTEM"
+        (system / "USER.EXE").unlink()
+        done = self.neo3x(machine, "BOOT.EXE")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(r"cannot start Windows, because of its part C:\WINDOWS\SYSTEM\USER.EXE: there is no such file",
+                      done.stderr)
+
+    def test_a_program_that_asks_for_the_display_driver(self):
+        """Until there is one (M5), it ends neo3x with the reason. Its resources
+        are there, from the file that SYSTEM.INI names."""
+        machine = self.machine("start")
+        windows, result = machine / "drive_c/WINDOWS", machine / "drive_c/RESULT.TXT"
+        reason = (r"Windows started up to the display driver, which neo3x does not have yet .*\n"
+                  r" +Asked for by ASKDISP\.EXE, segment 1 at [0-9A-F]{4}h")
+        done = self.neo3x(machine, "ASKDISP.EXE", "--kernel-only")
+        self.assertEqual(done.returncode, 1)
+        self.assertRegex(done.stderr, reason)
+        self.assertIn("#1 #10 is not there\n", result.read_text(), "no such file, no resources")
+
+        result.unlink()
+        shutil.copy(self.programs["resource"], windows / "SYSTEM/PICTURES.DRV")
+        with open(windows / "SYSTEM.INI", "a", newline="\r\n") as ini:
+            ini.write("display.drv=pictures.drv\n")
+        self.assertRegex(self.neo3x(machine, "ASKDISP.EXE", "--kernel-only").stderr, reason)
+        self.assertEqual(result.read_text().splitlines(), [
+            "#1 #10: length=0030", " begins with=" + b"data of ".hex().upper(),
+            "SECOND #10: length=0070", " begins with=" + b"data of ".hex().upper(),
+            "#7 #10: length=0010", " begins with=" + b"third".hex().upper(),
+            "#1 MYTYPE: length=03F0", " begins with=" + b"fourfour".hex().upper()])
+
+    def test_the_trace_shows_calls_and_results(self):
+        done = self.neo3x(self.machine("start"), "WAITS.EXE", "--kernel-only", "--trace")
+        self.assertRegex(done.stderr, r"(?m)^WAITS\.EXE, segment 1 at [0-9A-F]{4}h: KERNEL\.WAITEVENT 0000\n"
+                                      r" +KERNEL\.WAITEVENT: AX=[0-9A-F]{4} DX=[0-9A-F]{4}$")
 
 
 if __name__ == "__main__":

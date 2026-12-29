@@ -327,7 +327,7 @@ Instructions that fault in ring 3, so neo3x serves them (docs/CPU.md):
   time. For each program it sets the vector of the divide error (INT 21h 2500h).
   One INT 31h 0300h.
 - **GDI:** INT 21h 50h and 62h (set and get the PSP), INT 31h 0202h and 0203h
-  (an exception handler) once each.
+  (a function for divisions by zero) once each: "Functions for faults" below.
 - **Programs and libraries:** many INT 21h functions directly, besides
   DOS3Call; INT 2Fh 1500h (CD-ROM drives) and INT 25h (absolute read) in File
   Manager.
@@ -438,6 +438,20 @@ modules it imports, by handle.
   the usual 20h; the exit value is FFFFh both times. UW has 4CFFh.
 - LogError and LogParamError return without a trace; AX is kept.
 
+### Functions for faults
+
+INT 31h 0202h (BL: the number of the fault) gives in CX:DX the function that is called for it, and 0203h sets one.
+GDI sets one for divisions by zero when it starts. Program `exceptn`:
+
+- Numbers above 1Fh are refused, with the carry flag.
+- The function is called on a stack that is not the program's, with all other registers as at the fault. On that stack
+  lie: a far return address, the error code, and the IP, CS, flags, SP and SS of the program. It returns with `RETF` and the
+  error code still there; the program goes on with what is in those words then, so changing IP skips the instruction.
+- A function that does not want the fault jumps to the one that was there before, with its stack untouched. The last one is
+  KERNEL's: a division by zero then goes to the task's INT 0, and anything else ends the task.
+
+neo3x has these two functions of INT 31h, and calls one before it looks at `__GP`.
+
 ### Coprocessor fixups
 
 An operating-system fixup of type 5 turns `9B` into `90`; type 6 turns `90 9B` into `CD 3D`, which is the emulator's `FWAIT`.
@@ -470,6 +484,9 @@ KERNEL serves INT 3Dh until WIN87EM sets it.
 - **Not copied:** 3.1 cuts the blanks behind a value out of its own copy of the file when it is read, so
   that a later write changes that line too; and it ends the program when WritePrivateProfileString gets a section of 0.
   neo3x gives 0.
+- 3.1 keeps a copy of the file it used last, and reads the file again when its time is another than the one it
+  remembers. If the clock goes on to the next two seconds while it writes, that happens without any other change. Blanks before a
+  value, which it wrote itself, are gone then: a test must not depend on them.
 
 ### Entries that hardly do anything
 
@@ -489,13 +506,33 @@ All keep BX, CX and DX unless the table says so.
 | GetLpErrMode.99 | 0 | the address of a byte that is 0 |
 | SetSigHandler.140 | 16 | 0; sets 24h and 26h of the task database, and gives the old ones; a handler of 0 puts KERNEL's back |
 
-## Left for M4 and later
+## What KERNEL calls in USER, measured
 
-- USER's part in tasks: UserYield, IsUserIdle and waiting for input or a timer. Now, when every task waits,
-  nothing could wake one, and neo3x ends with an error that says so.
-- The signals 40h and 80h to USER's SignalProc, FinalUserInit, UserRepaintDisable, GetFreeSystemResources.
+The program `boot` ran on the original with stand-ins of our own for GDI.EXE and USER.EXE that write down when they are
+called. neo3x (`src/kernel/windows.cpp`) does the same:
+
+- **The start:** SYSTEM, KEYBOARD, MOUSE, DISPLAY, SOUND, COMM, FONTS, OEMFONTS, GDI, USER, then the shell. USER loads the
+  other fonts itself. The files of the fonts come from the `[boot]` lines `fonts.fon` and `oemfonts.fon`; GDI and USER always
+  are GDI.EXE and USER.EXE.
+- While GDI and USER start there is already a task, without a name and not in the list of tasks: GetCurrentTask gives it, and
+  SetTaskQueue works on it. It is gone when the shell starts.
+- **GetFreeSystemResources(0)** before a program is loaded, also the shell. Below 10 (percent), WinExec gives 8.
+- **FinalUserInit** once, inside the first InitTask.
+- **SignalProc** with 40h for a library before its own start function, and with 80h after its WEP. A library that refuses to start, or one
+  whose own libraries are missing, gets 80h too. Loading a library again, or freeing it when others still use it, tells nothing.
+- **UserYield** in place of the yield for Yield, WinExec and LoadModule, if the task has a queue; without a queue, and for OldYield and
+  DirectedYield, it is not called.
+- **IsUserIdle** when no task has an event. The original asks again and again; neo3x asks once and then sleeps.
+- **ExitWindows(0, 0)** when the last task has ended. It ends in ExitKernel, which calls the WEPs.
+
+## Left for later
+
+- USER's SysErrorBox: the original shows faults, missing files and disk errors in a box. neo3x writes them to the
+  standard error output, with more detail; the boxes come with the desktop.
+- UserRepaintDisable.500 of DISPLAY, which comes with the display driver (M5).
+- FinalUserInit loads the drivers of `[boot] drivers=` (MMSYSTEM.DLL). TIMER.DRV among them programs the hardware itself.
 - KbdRst.123, DoSignal.139 and CVWBreak.205, which only the original KEYBOARD.DRV imports; 151 and 344 for WINOLDAP.
-- INT 31h: programs' own calls. It answers with an error now, and neo3x says so.
+- INT 31h: programs' own calls, besides the functions for faults. It answers with an error, and neo3x says so.
 - What a program gets back from an empty drive, with and without SetErrorMode(1); it needs a drive A: first.
 - GlobalNotify and discarding were compared by request (GlobalDiscard, GlobalCompact), not with a memory that is really
   full: the reference VM has less of it than neo3x. neo3x's own order of discarding has a test (`global_heap_full`).

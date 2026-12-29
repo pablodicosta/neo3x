@@ -5,7 +5,9 @@
 #include "cpu/native_cpu.h"
 
 #include <asm/hwcap2.h>
+#include <algorithm>
 #include <cerrno>
+#include <csignal>
 #include <cstring>
 #include <limits>
 #include <sys/auxv.h>
@@ -161,6 +163,12 @@ bool Cpu::Initialize(std::string &error)
               std::numeric_limits<unsigned long>::max() - FourGigabytes, nullptr))
         return fail("cannot keep 16-bit code from making Linux system calls, which needs Linux 5.11 or newer "
                     "(PR_SET_SYSCALL_USER_DISPATCH)");
+    struct sigevent wake = {};
+    wake.sigev_notify = SIGEV_THREAD_ID;
+    wake.sigev_signo = BreakSignal();
+    wake._sigev_un._tid = pid_t(neo3x_guest_thread);
+    if (timer_create(CLOCK_MONOTONIC, &wake, &timer))
+        return fail("cannot make the timer that interrupts 16-bit code (timer_create)");
     fpu.cwd = 0x37f;
     fpu.mxcsr = 0x1f80;
     initialized = true;
@@ -171,6 +179,7 @@ Cpu::~Cpu()
 {
     if (!initialized)
         return;
+    timer_delete(timer);
     prctl(PR_SET_SYSCALL_USER_DISPATCH, PR_SYS_DISPATCH_OFF, 0, 0, nullptr);
     for (int signal : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGSYS, BreakSignal()})
         sigaction(signal, &previous[signal], nullptr);
@@ -182,6 +191,13 @@ Cpu::~Cpu()
 }
 
 void Cpu::Break() { syscall(SYS_tgkill, getpid(), pid_t(neo3x_guest_thread), BreakSignal()); }
+
+void Cpu::BreakIn(std::chrono::nanoseconds time)
+{
+    const auto wait = std::max<int64_t>(time.count(), 1); // 0 would stop the timer
+    const itimerspec once = {{0, 0}, {time_t(wait / 1'000'000'000), long(wait % 1'000'000'000)}};
+    timer_settime(timer, 0, &once, nullptr);
+}
 
 Event Cpu::Fail(const std::string &reason)
 {
@@ -239,6 +255,12 @@ Event Cpu::Run()
     for (;;)
     {
         Event event;
+        if (break_held && interrupts_enabled)
+        {
+            break_held = false;
+            event.kind = Event::Break;
+            return event;
+        }
         if (PrepareSegments(event))
             return event;
         BridgeFrame frame;
@@ -264,8 +286,8 @@ Event Cpu::Run()
         if (frame.event == EVENT_BREAK)
         {
             neo3x_break_pending = 0;
-            event.kind = Event::Break;
-            return event;
+            break_held = true; // for the next round, or the one after STI
+            continue;
         }
         const unsigned trap = unsigned(frame.trap);
         const auto error = uint32_t(frame.error);

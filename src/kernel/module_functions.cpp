@@ -45,7 +45,7 @@ uint16_t LoadLibraryNamed(Kernel &kernel, const std::string &name)
     if (!kernel.Start(to_start))
     {
         kernel.ReportNotLoaded(name);
-        kernel.Release(*module, false);
+        kernel.Release(*module);
         return Kernel::DidNotStart;
     }
     return kernel.InstanceOf(*module);
@@ -62,7 +62,7 @@ uint16_t LoadLibrary(Kernel &kernel, uint32_t name)
 void FreeLibrary(Kernel &kernel, uint16_t handle)
 {
     if (Module *module = kernel.ModuleOf(handle))
-        kernel.Release(*module, false);
+        kernel.Release(*module);
 }
 
 uint16_t FreeModule(Kernel &kernel, uint16_t handle)
@@ -71,7 +71,7 @@ uint16_t FreeModule(Kernel &kernel, uint16_t handle)
     if (!module)
         return 0;
     const uint16_t left = uint16_t(UsageOf(kernel, *module) - 1);
-    kernel.Release(*module, false);
+    kernel.Release(*module);
     return left;
 }
 
@@ -90,18 +90,18 @@ uint16_t StartProgram(Kernel &kernel, const std::string &name, const CommandLine
         if (kernel.Start(to_start))
             return kernel.InstanceOf(*module);
         kernel.ReportNotLoaded(name);
-        kernel.Release(*module, false);
+        kernel.Release(*module);
         return Kernel::DidNotStart;
     }
     const uint16_t instance = UsageOf(kernel, *module) == 1 ? kernel.InstanceOf(*module) : kernel.NewInstance(*module);
     Task *task = instance ? kernel.AddTask(*module, instance, tail, show, environment) : nullptr;
     if (!task)
     {
-        kernel.Release(*module, false);
+        kernel.Release(*module);
         return Kernel::OutOfMemory;
     }
     task->to_start = to_start;
-    kernel.Yield(false); // it runs until it waits, yields or ends
+    kernel.YieldTask(); // it runs until it waits, yields or ends
     return instance;
 }
 
@@ -115,7 +115,10 @@ uint16_t WinExec(Kernel &kernel, uint32_t command, uint16_t show)
     const size_t end = std::min(text.find_first_of(" \t"), text.size());
     std::string program = text.substr(0, end);
     if (program.empty())
+    {
+        kernel.Report(kernel.CallerPlace() + " called WinExec without the name of a program; it got the error \"file not found\"");
         return FileNotFound;
+    }
     if (program.find('.', program.find_last_of("\\/:") + 1) == std::string::npos)
         program += ".EXE";
     CommandLine tail = {};

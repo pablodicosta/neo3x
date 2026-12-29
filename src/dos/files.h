@@ -64,6 +64,8 @@ class Files
 {
   public:
     static constexpr unsigned DriveC = 2;
+    // What GetDriveType says: 3 for a hard disk, 0 for no such drive
+    static uint16_t DriveKind(unsigned drive) { return drive == DriveC ? 3 : 0; }
 
     explicit Files(std::filesystem::path folder) : root(std::move(folder)) {}
 
@@ -73,6 +75,8 @@ class Files
     // missing, and `host` is what it would be called.
     DosError Locate(const std::string &full, std::filesystem::path &host) const;
     bool IsDirectory(const std::string &full) const;
+    // All of a file; nothing if it cannot be read
+    std::vector<uint8_t> Contents(const std::string &full) const;
 
     DosError Attributes(const std::string &full, unsigned &attributes) const;
     DosError SetAttributes(const std::string &full, unsigned attributes) const;

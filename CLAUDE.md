@@ -27,8 +27,8 @@ user changes them.
 ## Rules
 
 - No Microsoft files in the repository or in anything neo3x ships. What neo3x
-  needs from Windows (driver resources, export tables) is read from the
-  user's own files at setup time.
+  needs from Windows (such as the display driver's resources) is read from the
+  user's own files when Windows starts.
 - neo3x rewrites the core of Windows 3.1 and keeps the rest original. KERNEL
   (KRNL386), DOS and the drivers are neo3x's own code; USER, GDI, the other
   libraries and the applications run unmodified from the user's disks. (A
@@ -43,8 +43,9 @@ user changes them.
   words with their source (docs/KERNEL.md), never Microsoft code.
 - The user's media are read-only. The installer copies from them; the
   reference VM writes to a qcow2 layer, never to the disk it was given.
-- In an installed machine, neo3x changes only the files it generates and the
-  `[boot]` lines of SYSTEM.INI; the original is kept as SYSTEM.INI.ORIG.
+- In an installed machine, neo3x itself changes no file of Windows, SYSTEM.INI
+  included: its drivers are built in. Only the programs that run there, and
+  Windows on their behalf, write files.
 - GPL-2.0-or-later. Every file starts with an SPDX line.
 - Code from another project (so far Neo98) is copied only from files under
   GPL-2.0-or-later or a permissive license compatible with it (MIT, BSD),

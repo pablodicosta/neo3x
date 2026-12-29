@@ -3,7 +3,9 @@
 // this thread, until it does something the host has to serve.
 // docs/CPU.md explains how, and what Linux and the processor do.
 #pragma once
+#include <chrono>
 #include <cstdint>
+#include <ctime>
 #include <string>
 #include <sys/user.h>
 
@@ -62,8 +64,11 @@ class Cpu
     Event Run();
 
     // From any thread or signal handler: makes Run return Event::Break soon,
-    // at once if it is not running.
+    // at once if it is not running. While the guest has interrupts off, that
+    // waits until they are on again.
     void Break();
+    // The same once, after this time. A new time replaces the one before.
+    void BreakIn(std::chrono::nanoseconds time);
 
     const std::string &Error() const { return failure; }
 
@@ -81,6 +86,8 @@ class Cpu
     const Ldt &ldt;
     std::string failure;
     bool initialized = false;
+    bool break_held = false; // one came while interrupts were off
+    timer_t timer = {};
     void *signal_stack = nullptr;
     void *entry_page = nullptr;
 };

@@ -68,7 +68,7 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 - **Private interface:** USER and GDI also use undocumented KERNEL functions (`SetTaskQueue`, `SetTaskSignalProc`, `ExitKernel`, ...) and may read its task and module tables directly. Whatever they read must have KRNL386's layout; the rest is neo3x's own.
 - **Sources:** the SDK and DDK documentation, published descriptions, GPL code from Neo98's own 16-bit KERNEL, and the behaviour measured in the reference VM. No Microsoft code is copied.
 - **TOOLHELP.DLL** reads KRNL386's private tables (measured in M2, docs/KERNEL.md), so it will be rewritten when something needs it. In phase 1 nothing does: only Dr. Watson and Object Packager use it.
-- **DPMI:** only the INT 31h calls that original modules or programs make themselves, as measured. WIN.COM, DOSX.EXE and the DPMI host they need are not used.
+- **DPMI:** only the INT 31h calls that original modules or programs make themselves, as measured: so far the functions for faults, which GDI uses. WIN.COM, DOSX.EXE and the DPMI host they need are not used.
 
 **Guest memory:**
 - A fixed region below 4 GB is reserved, e.g. 64 MB at host `0x10000000`. That address is guest linear 0.
@@ -82,7 +82,7 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
   - So the window never freezes, whatever the guest does. The threads share an input queue and the surface.
 - **The timer is part of the API.**
   - SYSTEM.DRV's `CreateSystemTimer` callbacks must fire asynchronously, as the hardware timer interrupt made them fire, even while a program loops without calling anything. USER relies on them for `WM_TIMER`.
-  - A `timer_create` signal on the guest thread (`SIGEV_THREAD_ID`), armed at the shortest rate any caller asked for, breaks into native guest code.
+  - A `timer_create` signal on the guest thread (`SIGEV_THREAD_ID`), at each tick of a PC's clock (18.2 a second), breaks into native guest code.
   - The guest then receives a simulated interrupt: due callbacks run, then **the same task** resumes.
 - **Interrupt delivery** (timer callbacks and input events alike):
   - Delivered only when the guest's virtual IF = 1 and no host call is in progress.
@@ -90,10 +90,10 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 - **Idle:** when no task can run, KERNEL's scheduler blocks the guest thread until input arrives or the next timer is due.
 
 **Drivers:**
-- Each neo3x driver is a generated NE DLL. Its exports have the same names and ordinals as the original driver, and each export is just a trap stub: `INT E0h` + `dw id`.
+- Each neo3x driver is a built-in module, made in memory at the start like KERNEL (decided at M4; the first plan had the installer generate driver files). No file is generated, and SYSTEM.INI stays untouched. Its exports have the same names and ordinals as the original driver, and each export is just a trap stub: `INT E0h` + `dw id`. docs/DRIVERS.md has the details.
 - On the host, each id is served by a C++ function that reads the Pascal arguments from SS:SP, returns its result in DX:AX, and performs the `RETF n` itself.
-- The export tables are read from the user's original VGA.DRV, KEYBOARD.DRV, MOUSE.DRV and SYSTEM.DRV.
-- The display driver's resources (OEM bitmaps, cursors, icons) are copied from the user's VGA.DRV **at setup time**, so no Microsoft files ever ship with neo3x.
+- The names and ordinals come from neo3x's own tables.
+- The display driver's resources (OEM bitmaps, cursors, icons) are read from the user's VGA.DRV **when Windows starts**, so no Microsoft files ever ship with neo3x.
 
 **Display:**
 - A 24-bit true-colour device: no palette and no dithering in phase 1.
@@ -106,11 +106,10 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 - `COPYING` (GPL-2.0), `NOTICE` (credits for adapted code)
 - `setup/`: `neo3x_setup.py` (CLI), `media.py` (detects image set, contents folder or installed folder), `fat.py` (mtools), `freedos.py` (boot floppies), `shh.py` (SETUP.SHH writer), `qemu.py`, `toolkit.py` and `toolkit.json` (the FreeDOS files, pinned by URL and SHA-256)
 - `src/cpu/`: `bridge.S`, `native_cpu.cpp` (enter/leave 16-bit PM, signals, virtual IF), `ldt.cpp`, `memory.cpp` (guest linear space), `guest.cpp` (trap stubs, the dispatch to C++, and calls from C++ into the guest); see docs/CPU.md
-- `src/kernel/`: `kernel.cpp` (the module, its table of names and ordinals, faults), `exports.h` (C++ functions as exports), `ne_builder.cpp` (KERNEL's own image), `loader.cpp` (NE modules, imports, segments), `module_functions.cpp`, `global_heap.cpp`, `memory.cpp` (the Global functions), `local_heap.cpp`, `selector.cpp`, `task.cpp` (tasks and the scheduler), `file.cpp`, `resource.cpp`, `profile.cpp` (.INI files), `atom.cpp`, `strings.cpp`, `system.cpp`, `interrupts.cpp` (which interrupt goes where), `messages.cpp` (what the user is told when something goes wrong)
+- `src/kernel/`: `kernel.cpp` (the module, its table of names and ordinals, faults), `exports.h` (C++ functions as exports), `ne_builder.cpp` (KERNEL's own image), `loader.cpp` (NE modules, imports, segments), `module_functions.cpp`, `global_heap.cpp`, `memory.cpp` (the Global functions), `local_heap.cpp`, `selector.cpp`, `task.cpp` (tasks and the scheduler), `file.cpp`, `resource.cpp`, `profile.cpp` (.INI files), `atom.cpp`, `strings.cpp`, `system.cpp`, `windows.cpp` (the start of GDI, USER and the shell, and the calls into USER), `interrupts.cpp` (which interrupt goes where), `messages.cpp` (what the user is told when something goes wrong)
 - `src/dos/`: `dos.cpp` (INT 21h), `files.cpp` (host folder as C:, 8.3 names, case-insensitive)
-- `src/drivers/`: `display.cpp`, `raster.cpp` (ROP3, patterns, lines, text), `keyboard.cpp` (US layout), `mouse.cpp`, `system.cpp` (timers), `stubs.cpp` (SOUND, COMM: "not present")
-- `tools/make_ne_driver.py`: generates the stub DLLs from `drivers/*.def` plus an original's entry table and resources
-- `src/host/`: `main.cpp` (`neo3x --machine DIR [--headless --screenshot F --input-script F --trace]`), `window.cpp`, `loop.cpp`
+- `src/drivers/`: `drivers.cpp` (the clock, and when USER's functions are called), `system.cpp` (timers), `keyboard.cpp`, `keyboard_layout.cpp` (US layout), `mouse.cpp`, `input.cpp` (keys and movements on their way from the host), `absent.cpp` (SOUND, COMM: "not present"; DISPLAY until M5); with M5 `display.cpp`, `raster.cpp` (ROP3, patterns, lines, text)
+- `src/host/`: `main.cpp` (the options: `neo3x --help`), `input_script.cpp`; with M5 and M6 `window.cpp`, `loop.cpp`
 - `tests/`: `cpu/` (nasm fixtures), `kernel/` (Windows programs and what the original answered them), `setup/`, `tools/`, `run_tests.py`, golden images
 - Not in git: `dist/` (what people get: the program, the installer, the licenses; `make` fills it) and `build/` (compiled files; in `build/tmp/` virtual machines, test machines and logs, which `make clean` keeps)
 - `docs/`: `ARCHITECTURE.md`, `INSTALLER.md`, `CPU.md` (the native CPU core), `KERNEL.md` (what USER, GDI and the programs need of KERNEL), `DRIVERS.md`
@@ -124,7 +123,7 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
    - Write `SETUP.SHH` for unattended Setup: `SETUP /H:` with VGA, PS/2 mouse, US keyboard, `C:\WINDOWS`, no tutorial.
    - Boot FreeDOS (kernel and FreeCOM; Setup brings its own XMS manager) from a generated boot floppy in headless QEMU TCG. Progress is read from serial-port milestones and the screen text.
    - `AUTOEXEC.BAT` runs Setup, then `ECHO NEO3X_SETUP_COMPLETE>COM1`.
-   - Extract `C:\WINDOWS` into `<machine>/drive_c`. (Generating the neo3x drivers there and patching `SYSTEM.INI [boot]` moved to M4, when the drivers exist.)
+   - Extract `C:\WINDOWS` into `<machine>/drive_c`.
    - Done: see docs/INSTALLER.md.
    - Keep the QEMU disk image as the **reference VM**: real Win3.1 under `WIN /S`, used to measure the answers neo3x must give.
 3. **M2 Native CPU core, and what the originals need of KERNEL:**
@@ -139,15 +138,15 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
    - Exit criterion: the test programs give the same results in both. They load a DLL, allocate, move and discard memory, switch between two tasks, and read and write files and .INI settings.
    - Done: 13 programs, about 1,700 recorded lines. docs/KERNEL.md has the findings and what is left for M4.
 5. **M4 Driver framework, SYSTEM, KEYBOARD and MOUSE:**
-   - The NE generator for the driver files, on the trap stubs of M2. The installer then generates the drivers into `drive_c` and patches `SYSTEM.INI [boot]` (display/keyboard/mouse/system/sound/comm.drv), keeping `SYSTEM.INI.ORIG` (moved here from M1).
-   - To decide first: since neo3x now has its own loader, the drivers could be built-in modules like KERNEL. Then there would be no generated files and `SYSTEM.INI` would stay untouched.
+   - The drivers are built-in modules like KERNEL (decided by the user at the start of M4): no generated files, `SYSTEM.INI` stays untouched.
    - Timers:
      - SYSTEM.DRV entry points: CreateSystemTimer/KillSystemTimer, Enable/DisableSystemTimers, GetSystemMsecCount, InquireSystem.
-     - The guest-thread timer signal and the simulated interrupt frame (push the flags and return address, call the callback, return through a host gate, restore).
-     - A host thread also updates the BIOS tick count (0040:006C).
+     - The guest-thread timer signal, which also counts the BIOS ticks (0040:006C), and the calls on a stack of their own.
    - Keyboard: Enable/Disable with keybd_event injection, ToAscii, VkKeyScan, MapVirtualKey, OemToAnsi/AnsiToOem, GetKeyboardType.
    - Mouse: Inquire, Enable with mouse_event injection.
+   - The start of Windows up to USER, and what KERNEL calls in USER.
    - Exit criterion: GDI.EXE and USER.EXE load, and USER asks for the display driver.
+   - Done: docs/DRIVERS.md, and "What KERNEL calls in USER, measured" in docs/KERNEL.md. GDI and USER make the same calls of KERNEL as on the original up to that point.
 6. **M5 Display driver:**
    - Enable/Disable and the GDIINFO, ColorInfo, RealizeObject (pens, solid/hatch/pattern brushes), BitBlt (all 256 ROP3, mono↔colour with text and background colours), Output (polyline, scanlines, rectangle, styled lines), ExtTextOut/StrBlt (FONTINFO glyphs, opaque, clipping), Pixel, ScanLR, EnumObj, EnumDFonts, Control, GetCharWidth, DIB functions (SetDIBitsToDevice, StretchDIBits, DeviceBitmapBits, CreateDIBitmap), and the cursor (SetCursor/MoveCursor/CheckCursor drawn by the host).
    - StretchBlt and SaveScreenBitmap answer "unsupported", so GDI and USER fall back.
@@ -191,10 +190,9 @@ Exit criterion for M0: `refvm.py launch` + `wait_for_text "Program Manager"` suc
 - `make test`:
   - nasm CPU fixtures run natively;
   - KERNEL and DOS test programs give the results recorded from the original KRNL386 in the reference VM;
-  - NE generator round trip (re-parse the generated drivers, compare ordinals with the originals);
-  - timer API fixture: a 16-bit test program creates a system timer, then spins on a flag that only its callback sets, making no calls; it must finish. A second fixture checks that a callback is held back while the virtual IF is 0;
+  - timers (program `timers`): it creates a system timer, then spins on a flag that only the timer's function sets, making no calls; it must finish. The function is held back while the virtual IF is 0;
   - rasterizer golden images (ROP3, patterns, lines, text).
-- Installer: run on the user's 3.1 floppy set, on a folder holding the set, and on an installed folder. Check that `drive_c/WINDOWS` holds KRNL386.EXE, USER.EXE, GDI.EXE, PROGMAN.EXE, WINFILE.EXE and the neo3x drivers, and that `SYSTEM.INI [boot]` is patched.
+- Installer: run on the user's 3.1 floppy set, on a folder holding the set, and on an installed folder. Check that `drive_c/WINDOWS` holds KRNL386.EXE, USER.EXE, GDI.EXE, PROGMAN.EXE and WINFILE.EXE.
 - Headless boot:
   - `neo3x --machine M --headless --screenshot pm.png --exit-after-idle`;
   - the trace shows the module loads;

@@ -1,0 +1,129 @@
+GDI starts
+USER starts
+ module=KERNEL
+ module=SYSTEM
+ module=KEYBOARD
+ module=MOUSE
+ module=DISPLAY
+ module=SOUND
+ module=COMM
+ module=FONTS
+ module=OEMFONTS
+ module=GDI
+ module=USER
+USER GetFreeSystemResources
+ while in=
+ argument=0000
+BOOT starts
+USER FinalUserInit
+ while in=BOOT
+ module=KERNEL
+ module=SYSTEM
+ module=KEYBOARD
+ module=MOUSE
+ module=DISPLAY
+ module=SOUND
+ module=COMM
+ module=FONTS
+ module=OEMFONTS
+ module=GDI
+ module=USER
+ module=BOOT
+InitTask came back
+WaitEvent came back
+LoadLibrary
+USER SignalProc
+ while in=BOOT
+ argument=0040
+ argument=0000
+ module=LIBONE
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+again
+FreeLibrary
+LIBONE ends=0000
+USER SignalProc
+ while in=BOOT
+ argument=0080
+ argument=0000
+ module=LIBONE
+a library that refuses to start
+USER SignalProc
+ while in=BOOT
+ argument=0040
+ argument=0000
+ module=LIBBAD
+LIBBAD starts
+LIBBAD ends=0000
+USER SignalProc
+ while in=BOOT
+ argument=0080
+ argument=0000
+ module=LIBBAD
+Yield
+Yield with a queue
+USER UserYield
+ while in=BOOT
+OldYield
+DirectedYield
+a library that needs one that is not there
+USER SignalProc
+ while in=BOOT
+ argument=0080
+ argument=0000
+ module=LIBMISS
+a program that is not there
+WinExec with 9 % of the resources
+USER GetFreeSystemResources
+ while in=BOOT
+ argument=0000
+WinExec=0008
+and with 10 %
+USER GetFreeSystemResources
+ while in=BOOT
+ argument=0000
+USER UserYield
+ while in=BOOT
+Yield
+USER UserYield
+ while in=BOOT
+IsUserIdle while there was something to do=0000
+B starts
+USER SignalProc
+ while in=TASKB
+ argument=0040
+ argument=0000
+ module=LIBONE
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+B after InitTask
+B: no such command
+B ends
+LIBONE ends=0000
+USER SignalProc
+ while in=TASKB
+ argument=0080
+ argument=0000
+ module=LIBONE
+IsUserIdle while waiting=0001
+end
+USER ExitWindows
+ while in=BOOT
+ argument=0000
+ argument=0000
+GDI ends
+USER ends

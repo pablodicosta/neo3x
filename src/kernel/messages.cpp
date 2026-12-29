@@ -17,7 +17,7 @@ constexpr const char *NextLine = "\n       "; // below the text after "neo3x: "
 
 // The parts of Windows that a program can import from without a file
 // NAME.DLL, because Windows starts them before any program.
-constexpr std::string_view WindowsParts[] = {"USER", "GDI", "SYSTEM", "KEYBOARD", "MOUSE", "DISPLAY", "SOUND", "COMM"};
+constexpr std::string_view WindowsParts[] = {"USER", "GDI"};
 
 // IN, OUT, INS and OUTS
 bool UsesPort(uint8_t opcode)
@@ -75,7 +75,7 @@ std::string Hex(unsigned value)
 
 void Kernel::Report(const std::string &text) const { std::fprintf(stderr, "neo3x: %s\n", text.c_str()); }
 
-std::string Kernel::ProgramName() const { return current ? current->module->name : "Windows"; }
+std::string Kernel::ProgramName() const { return current && current != first_task.get() ? current->module->name : "Windows"; }
 
 std::string Kernel::PlaceOf(uint16_t code_selector, uint16_t offset) const
 {
@@ -98,6 +98,21 @@ void Kernel::ReportMissingFunction(const std::string &function) const
     Report(CallerPlace() + " called " + function + ", which neo3x does not have; the program got an error back");
 }
 
+void Kernel::TraceCall(const std::string &module, const Export &function, const Call &call) const
+{
+    const Registers &r = guest.cpu.registers;
+    std::string arguments;
+    for (unsigned at = function.argument_bytes; at; at -= 2)
+        arguments += " " + Hex(call.Word(at - 2)).substr(0, 4);
+    std::fprintf(stderr, "%s: %s.%s%s\n", PlaceOf(r.cs, r.ip()).c_str(), module.c_str(), function.name.c_str(), arguments.c_str());
+}
+
+void Kernel::TraceResult(const std::string &module, const Export &function) const
+{
+    const Registers &r = guest.cpu.registers;
+    std::fprintf(stderr, "    %s.%s: AX=%04X DX=%04X\n", module.c_str(), function.name.c_str(), r.ax(), r.dx());
+}
+
 void Kernel::ReportNotLoaded(const std::string &name) const
 {
     Report(ProgramName() + " could not load " + name + ": " + load_failure);
@@ -118,7 +133,10 @@ std::string Kernel::EveryTaskWaits() const
     for (const Task *task : tasks)
         names += (names.empty() ? "" : ", ") + task->module->name;
     return "every task waits for an event (" + names +
-           "), and nothing can send one: neo3x has no keyboard, mouse or timer yet";
+           "), and nothing can send one: no timer runs, and " +
+           (drivers->keyboard.Enabled() || drivers->mouse.Enabled()
+                ? "there is no more input from the keyboard and the mouse"
+                : "no program asked for the keyboard or the mouse");
 }
 
 std::string Kernel::WhyNotFound(std::string_view name, DosError error) const
@@ -143,8 +161,7 @@ std::string Kernel::WhyNotFound(std::string_view name, DosError error) const
 std::string Kernel::WhyLibraryMissing(const std::string &name) const
 {
     if (std::find(std::begin(WindowsParts), std::end(WindowsParts), name) != std::end(WindowsParts))
-        return "it needs " + name + ", a part of Windows that neo3x does not start yet; so far only programs run that "
-               "use nothing but KERNEL and DOS";
+        return "it needs " + name + ", a part of Windows that was not started, because of --kernel-only";
     return "it needs the library " + name + ".DLL, which is not in " + SearchedFolders();
 }
 

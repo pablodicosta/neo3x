@@ -64,8 +64,8 @@ skips steps 3 and 4: it is copied to `C:\WINDOWS` on a new disk.
 
 Start the reference VM with `python3 -I tools/refvm.py launch --machine DIR`.
 
-Not yet: the neo3x drivers and the `[boot]` lines of SYSTEM.INI that select
-them. They come with M4, when the drivers exist.
+The installer makes no drivers and leaves SYSTEM.INI alone: neo3x's drivers are built in
+(docs/DRIVERS.md).
 
 ## Seen in the reference VM
 

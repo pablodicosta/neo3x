@@ -6,6 +6,8 @@
 #include <charconv>
 #include <ctime>
 #include <fcntl.h>
+#include <fstream>
+#include <iterator>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/xattr.h>
@@ -231,6 +233,15 @@ bool Files::IsDirectory(const std::string &full) const
 {
     unsigned attributes;
     return Attributes(full, attributes) == NoError && attributes & Directory;
+}
+
+std::vector<uint8_t> Files::Contents(const std::string &full) const
+{
+    std::filesystem::path host;
+    if (Locate(full, host))
+        return {};
+    std::ifstream stream(host, std::ios::binary);
+    return std::vector<uint8_t>(std::istreambuf_iterator<char>(stream), {});
 }
 
 DosError Files::Attributes(const std::string &full, unsigned &attributes) const

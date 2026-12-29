@@ -86,3 +86,26 @@ cases of `tests/kernel/test_kernel.cpp` (ctest `kernel_tests`).
 | No DOS name leads out of drive_c; names are found whatever their case; names that DOS cannot have are not shown | `file_names`, `files_of_the_host` |
 | A program that cannot be started, or that waits for something that cannot come, ends neo3x with exit code 1 and a reason | `tests/kernel/test_kernel.py` |
 | Messages say in words what happened: which file is missing and where it was looked for (the path on Linux too), why a file is refused, which library or function is not there, and for a fault the program, the file and the place | `tests/kernel/test_kernel.py` |
+
+## M4: drivers, and the start of USER and GDI
+
+Programs are in `tests/kernel`, as for M3: their expected lines come only from the original. Each also runs with
+all memory moving. Tests without a file name are cases of `tests/cpu/test_cpu.cpp` (ctest `cpu_tests`).
+
+| Guarantee | Test |
+|---|---|
+| A break waits while the guest has interrupts off and comes after `STI`; a break asked for after a time comes then, not before, and once | `break_after_sti`, `break_after_a_time` |
+| A timer's function is called while the program loops without calling anything, never while interrupts are off, on its own stack; the program finds every register and flag as it was | program `timers` |
+| Timers: periods in whole ticks, handles, eight at most, disabled and enabled, one that removes itself or takes too long; a timer wakes a waiting task | program `timers` |
+| The selector 0040h, used without asking, reaches the BIOS data by `MOV`, `POP`, `LES` and `LDS`, and the ticks are counted there | program `timers` |
+| KEYBOARD's tables and conversions for every key and character: ToAscii, VkKeyScan, OemKeyScan, MapVirtualKey, GetKeyNameText, ANSI and OEM | program `keys` |
+| Keys and mouse movements reach the functions that USER gives, with the original's codes: Shift, Num Lock and the number pad, extended keys, Pause, Print Screen, buttons | program `input` |
+| The BIOS' byte 0040:0017 shows Shift, Ctrl, Alt and the locks as the original driver keeps them, also after ToAscii | programs `input` and `keys` |
+| SOUND and COMM answer as without a device; the drivers are found under their module and file names | program `devices` |
+| What KERNEL calls in USER and when: order of the start, FinalUserInit, SignalProc 40h and 80h, UserYield, GetFreeSystemResources, IsUserIdle, ExitWindows | program `boot` |
+| A program's function for processor faults (INT 31h 0202h, 0203h) gets the original's frame, and can go on elsewhere or give the fault on | program `exceptn` |
+| The original GDI and USER of an installed Windows 3.1 start up to where USER asks for the display driver, and call the same functions of KERNEL in the same order from the same places as on KRNL386 | `tests/vmtest_setup.py` |
+| DISPLAY has the resources of the file that `display.drv=` names, and none without that file | `tests/kernel/test_kernel.py` |
+| When every task waits, neo3x waits for a timer or input, and ends with the reason only when neither can come | `tests/kernel/test_kernel.py`, programs `timers` and `boot` |
+| A missing part of Windows, a call of the display driver and a wrong line of an input script are reported with the reason and the place | `tests/kernel/test_kernel.py` |
+| The tools give a program of the reference VM the input it asks for, and its own files in `C:\WINDOWS\SYSTEM` for its session only | `tests/tools/test_w31run.py`, `tests/vmtest_setup.py` |

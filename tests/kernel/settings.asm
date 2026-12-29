@@ -101,9 +101,13 @@ start:
     log "drop the copy", ax
     WRITE_KEY 'Text', 'plain', 'changed'
     WRITE_KEY 'text', 'NEW', 'one'
-    WRITE_KEY 'Keys', 'fourth', '  4  '
     WRITE_KEY 'Added', 'key', 'value'
+    ; KRNL386 reads the file again when its time is not the one that it
+    ; remembers, which happens when a second ends just then, and removes such
+    ; blanks. So they are there for one listing only.
+    WRITE_KEY 'Keys', 'fourth', '  4  '
     call show_file
+    WRITE_KEY 'Keys', 'fourth', '4'
     READ 'Text', 'plain', 'default'
     READ 'Added', 'key', 'default'
     TEXT 'Keys'

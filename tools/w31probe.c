@@ -237,7 +237,9 @@ static char heap_kind(const struct segment *s, uint32_t *at)
 static char block_kind(const struct segment *s, uint32_t *offset)
 {
     uint16_t word = 0;
-    if (s->type & 8)
+    // None of them is larger than 64 KB. The stack that the DPMI host uses for
+    // interrupts is, and may begin where such a block happens to be.
+    if (s->type & 8 || s->limit > 0xffff)
         return 0;
     if (s->limit >= 0xff && guest_bytes(s->base + 0xfa, &word, 2) && word == 0x4454)
         return 'T';

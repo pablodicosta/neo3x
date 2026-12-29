@@ -3,6 +3,7 @@
 // one that comes from a disk.
 #pragma once
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -24,7 +25,9 @@ struct BuiltInModule
 
     std::string name;
     std::vector<Name> exports;
+    std::map<std::string, uint16_t> internal; // code that is not exported
     std::vector<uint8_t> code, data;
+    std::vector<uint8_t> resources; // an NE file whose resources it gets, or nothing
 
     std::vector<uint8_t> File() const;
 };

@@ -207,6 +207,7 @@ void Kernel::InitTask(Registers &r)
 {
     if (!current)
         return;
+    TellUserOfFirstTask();
     std::vector<Module *> to_start;
     to_start.swap(current->to_start);
     if (!Start(to_start))
@@ -256,6 +257,23 @@ Task *Kernel::NextTask()
     return found == tasks.end() ? nullptr : *found;
 }
 
+// The same, but waits for it; null if nothing can send any event.
+Task *Kernel::AwaitTask()
+{
+    Task *next = NextTask();
+    if (next)
+        return next;
+    guest.cpu.interrupts_enabled = true;
+    TellUserIdle();
+    while (!(next = NextTask()))
+    {
+        if (!drivers->CanInterrupt())
+            return nullptr;
+        drivers->Wait();
+    }
+    return next;
+}
+
 void Kernel::SwitchTo(Task &task)
 {
     Task *const from = current;
@@ -289,13 +307,9 @@ void Kernel::Yield(bool wait)
     const auto events = [this] { return Database(*current) + tdb::Events; };
     if (!wait)
         Store16(events(), Load16(events()) + 1u);
-    Task *next = NextTask();
+    Task *next = AwaitTask();
     if (!next)
-    {
-        // Until there are drivers, nothing can wake a task but another one.
-        failure = EveryTaskWaits();
-        ExitKernel(0);
-    }
+        StopWindows(EveryTaskWaits());
     if (next != current)
         SwitchTo(*next);
     Store16(events(), Load16(events()) - 1u);
@@ -346,9 +360,14 @@ void Kernel::RunTask()
 // Runs on the host's stack of the task, and the guest's part on KERNEL's.
 void Kernel::EndTask(Task &task, uint16_t exit_value)
 {
+    guest.cpu.interrupts_enabled = true;
     CallSafely([&] { Signal(task, EndSignal, exit_value); });
+    UseKernelStack(guest.cpu.registers);
     if (tasks.size() == 1)
+    {
+        CallSafely([&] { ExitThroughUser(); });
         ExitWindows();
+    }
     if (locked_task == task.handle)
         locked_task = 0;
     dos.Select(task.psp);
@@ -361,7 +380,7 @@ void Kernel::EndTask(Task &task, uint16_t exit_value)
     for (const Task *other : tasks)
         if (other->module == &module)
             Store16(SegmentEntry(module, Load16(Table(module) + table::DataSegment)) + table::Handle, other->instance);
-    CallSafely([&] { Release(module, true); });
+    CallSafely([&] { Release(module); });
     guest.ldt.Clear(Ldt::Slot(Load16(Database(task) + tdb::CodeAlias)));
     dos.Select(kernel_psp);
     dos.RemoveProcess(task.psp);
@@ -369,12 +388,15 @@ void Kernel::EndTask(Task &task, uint16_t exit_value)
     heap.Free(*heap.Find(task.handle));
     ended.push_back(&task);
     current = nullptr;
-    Task *next = NextTask();
+    Task *next = nullptr;
+    // A timer's function that faults has no task to end; the others go on.
+    for (bool found = false; !found;)
+        CallSafely([&] {
+            next = AwaitTask();
+            found = true;
+        });
     if (!next)
-    {
-        failure = EveryTaskWaits();
-        ExitWindows();
-    }
+        StopWindows(EveryTaskWaits());
     current = &task; // whose context the switch leaves for good
     SwitchTo(*next);
     __builtin_unreachable();
@@ -382,10 +404,12 @@ void Kernel::EndTask(Task &task, uint16_t exit_value)
 
 void Kernel::ExitWindows()
 {
+    UseKernelStack(guest.cpu.registers);
+    user = nullptr;
     for (size_t i = 0; i < modules.size(); ++i)
         try
         {
-            CallSafely([&] { CallExitFunction(*modules[i], 1, true); });
+            CallSafely([&] { CallExitFunction(*modules[i], 1); });
         }
         catch (const WindowsEnd &) // it is already ending
         {
@@ -440,9 +464,15 @@ uint16_t PostEvent(Kernel &kernel, uint16_t handle)
     return task->handle;
 }
 
-uint16_t Yield(Kernel &kernel)
+uint16_t OldYield(Kernel &kernel)
 {
     kernel.Yield(false);
+    return 0xffff;
+}
+
+uint16_t Yield(Kernel &kernel)
+{
+    kernel.YieldTask();
     return 0xffff;
 }
 
@@ -450,7 +480,7 @@ uint16_t DirectedYield(Kernel &kernel, uint16_t handle)
 {
     if (kernel.current)
         Store16(kernel.Database(*kernel.current) + tdb::YieldTo, handle);
-    return Yield(kernel);
+    return OldYield(kernel);
 }
 
 uint16_t SetPriority(Kernel &kernel, uint16_t handle, uint16_t change)
@@ -510,7 +540,10 @@ uint16_t GetTaskDs(Kernel &kernel) { return Field(kernel, 0, tdb::Instance); }
 // The first task of the list in DX
 uint32_t GetCurrentTask(Kernel &kernel)
 {
-    return kernel.current ? uint32_t(kernel.tasks.front()->handle) << 16 | kernel.current->handle : 0;
+    if (!kernel.current)
+        return 0;
+    const Task *first = kernel.tasks.empty() ? kernel.current : kernel.tasks.front();
+    return uint32_t(first->handle) << 16 | kernel.current->handle;
 }
 
 uint32_t GetCurrentPdb(Kernel &kernel)
@@ -709,7 +742,7 @@ void AddTaskFunctions(Exports &table)
     table.Add(107, "SETERRORMODE", SetErrorMode);
     table.Add(108, "SWITCHSTACKTO", SwitchStackTo);
     table.Add(109, "SWITCHSTACKBACK", SwitchStackBack);
-    table.Add(117, "OLDYIELD", Yield);
+    table.Add(117, "OLDYIELD", OldYield);
     table.Add(118, "GETTASKQUEUEDS", GetTaskQueueDs);
     table.Add(119, "GETTASKQUEUEES", GetTaskQueueEs);
     table.Add(122, "ISTASKLOCKED", IsTaskLocked);

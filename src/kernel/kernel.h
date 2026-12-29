@@ -9,6 +9,7 @@
 #include <array>
 #include <filesystem>
 #include <initializer_list>
+#include <list>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -17,6 +18,7 @@
 #include "cpu/bytes.h"
 #include "cpu/guest.h"
 #include "dos/dos.h"
+#include "drivers/drivers.h"
 #include "kernel/exports.h"
 #include "kernel/global_heap.h"
 #include "kernel/module.h"
@@ -26,6 +28,7 @@ namespace neo3x
 {
 
 class Settings;
+struct BuiltInModule;
 
 std::string Hex(unsigned value); // "0588h"
 
@@ -51,13 +54,18 @@ class Kernel
     explicit Kernel(std::filesystem::path drive_c);
     ~Kernel();
 
-    // Starts a program as Windows starts its shell, and runs until the last
-    // task has ended. False if the program cannot be started.
+    // Starts Windows and this program as its shell, and runs until the last
+    // task has ended. False if that is not possible.
     bool Run(const std::string &program, std::string &error);
+    // Without GDI and USER, for programs that need neither
+    bool kernel_only = false;
+    // Writes each call of a function of KERNEL or a driver to stderr.
+    bool trace = false;
 
     Guest guest;
     GlobalHeap heap{guest};
     Dos dos;
+    std::unique_ptr<Drivers> drivers;
 
     // --- calls into the guest (kernel.cpp)
 
@@ -66,6 +74,15 @@ class Kernel
     uint32_t CallGuest(uint32_t function, Registers entry, std::initializer_list<uint16_t> arguments);
     // KERNEL's own stack, for functions that must not run on the task's.
     void UseKernelStack(Registers &registers) const;
+    // And for those that interrupt others, one for each level
+    enum InterruptLevel : unsigned
+    {
+        TimerLevel,
+        InputLevel,
+        FaultLevel,
+        InterruptLevels
+    };
+    void UseInterruptStack(Registers &registers, InterruptLevel level) const;
     // The place in 16-bit code of the function that enlarges a full local heap.
     uint32_t DefaultLocalNotify() const { return default_local_notify; }
     // And of the one for Ctrl-Break.
@@ -81,6 +98,8 @@ class Kernel
     // Ends all of Windows. `code` is what KRNL386 tells WIN.COM.
     [[noreturn]] void ExitKernel(uint16_t code);
     uint16_t exit_code = 0;
+    // The same because it cannot go on: Run fails, with this reason.
+    [[noreturn]] void StopWindows(const std::string &why);
     // Where a fault at this address goes on, from its module's `__GP`; or 0.
     uint16_t RecoveryOffset(uint16_t code_selector, uint16_t offset) const;
     uint16_t environment = 0; // the selector of the one all tasks share
@@ -97,9 +116,28 @@ class Kernel
     // The running program, and the place in guest.cpu.registers
     std::string CallerPlace() const;
     void ReportMissingFunction(const std::string &function) const;
+    // For `trace`: the arguments of a call; and what it returned
+    void TraceCall(const std::string &module, const Export &function, const Call &call) const;
+    void TraceResult(const std::string &module, const Export &function) const;
     void ReportNotLoaded(const std::string &name) const;
     // Why the last Load, Start or LoadSegment failed: "it needs ...", "there is no ..."
     std::string load_failure;
+
+    // --- what KERNEL calls in USER (windows.cpp). Each does nothing while USER
+    // has not started.
+
+    // The percentage of USER's and GDI's memory that is free
+    unsigned FreeResources();
+    // A library was loaded (before its start function runs), or goes.
+    enum LibrarySignal : uint16_t
+    {
+        LibraryLoaded = 0x40,
+        LibraryUnloaded = 0x80,
+    };
+    void TellUser(const Module &library, LibrarySignal signal);
+    // Lets other tasks run, as the function Yield does: a task that has a
+    // queue for messages does it through USER.
+    void YieldTask();
 
     // --- modules (loader.cpp)
 
@@ -123,12 +161,11 @@ class Kernel
     uint16_t Load(const std::string &name, bool only_library, Module *&module, std::vector<Module *> &to_start);
     // Runs the start functions, on the stack in guest.cpu.registers.
     bool Start(const std::vector<Module *> &to_start);
-    // One use less; unloads what nobody uses any more. With `own_stack` the
-    // libraries' exit functions run on KERNEL's stack.
-    void Release(Module &module, bool own_stack);
+    // One use less; unloads what nobody uses any more.
+    void Release(Module &module);
     bool LoadSegment(Module &module, unsigned number);
     uint16_t NewInstance(Module &module);
-    void CallExitFunction(Module &module, uint16_t reason, bool own_stack);
+    void CallExitFunction(Module &module, uint16_t reason);
     std::string SearchFile(std::string_view name, DosError &error) const;
     std::vector<std::string> SearchFolders() const; // where a name without a folder is looked for
 
@@ -174,16 +211,42 @@ class Kernel
     void SetVector(unsigned number, uint32_t handler);
     // KERNEL's own answer to an interrupt nobody took over
     void DefaultInterrupt(unsigned number, Registers &registers);
+    // A function that was called for a fault comes back.
+    void ReturnFromFault();
 
     // --- settings (profile.cpp)
 
     std::unique_ptr<Settings> settings;
+    // From the section [boot] of SYSTEM.INI; `usual` if it is not there
+    std::string BootSetting(const std::string &key, const std::string &usual);
+
+    // --- modules of neo3x's own (kernel.cpp)
+
+    // Makes a module of C++ functions, in place of a file. With `resources` it
+    // has those of the file. False if there is no memory.
+    bool AddBuiltIn(const std::string &name, const std::string &path, bool resources, void (*add)(Exports &));
 
   private:
     bool SetUp(std::string &error);
     bool AddKernelModule(std::string &error);
+    uint16_t AddStub(BuiltInModule &built, const Function &function);
+    void AddStubs(BuiltInModule &built, const Exports &functions);
+    Module *LoadBuiltIn(const BuiltInModule &built, const std::string &path);
+    bool StartWindows(std::string &error);
+    bool BecomeTask();
+    Task *StartShell(const std::string &program, std::string &error);
+    uint32_t UserFunction(unsigned ordinal) const;
+    // `otherwise`: the result when there is no such function
+    uint16_t CallUser(unsigned ordinal, std::initializer_list<uint16_t> arguments, uint16_t otherwise = 0);
+    void TellUserOfFirstTask();
+    void TellUserIdle();
+    void ExitThroughUser();
     uint16_t AddEnvironment(std::initializer_list<std::string> variables, const std::string &program);
     bool Fault(const Event &event);
+    bool DefaultFault(const Event &event);
+    void EnterFaultHandler(const Event &event, uint32_t handler);
+    uint16_t LeaveFaultHandler(uint16_t frame);
+    bool LoadBiosSelector(const Event &event);
     bool SegmentMissing(uint16_t selector);
     void MirrorPlace() const;
 
@@ -212,18 +275,27 @@ class Kernel
     void Remove(Task &task);
     void LinkTasks();
     Task *NextTask();
+    Task *AwaitTask();
     void SwitchTo(Task &task);
     [[noreturn]] void ExitWindows();
     void FreeEndedTasks();
 
-    Exports exports;
+    std::list<Exports> exports; // KERNEL's, and those of the drivers
+    const Module *user = nullptr; // when it has started
+    bool user_is_ready = false;   // it knows that the first task runs
     uint16_t kernel_psp = 0;
     uint16_t data_selector = 0; // KERNEL's own data segment
+    uint16_t bios_selector = 0; // of the BIOS data at 0040:0000
     uint32_t default_local_notify = 0, default_signal_handler = 0;
     std::array<uint32_t, 256> vectors = {};
     std::array<uint32_t, 256> default_vectors = {};
+    // Functions for the processor's faults (INT 31h 0203h), and KERNEL's own
+    std::array<uint32_t, 32> fault_handlers = {};
+    std::array<uint32_t, 32> default_fault_handlers = {};
+    uint32_t fault_return = 0;
     ucontext_t main_context = {};
     user_fpregs_struct first_fpu = {};
+    std::unique_ptr<Task> first_task; // KERNEL itself, until the shell runs
     std::vector<Task *> ended;
     std::string failure;
 };

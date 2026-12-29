@@ -10,6 +10,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,7 @@ import w31run  # noqa: E402
 
 OUT = ROOT / "build/tmp/vmtest-setup"
 MEDIA = os.environ.get("NEO3X_WIN31_MEDIA", "")
+NO_PLUGIN = "build/w31probe.so is not built: needs glib-2.0 and qemu-plugin.h"
 TOOLS = ("qemu-system-i386", "qemu-img", "tesseract", "mformat", "mcopy", "nasm")
 
 
@@ -45,6 +47,8 @@ def refvm(*args):
 @unittest.skipUnless(MEDIA and pathlib.Path(MEDIA).is_dir(),
                      "set NEO3X_WIN31_MEDIA to a folder with the Windows 3.1 disks (in test.local.mk)")
 class InstallFromDisks(unittest.TestCase):
+    probed = ""
+
     @classmethod
     def setUpClass(cls):
         shutil.rmtree(OUT, ignore_errors=True)
@@ -92,17 +96,25 @@ class InstallFromDisks(unittest.TestCase):
             refvm("quit")
         self.assertEqual(hashlib.sha256(disk.read_bytes()).hexdigest(), before, "the reference disk is never written")
 
-    @unittest.skipUnless(w31probe.PLUGIN.is_file(), "build/w31probe.so is not built: needs glib-2.0 and qemu-plugin.h")
-    def test_what_the_original_modules_use_of_kernel(self):
-        """The findings of docs/KERNEL.md that the design rests on, measured again."""
+    @classmethod
+    def probe(cls):
+        """What tools/w31probe.py finds out about a short session, measured once."""
+        if cls.probed:
+            return cls.probed
         scenario = OUT / "scenario.txt"
         scenario.write_text("keys alt-f r\nsleep 1\ntype notepad\nkeys ret\nstarted NOTEPAD\nsleep 1\n"
                             "keys alt-f4\nended NOTEPAD\n")
         shown = io.StringIO()
         with contextlib.redirect_stdout(shown):
-            w31probe.main(["run", "--machine", str(self.machine), "--out", str(OUT / "w31probe"),
+            w31probe.main(["run", "--machine", str(cls.machine), "--out", str(OUT / "w31probe"),
                            "--scenario", str(scenario)])
-        report = shown.getvalue()
+        cls.probed = shown.getvalue()
+        return cls.probed
+
+    @unittest.skipUnless(w31probe.PLUGIN.is_file(), NO_PLUGIN)
+    def test_what_the_original_modules_use_of_kernel(self):
+        """The findings of docs/KERNEL.md that the design rests on, measured again."""
+        report = self.probe()
         starts = report[report.index("Starts of modules"):report.index("Calls of KERNEL into")]
         order = [line.split()[0] for line in starts.splitlines()[1:]]
         self.assertEqual(order[:9], ["SYSTEM", "KEYBOARD", "MOUSE", "DISPLAY", "SOUND", "COMM", "GDI", "USER", "SHELL"])
@@ -112,13 +124,41 @@ class InstallFromDisks(unittest.TestCase):
         for block in ("task database", "module table"):
             self.assertNotIn(f"  {block}: ", used, "only TOOLHELP, which this session does not load, uses these")
 
+    @unittest.skipUnless(w31probe.PLUGIN.is_file(), NO_PLUGIN)
+    def test_gdi_and_user_start_on_neo3x_as_on_the_original(self):
+        """They run up to where USER asks for the display driver, and call the
+        same functions of KERNEL from the same places as on KRNL386."""
+        machine = OUT / "neo3x"
+        shutil.copytree(self.machine / "drive_c", machine / "drive_c")
+        for options in ((), ("--move-memory",)):
+            with self.subTest(options=options):
+                done = subprocess.run([str(programs.NEO3X), "--machine", str(machine), "--program", "PROGMAN.EXE",
+                                       "--trace", *options], capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.returncode, 1, done.stderr[-2000:])
+                self.assertRegex(done.stderr, r"USER\.EXE, segment \d+ at [0-9A-F]{4}h: DISPLAY\.INQUIRE\n"
+                                              r"neo3x: Windows started up to the display driver")
+                calls = re.findall(r"(?m)^(GDI|USER)\.EXE, segment (\d+) at ([0-9A-F]{4})h: KERNEL\.(\w+)", done.stderr)
+                self.assertGreater(len(calls), 300)
+                self.assertEqual(calls, self.calls_on_the_original()[:len(calls)])
+
+    def calls_on_the_original(self):
+        """[(module, segment, place, function)] of GDI and USER, from GDI's start"""
+        modules = dict(re.findall(r"(?m)^  (GDI|USER) .* segments (.*)$", self.probe()))
+        owners = {int(selector, 16): (name, str(number)) for name, selectors in modules.items()
+                  for number, selector in enumerate(selectors.split(), 1)}
+        logged = w31probe.read_calls(OUT / "w31probe/log.txt")
+        start = next(number for number, call in enumerate(logged) if call.name == "start:GDI")
+        return [(*owners[call.registers["caller_cs"]], f"{call.registers['caller_ip']:04X}", call.name.split(".")[0])
+                for call in logged[start:] if call.registers["caller_cs"] in owners and "." in call.name]
+
     @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
     def test_the_original_kernel_answers_the_test_programs_as_expected(self):
         """What neo3x is compared with (tests/kernel/test_kernel.py) is still what KRNL386 does."""
         folder = OUT / "programs"
         folder.mkdir()
         made, files = programs.assemble(folder)
-        results = w31run.run(self.machine, made.values(), files)
+        system = {program.name: programs.system_files(program) for program in made.values()}
+        results = w31run.run(self.machine, made.values(), files, system=system)
         for name, program in made.items():
             with self.subTest(program=name):
                 self.assertEqual(results[program.name].splitlines(), programs.expected(name).splitlines())

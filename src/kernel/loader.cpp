@@ -3,9 +3,7 @@
 // segments and their relocations, the start and the end of libraries.
 #include <algorithm>
 #include <cstring>
-#include <fstream>
 #include <functional>
-#include <iterator>
 
 #include "cpu/bytes.h"
 #include "kernel/kernel.h"
@@ -19,6 +17,7 @@ namespace
 
 constexpr uint16_t SmallestStack = 0x1400;
 constexpr unsigned ErrorsInFile = 0x2000;   // of the module's flags
+constexpr unsigned LeastFreeResources = 10; // percent, to start a program
 constexpr uint32_t WholeSegment = 0x10000;  // which a size of 0 stands for
 constexpr unsigned UndefinedFunction = 120; // KERNEL's UndefDynlink
 constexpr const char *NoMemory = "there is not enough memory";
@@ -109,12 +108,6 @@ void AppendEntries(std::vector<uint8_t> &to, const std::vector<Module::Entry> &e
     }
     if (!link)
         to.insert(to.end(), 6, 0);
-}
-
-std::vector<uint8_t> ReadFile(const std::filesystem::path &path)
-{
-    std::ifstream stream(path, std::ios::binary);
-    return std::vector<uint8_t>(std::istreambuf_iterator<char>(stream), {});
 }
 
 uint16_t CheckFile(const Reader &file)
@@ -551,10 +544,8 @@ std::vector<std::string> Kernel::SearchFolders() const
 // A module and what it imports, not yet connected.
 uint16_t Kernel::AddWithImports(const std::string &path, Module *&module, std::vector<Module *> &added)
 {
-    std::filesystem::path host;
-    dos.files.Locate(path, host);
     uint16_t error = 0;
-    module = AddModule(path, ReadFile(host), error);
+    module = AddModule(path, dos.files.Contents(path), error);
     if (module)
         added.push_back(module);
     if (error)
@@ -612,14 +603,16 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
         const std::string path = SearchFile(name, missing);
         if (missing)
             return LoadFails(missing, WhyNotFound(name, missing));
-        std::filesystem::path host;
-        dos.files.Locate(path, host);
-        const std::vector<uint8_t> bytes = ReadFile(host);
+        const std::vector<uint8_t> bytes = dos.files.Contents(path);
         const Reader file(bytes);
         if ((error = CheckFile(file)))
             return LoadFails(error, WhyRefused(file));
-        if (only_library && !(file.Word(file.Header() + table::Flags) & table::IsLibrary))
+        const bool library = file.Word(file.Header() + table::Flags) & table::IsLibrary;
+        if (only_library && !library)
             return LoadFails(IsProgram, a_program);
+        if (!library && FreeResources() < LeastFreeResources)
+            return LoadFails(OutOfMemory, "less than " + std::to_string(LeastFreeResources) +
+                                              "% of the memory for windows and drawing (USER's and GDI's heaps) is free");
         error = AddWithImports(path, module, added);
     }
     else if (only_library && !module->library)
@@ -641,9 +634,10 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
     }
     if (error)
     {
+        const std::string why = load_failure; // USER, which is told, may load segments
         for (auto one = added.rbegin(); one != added.rend(); ++one)
             Remove(**one);
-        return error;
+        return LoadFails(error, why);
     }
     for (Module *one : Closure(*module))
         Store16(Table(*one) + table::Usage, Load16(Table(*one) + table::Usage) + 1);
@@ -666,6 +660,7 @@ bool Kernel::Start(const std::vector<Module *> &to_start)
 {
     for (Module *module : to_start)
     {
+        TellUser(*module, LibraryLoaded);
         const uint8_t *header = Table(*module);
         const uint8_t *segment = SegmentEntry(*module, Load16(header + table::StartSegment));
         module->started = true;
@@ -691,21 +686,19 @@ bool Kernel::Start(const std::vector<Module *> &to_start)
     return true;
 }
 
-void Kernel::CallExitFunction(Module &module, uint16_t reason, bool own_stack)
+void Kernel::CallExitFunction(Module &module, uint16_t reason)
 {
     const uint32_t function = EntryPoint(module, "WEP");
     if (!module.library || !module.started || !function)
         return;
     module.started = false;
     Registers entry = guest.cpu.registers;
-    if (own_stack)
-        UseKernelStack(entry);
     entry.ds = InstanceOf(module) | 1;
     entry.es = 0;
     CallGuest(function, entry, {reason});
 }
 
-void Kernel::Release(Module &module, bool own_stack)
+void Kernel::Release(Module &module)
 {
     std::vector<Module *> unused;
     for (Module *one : Closure(module))
@@ -718,13 +711,15 @@ void Kernel::Release(Module &module, bool own_stack)
     }
     for (Module *one : unused)
     {
-        CallExitFunction(*one, 0, own_stack);
+        CallExitFunction(*one, 0);
         Remove(*one);
     }
 }
 
 void Kernel::Remove(Module &module)
 {
+    if (module.library)
+        TellUser(module, LibraryUnloaded);
     const auto found = std::find_if(modules.begin(), modules.end(), [&](const auto &one) { return one.get() == &module; });
     Store16(Table(**(found - 1)) + table::Next, Load16(Table(module) + table::Next));
     heap.FreeOwned(module.handle); // its table too

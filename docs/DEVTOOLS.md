@@ -68,6 +68,10 @@ runs, and a session takes a few seconds.
 
     python3 -I tools/w31run.py --machine DIR [--with LIBRARY.DLL] PROGRAM.EXE ...
 
+A program can ask for keys and mouse movements: it writes a line such as `@keys 1E 9E` to COM1
+(`tests/kernel/input.asm`; the tool's description has the commands). With `run(..., system=)`, a
+program gets files in place of those in `C:\WINDOWS\SYSTEM`, as `boot` does for GDI and USER.
+
 It needs KVM (`/dev/kvm`): **QEMU's own emulation does not check segment limits,** so
 bad pointers get other answers there than on a processor. `refvm.py` and `w31probe.py`
 use the emulation; do not trust them for faults.
@@ -85,10 +89,16 @@ compare first, then write the difference. To add one:
 
 ## Running a program on neo3x
 
-    dist/neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE' [--move-memory]
+    dist/neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE' [options]
 
-`--move-memory` moves every block that may move before each allocation and spoils
-the old place, so that an address kept too long is found at once.
+- `--kernel-only` starts without GDI and USER, for programs that need only KERNEL, DOS and the
+  drivers, such as those in `tests/kernel`. Without it, Windows starts up to the display driver.
+- `--trace` writes each call of KERNEL and the drivers with its arguments, the place that called and
+  the result.
+- `--input-script FILE` presses keys and moves the mouse: lines such as `keys 1E 9E`, `mouse 5 -3`,
+  `buttons 1`. With `-` it reads them from the standard input as they come.
+- `--move-memory` moves every block that may move before each allocation and spoils
+  the old place, so that an address kept too long is found at once.
 
 `build/neo3x` is the same program with its debugging symbols.
 

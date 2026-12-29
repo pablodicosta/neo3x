@@ -1,0 +1,55 @@
+get 0: failed=0000
+set 0: failed=0000
+get 0 less what was set=0000
+get 20h: failed=0001
+a division by zero
+ goes on, BX=2222
+  BP=7777
+  SP moved=0000
+ error code=0000
+ IP less that of the instruction=0000
+ CS less the program's=0000
+ SP less the program's=0000
+ SS less the program's=0000
+ BX=2222
+ CX=3333
+ SI=5555
+ DI=6666
+ BP=7777
+ DS less the program's=0000
+an address beyond the segment
+ goes on, BX=2222
+  BP=7777
+  SP moved=0000
+ error code=0000
+ IP less that of the instruction=0000
+ CS less the program's=0000
+ SP less the program's=0000
+ SS less the program's=0000
+ BX=2222
+ CX=3333
+ SI=5555
+ DI=6666
+ BP=7777
+ DS less the program's=0000
+a selector that does not exist
+ goes on, BX=2222
+  BP=7777
+  SP moved=0000
+ error code=FFF4
+ IP less that of the instruction=0000
+ CS less the program's=0000
+ SP less the program's=0000
+ SS less the program's=0000
+ BX=2222
+ CX=3333
+ SI=5555
+ DI=6666
+ BP=7777
+ DS less the program's=0000
+given on to the one before
+ goes on, BX=2222
+  BP=7777
+  SP moved=0000
+ functions called=0011
+end

@@ -24,7 +24,8 @@ class W31Run(unittest.TestCase):
             w31run.shell_ini(self.folder, "START.EXE")
 
     def test_results_of_several_programs(self):
-        text = f"noise\r\n== A.EXE\r\none\r\n = two\r\n== B.EXE\r\n== C.EXE\r\nthree\r\n{w31run.DONE}\r\n"
+        text = (f"noise\r\n@keys 1E\r\n== A.EXE\r\none\r\n = two\r\n@mouse 1 1\r\n@keys 57 D7\r\n== B.EXE\r\n"
+                f"== C.EXE\r\nthree\r\n{w31run.DONE}\r\n")
         self.assertEqual(w31run.split_results(text), {"A.EXE": "one\n = two\n", "B.EXE": "", "C.EXE": "three\n"})
 
     def test_each_program_gets_its_own_session(self):
@@ -33,6 +34,26 @@ class W31Run(unittest.TestCase):
         self.assertLess(lines.index("ECHO == A.EXE>COM1"),
                         lines.index("COPY A:\\INI\\1.INI C:\\WINDOWS\\SYSTEM.INI >NUL"))
         self.assertEqual(lines[-1], f"ECHO {w31run.DONE}>COM1")
+
+    def test_files_that_replace_those_of_windows_for_one_program(self):
+        lines = w31run.autoexec(["A.EXE", "B.EXE"], {"B.EXE": ["USER.EXE"]}).splitlines()
+        first, second = (number for number, line in enumerate(lines) if line == "WIN /S")
+        saved, replaced, restored = (lines.index(line) for line in (
+            "COPY C:\\WINDOWS\\SYSTEM\\USER.EXE C:\\SAVED >NUL", "COPY A:\\SYS1\\USER.EXE C:\\WINDOWS\\SYSTEM >NUL",
+            "COPY C:\\SAVED\\USER.EXE C:\\WINDOWS\\SYSTEM >NUL"))
+        self.assertTrue(first < saved < replaced < second < restored)
+
+    def test_input_that_a_program_asks_for(self):
+        def key(number, down):
+            return {"type": "key", "data": {"down": down, "key": {"type": "number", "data": number}}}
+        self.assertEqual(w31run.input_events("@keys 1E 9E E048 E0C8"),
+                         [key(0x1E, True), key(0x1E, False), key(0xC8, True), key(0xC8, False)])
+        self.assertEqual(w31run.input_events("@mouse 5 -3"), [
+            {"type": "rel", "data": {"axis": "x", "value": 5}}, {"type": "rel", "data": {"axis": "y", "value": -3}}])
+        self.assertEqual([event["data"] for event in w31run.input_events("@buttons 2")], [
+            {"down": False, "button": "left"}, {"down": True, "button": "right"}, {"down": False, "button": "middle"}])
+        with self.assertRaises(qemu.QemuError):
+            w31run.input_events("@wheel 1")
 
 
 if __name__ == "__main__":

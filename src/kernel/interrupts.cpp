@@ -44,6 +44,67 @@ bool ChangesFiles(uint16_t ax)
 
 } // namespace
 
+// Programs reach the BIOS data with the selector 0040h, without asking for
+// one. On Linux that is a selector of the system, which faults: this does what
+// the instruction does, with a selector of neo3x's own for the same memory.
+bool Kernel::LoadBiosSelector(const Event &event)
+{
+    constexpr unsigned GeneralProtection = 13, BiosData = 0x40;
+    if (event.kind != Event::Exception || event.number != GeneralProtection || (event.error & 0xfffc) != BiosData)
+        return false;
+    Registers &r = guest.cpu.registers;
+    uint16_t *const segments[] = {&r.es, &r.cs, &r.ss, &r.ds, &r.fs, &r.gs};
+    const auto code = [&](unsigned distance) -> const uint8_t * {
+        static constexpr uint8_t beyond[4] = {};
+        const uint8_t *at = guest.At(FarPointer(r.cs, uint16_t(r.ip() + distance)), 4);
+        return at ? at : beyond;
+    };
+    unsigned length = 0;
+    const uint16_t *segment = nullptr; // given by a prefix: 26h, 2Eh, 36h, 3Eh
+    for (; (*code(length) & 0xe7) == 0x26; ++length)
+        segment = segments[*code(length) >> 3 & 3];
+    const uint8_t *instruction = code(length);
+    const uint8_t opcode = instruction[0], mode = instruction[1] >> 6, field = instruction[1] >> 3 & 7, place = instruction[1] & 7;
+    switch (opcode)
+    {
+    case 0x07: // POP ES
+    case 0x1f: // POP DS
+        *segments[opcode >> 3] = bios_selector;
+        Registers::Low(r.esp, uint16_t(r.sp() + 2));
+        r.eip = uint16_t(r.ip() + length + 1);
+        return true;
+    case 0x8e: // MOV segment, word
+    case 0xc4: // LES register, pointer
+    case 0xc5: // LDS
+        break;
+    default:
+        return false;
+    }
+    const bool direct = mode == 0 && place == 6; // only an offset, no register
+    length += 2 + (mode == 3 ? 0u : mode == 2 || direct ? 2u : mode);
+    if (opcode == 0x8e)
+    {
+        if (field >= std::size(segments))
+            return false;
+        *segments[field] = bios_selector;
+        r.eip = uint16_t(r.ip() + length);
+        return true;
+    }
+    const uint32_t bases[] = {r.ebx + r.esi, r.ebx + r.edi, r.ebp + r.esi, r.ebp + r.edi, r.esi, r.edi, r.ebp, r.ebx};
+    const bool on_stack = place == 2 || place == 3 || (place == 6 && !direct);
+    const uint32_t offset = (direct ? 0 : bases[place]) + (mode == 1   ? uint32_t(int8_t(instruction[2]))
+                                                           : mode == 2 || direct ? Load16(instruction + 2)
+                                                                                 : 0u);
+    const uint8_t *pointer = guest.At(FarPointer(segment ? *segment : on_stack ? r.ss : r.ds, uint16_t(offset)), 4);
+    uint32_t *const registers[] = {&r.eax, &r.ecx, &r.edx, &r.ebx, &r.esp, &r.ebp, &r.esi, &r.edi};
+    if (!pointer || mode == 3)
+        return false;
+    Registers::Low(*registers[field], Load16(pointer));
+    (opcode == 0xc4 ? r.es : r.ds) = bios_selector;
+    r.eip = uint16_t(r.ip() + length);
+    return true;
+}
+
 uint32_t Kernel::Vector(unsigned number) const
 {
     const uint8_t *own = current ? TaskVector(Database(*current), number) : nullptr;
@@ -105,7 +166,21 @@ void Kernel::DefaultInterrupt(unsigned number, Registers &r)
         else if (r.ax() == 0x1500) // CD-ROM drives: none
             Registers::Low(r.ebx, 0);
         break;
-    case 0x31: // no DPMI functions yet
+    case 0x31: // DPMI: only the functions for faults, which GDI uses
+        if (const unsigned fault = r.ebx & 0xff; r.ax() == 0x0202 || r.ax() == 0x0203)
+        {
+            r.eflags &= ~Registers::Carry;
+            if (fault >= fault_handlers.size())
+                r.eflags |= Registers::Carry;
+            else if (r.ax() == 0x0203)
+                fault_handlers[fault] = FarPointer(r.cx(), r.dx());
+            else
+            {
+                Registers::Low(r.ecx, uint16_t(fault_handlers[fault] >> 16));
+                Registers::Low(r.edx, uint16_t(fault_handlers[fault]));
+            }
+            break;
+        }
         ReportMissingFunction("INT 31h (DPMI) function " + Hex(r.ax()));
         Registers::Low(r.eax, 0x8001);
         r.eflags |= Registers::Carry;
@@ -131,6 +206,7 @@ void Kernel::MirrorPlace() const
 void Kernel::DosCall(Registers &r, bool tell)
 {
     const uint16_t ax = r.ax();
+    guest.cpu.interrupts_enabled = true; // DOS leaves them on
     switch (ax >> 8)
     {
     case 0x00:

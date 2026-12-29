@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "kernel/ne_builder.h"
 
+#include <algorithm>
 #include <map>
 
 #include "cpu/bytes.h"
@@ -8,6 +9,38 @@
 
 namespace neo3x
 {
+
+namespace
+{
+
+// The resource table of an NE file as it stands, with the places of the
+// resources in `places`; all empty if the file has none or is cut off.
+std::vector<uint8_t> ResourceTable(const std::vector<uint8_t> &file, std::vector<unsigned> &places)
+{
+    constexpr unsigned HeaderPointer = 0x3c, TypeSize = 8, EntrySize = 12;
+    const auto word = [&](size_t at) { return at + 2 <= file.size() ? Load16(&file[at]) : uint16_t(0); };
+    const size_t header = word(HeaderPointer) | size_t(word(HeaderPointer + 2)) << 16;
+    const unsigned begin = word(header + table::Resources), end = word(header + table::ResidentNames);
+    if (begin >= end || header + end > file.size())
+        return {};
+    std::vector<uint8_t> result(file.begin() + long(header + begin), file.begin() + long(header + end));
+    const auto own = [&](size_t at) { return at + 2 <= result.size() ? Load16(&result[at]) : uint16_t(0); };
+    for (size_t type = 2; own(type);)
+    {
+        const size_t entries = type + TypeSize;
+        type = entries + size_t(own(type + 2)) * EntrySize;
+        if (type > result.size())
+        {
+            places.clear();
+            return {};
+        }
+        for (size_t entry = entries; entry < type; entry += EntrySize)
+            places.push_back(unsigned(entry));
+    }
+    return result;
+}
+
+} // namespace
 
 std::vector<uint8_t> BuiltInModule::File() const
 {
@@ -27,7 +60,11 @@ std::vector<uint8_t> BuiltInModule::File() const
     set(table::Segments, here());
     const size_t segment_table = file.size();
     file.resize(file.size() + SegmentCount * 8);
-    set(table::Resources, here()); // none
+    set(table::Resources, here());
+    const size_t resource_table = file.size();
+    std::vector<unsigned> places;
+    const std::vector<uint8_t> copied = ResourceTable(resources, places);
+    file.insert(file.end(), copied.begin(), copied.end());
     set(table::ResidentNames, here());
     text(name);
     word(0);
@@ -65,6 +102,17 @@ std::vector<uint8_t> BuiltInModule::File() const
         Store16(entry + table::SegmentFlags, table::Preload | (i + 1 == DataSegment ? table::IsData : 0));
         Store16(entry + table::Room, size);
         file.insert(file.end(), contents[i]->begin(), contents[i]->end());
+    }
+    for (const unsigned place : places)
+    {
+        // Place and length are in units of the table's own.
+        const unsigned unit = 1u << (Load16(&file[resource_table]) & 15);
+        const size_t from = size_t(Load16(&file[resource_table + place])) * unit,
+                     length = size_t(Load16(&file[resource_table + place + 2])) * unit;
+        file.resize((file.size() + unit - 1) / unit * unit);
+        Store16(&file[resource_table + place], unsigned(file.size() / unit));
+        const size_t begin = std::min(from, resources.size()), end = std::min(from + length, resources.size());
+        file.insert(file.end(), resources.begin() + long(begin), resources.begin() + long(end));
     }
 
     Store16(&file[0], 0x5a4d);

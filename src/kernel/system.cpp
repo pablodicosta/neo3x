@@ -14,7 +14,6 @@ namespace
 
 // GetWinFlags: protected mode, 486, Standard mode, coprocessor
 constexpr uint16_t WindowsFlags = 0x0419;
-constexpr uint16_t FixedDrive = 3;
 
 Registers &Caller(Kernel &kernel) { return kernel.guest.cpu.registers; }
 
@@ -43,7 +42,7 @@ uint16_t GetSystemDirectory(Kernel &kernel, uint32_t buffer, uint16_t room)
     return WriteDirectory(kernel, Kernel::SystemDirectory, buffer, room);
 }
 
-uint16_t GetDriveType(Kernel &, uint16_t drive) { return drive == Files::DriveC ? FixedDrive : uint16_t(0); }
+uint16_t GetDriveType(Kernel &, uint16_t drive) { return Files::DriveKind(drive); }
 uint16_t GetTempDrive(Kernel &, uint16_t) { return ':' << 8 | 'C'; }
 
 uint16_t SetHandleCount(Kernel &kernel, uint16_t count)

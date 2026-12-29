@@ -69,16 +69,21 @@ for a return into a code segment that was discarded meanwhile *(tested)*.
   leaves alignment checks off; Linux has them on, so the next misaligned access
   faults. We clear AC and go on *(tested)*, which makes such a test see a 386.
 - **CLI and STI.** They fault, and we keep the flag ourselves
-  (`Cpu::interrupts_enabled`). `PUSHF` always shows interrupts as enabled.
+  (`Cpu::interrupts_enabled`). `PUSHF` always shows interrupts as enabled. A break that
+  comes while the flag is off is kept, and is given after the `STI` *(tested)*.
 - **Selector 0040h.** On a real PC under Windows it reaches the BIOS data, and
   programs use it directly, without asking KERNEL. On Linux it is one of the
   kernel's own descriptors: loading it faults, with error code 0040h *(tested)*.
-  **For M4:** serve that fault by loading a selector of our own.
+  KERNEL serves that fault (`Kernel::LoadBiosSelector`): it carries out the `MOV`, `POP`, `LES`
+  or `LDS` with a selector of its own for the same place. Tested in the program `timers`.
 - **A break against the way in.** A break signal that arrives between "is one
   waiting?" and `IRETQ` would be lost until the next event. The handler knows
   that stretch of code and leaves it at once *(tested with 50,000 breaks at
   random moments)*. Breaks that come faster than the guest can start leave it no
   turn at all, so a timer must not be faster than some 10 microseconds.
+- **A clock without a thread.** `Cpu::BreakIn` asks for a break after a time, with a POSIX
+  timer that signals the guest's thread (`SIGEV_THREAD_ID`). It is set again after each break, so
+  a late one cannot pile up; the time given last counts *(tested)*.
 
 ## Calling the guest from C++
 
@@ -98,7 +103,7 @@ without them, before it runs: what it calls may use the stack, and it may
 switch to another task.
 
 **A fault** goes to `Guest::on_exception` first. KERNEL looks there for a `__GP` table
-(docs/KERNEL.md) or ends the task; what nobody handles stops `CallFar` and is reported.
+(docs/KERNEL.md), calls the function that a program set for such faults, or ends the task; what nobody handles stops `CallFar` and is reported.
 
 ## Not a sandbox
 

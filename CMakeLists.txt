@@ -22,17 +22,19 @@ add_library(neo3x_cpu STATIC
     src/cpu/bridge.S src/cpu/guest.cpp src/cpu/ldt.cpp src/cpu/memory.cpp src/cpu/native_cpu.cpp)
 target_include_directories(neo3x_cpu PUBLIC src)
 
-# KERNEL and DOS: docs/KERNEL.md
+# KERNEL and DOS: docs/KERNEL.md; the drivers: docs/DRIVERS.md
 add_library(neo3x_kernel STATIC
     src/dos/dos.cpp src/dos/files.cpp
+    src/drivers/absent.cpp src/drivers/drivers.cpp src/drivers/input.cpp src/drivers/keyboard.cpp
+    src/drivers/keyboard_layout.cpp src/drivers/mouse.cpp src/drivers/system.cpp
     src/kernel/atom.cpp src/kernel/file.cpp src/kernel/global_heap.cpp src/kernel/interrupts.cpp
     src/kernel/kernel.cpp src/kernel/loader.cpp src/kernel/local_heap.cpp src/kernel/memory.cpp
     src/kernel/messages.cpp src/kernel/module_functions.cpp src/kernel/ne_builder.cpp src/kernel/profile.cpp src/kernel/resource.cpp
-    src/kernel/selector.cpp src/kernel/strings.cpp src/kernel/system.cpp src/kernel/task.cpp)
+    src/kernel/selector.cpp src/kernel/strings.cpp src/kernel/system.cpp src/kernel/task.cpp src/kernel/windows.cpp)
 target_link_libraries(neo3x_kernel PUBLIC neo3x_cpu)
 
-add_executable(neo3x src/host/main.cpp)
-target_link_libraries(neo3x PRIVATE neo3x_kernel)
+add_executable(neo3x src/host/input_script.cpp src/host/main.cpp)
+target_link_libraries(neo3x PRIVATE neo3x_kernel Threads::Threads)
 target_include_directories(neo3x PRIVATE ${CMAKE_BINARY_DIR}/generated src)
 
 # What people get, and nothing else: `make` puts it into dist/.

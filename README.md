@@ -30,8 +30,9 @@ Takes floppy images, a folder of them, the disks' files, or an installed
 WINDOWS folder; runs Windows Setup unattended on FreeDOS (downloaded once)
 in QEMU, in about a minute. See [docs/INSTALLER.md](docs/INSTALLER.md).
 
-`dist/neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE'` runs one program that uses
-only KERNEL and DOS. The desktop does not start yet.
+The desktop does not start yet: Windows starts with its original USER and GDI up to the
+display driver, which is still missing. `dist/neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE'
+--kernel-only` runs one program that uses only KERNEL, DOS and the timer, keyboard and mouse drivers.
 
 ## License
 

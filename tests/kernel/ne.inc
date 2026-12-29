@@ -163,10 +163,16 @@ MODULE_REFERENCE KERNEL, 'KERNEL'
 %endmacro
 
 %macro EXPORT 3-4 3         ; ordinal, name, label, flags (1 exported, 2 the module's own data)
-    %rep %1 - 1 - export_count
-        [section entries]
-            db 1, 0         ; an ordinal nobody has
-        %assign export_count export_count + 1
+    %rep 8                  ; the ordinals that nobody has, up to 255 at once
+        %assign %%unused %1 - 1 - export_count
+        %if %%unused > 0
+            %if %%unused > 255
+                %assign %%unused 255
+            %endif
+            [section entries]
+                db %%unused, 0
+            %assign export_count export_count + %%unused
+        %endif
     %endrep
     %assign export_count export_count + 1
     [section entries]
@@ -186,14 +192,23 @@ MODULE_REFERENCE KERNEL, 'KERNEL'
     %define last_text word %%text
 %endmacro
 
-; `kernel Function, argument, ...`: pushes the arguments and calls KERNEL.
-%macro kernel 1-*
-    %xdefine %%ordinal KERNEL_%1
-    %rep %0 - 1
+; Pushes the arguments and calls a function of a module by its number.
+%macro CALL_WITH 2-*            ; module, ordinal, argument, ...
+    %xdefine %%module %1
+    %xdefine %%ordinal %2
+    %rotate 1
+    %rep %0 - 2
         %rotate 1
         push %1
     %endrep
-    CALL_IMPORT KERNEL, %%ordinal
+    CALL_IMPORT %%module, %%ordinal
+%endmacro
+; `kernel Function, argument, ...`; drivers.inc has the same for the drivers.
+%macro kernel 1
+    CALL_WITH KERNEL, KERNEL_%1
+%endmacro
+%macro kernel 2-*
+    CALL_WITH KERNEL, KERNEL_%1, %{2:-1}
 %endmacro
 
 %macro MODULE_END 0

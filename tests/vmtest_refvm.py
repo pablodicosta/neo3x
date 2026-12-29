@@ -71,7 +71,8 @@ class RefVmOnDosFloppy(unittest.TestCase):
         self.assertIn("launched", refvm("launch", "--disk", str(self.disk), "--floppy", FLOPPY, "--boot", "a"))
         self.assertIn("running", refvm("status"))
 
-        screen = refvm("wait", r"A:\\>|Startup Menu", "--timeout", "120")
+        # The question below the menu: its title may be there before the choices are.
+        screen = refvm("wait", r"A:\\>|Enter a choice", "--timeout", "120")
         menu = re.search(r"(\d)\.\s+Start computer without CD-ROM", screen)
         if menu:
             refvm("keys", f"{menu.group(1)} ret")

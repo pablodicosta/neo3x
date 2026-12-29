@@ -34,5 +34,5 @@ not include them; their sources are in the same packages.
 Windows 3.1
 -----------
 neo3x contains no Microsoft code or data. Windows 3.1 itself comes from the
-user's own disks; the resources of the display driver neo3x generates are
-copied from the user's VGA.DRV during setup, on the user's machine.
+user's own disks; the resources of neo3x's display driver are read from the
+user's own VGA.DRV when Windows starts, on the user's machine.

@@ -328,6 +328,60 @@ void InterruptFlag()
     CHECK((seen == std::vector<bool>{false, true, true}));
 }
 
+// A break waits while interrupts are off, and comes with STI.
+void BreakAfterSti()
+{
+    static std::vector<unsigned> seen;
+    Events program(Flags);
+    program.guest.on_interrupt = [](Guest &guest, unsigned number) {
+        seen.push_back(number);
+        if (number == 0x60) // between CLI and STI
+        {
+            guest.cpu.Break();
+            guest.cpu.BreakIn(std::chrono::nanoseconds(1)); // both are one
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return number != ExitInterrupt;
+    };
+    program.guest.on_break = [](Guest &guest) {
+        CHECK(guest.cpu.interrupts_enabled);
+        seen.push_back(0);
+        return true;
+    };
+    program.Finish();
+    CHECK((seen == std::vector<unsigned>{0x60, 0, 0x61, ExitInterrupt}));
+}
+
+// The time given last counts, and it is one break.
+void BreakAfterATime()
+{
+    using namespace std::chrono;
+    static int breaks = 0;
+    static steady_clock::time_point began;
+    Events program(Spin);
+    current = &program;
+    program.guest.on_break = [](Guest &guest) {
+        const auto waited = steady_clock::now() - began;
+        if (++breaks == 1)
+        {
+            CHECK(waited >= milliseconds(20));
+            guest.cpu.BreakIn(milliseconds(20));
+        }
+        else
+        {
+            CHECK(waited >= milliseconds(40));
+            *guest.memory.At(current->segments[1].base + Release) = 1;
+        }
+        return true;
+    };
+    began = steady_clock::now();
+    program.guest.cpu.BreakIn(seconds(10));
+    program.guest.cpu.BreakIn(milliseconds(20));
+    program.Finish();
+    EQUAL(breaks, 2);
+    CHECK(steady_clock::now() - began < seconds(10));
+}
+
 void AlignmentFlag()
 {
     Events program(Alignment);
@@ -545,6 +599,8 @@ const Test tests[] = {
     {"software_interrupts", SoftwareInterrupts},
     {"no_linux_calls", NoLinuxCalls},
     {"interrupt_flag", InterruptFlag},
+    {"break_after_sti", BreakAfterSti},
+    {"break_after_a_time", BreakAfterATime},
     {"alignment_flag", AlignmentFlag},
     {"floating_point", FloatingPoint},
     {"break_in", BreakIn},
