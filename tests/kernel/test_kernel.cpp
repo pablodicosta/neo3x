@@ -1,0 +1,436 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Tests of parts of KERNEL and DOS alone: the heaps under random use, and the
+// files of drive C:. What programs see is tested by the programs here, which
+// test_kernel.py runs.
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <random>
+#include <vector>
+
+#include "check.h"
+#include "kernel/kernel.h"
+#include "kernel/local_heap.h"
+
+using namespace neo3x;
+namespace fs = std::filesystem;
+
+namespace
+{
+
+// The test's own folder, removed at the end
+struct Folder
+{
+    fs::path path;
+    Folder()
+    {
+        std::string name = (fs::temp_directory_path() / "neo3x-test-XXXXXX").string();
+        CHECK(mkdtemp(name.data()));
+        path = name;
+    }
+    ~Folder() { fs::remove_all(path); }
+};
+
+void Create(Guest &guest)
+{
+    std::string error;
+    CHECK_MESSAGE(guest.Create(error), error);
+}
+
+// Contents that say which block they belong to
+struct Pattern
+{
+    uint32_t seed = 0, length = 0;
+    uint8_t At(uint32_t i) const { return uint8_t((seed * 2654435761u + i * 31) >> 11); }
+    void Write(uint8_t *to, uint32_t size)
+    {
+        length = size;
+        for (uint32_t i = 0; i < size; ++i)
+            to[i] = At(i);
+    }
+    bool IsAt(const uint8_t *from, uint32_t size) const
+    {
+        size = std::min(size, length);
+        for (uint32_t i = 0; i < size; i += 1 + size / 64) // a sample: this runs often
+            if (from[i] != At(i))
+                return false;
+        return !size || from[size - 1] == At(size - 1);
+    }
+};
+
+// --- the global heap
+
+struct Held
+{
+    Pattern pattern;
+    uint32_t address = 0; // of one that must not move
+    bool still = false;
+};
+
+void CheckGlobalHeap(const GlobalHeap &heap, const Guest &guest, const std::map<uint16_t, Held> &held)
+{
+    std::map<uint32_t, uint32_t> places;
+    for (const auto &[handle, one] : held)
+    {
+        const GlobalHeap::Block *block = heap.Find(handle);
+        CHECK(block);
+        if (!block->size)
+        {
+            CHECK(block->discardable);
+            CHECK(!guest.ldt.Find(block->selector)->present);
+            continue;
+        }
+        places[block->address] = block->size;
+        const Segment *segment = guest.ldt.Find(block->selector);
+        CHECK(segment && segment->present);
+        EQUAL(segment->base, block->address);
+        EQUAL(segment->limit, block->size - 1);
+        CHECK(one.pattern.IsAt(heap.Data(*block), block->size));
+        if (one.still)
+            EQUAL(block->address, one.address);
+    }
+    uint32_t end = 0;
+    for (const auto &[address, size] : places)
+    {
+        CHECK(address >= end);
+        end = address + size;
+    }
+    CHECK(end <= GuestMemory::Size);
+}
+
+void UseGlobalHeap(bool move_always)
+{
+    Guest guest;
+    Create(guest);
+    GlobalHeap heap(guest);
+    heap.move_always = move_always;
+    std::mt19937 random(move_always ? 1 : 2);
+    const auto below = [&](uint32_t n) { return uint32_t(random() % n); };
+    std::map<uint16_t, Held> held;
+    const auto fill = [&](GlobalHeap::Block &block, Held &one) {
+        one.pattern.seed = uint32_t(random());
+        one.pattern.Write(heap.Data(block), block.size);
+        one.still = !block.moveable || block.locks;
+        one.address = block.address;
+    };
+    const unsigned steps = move_always ? 400 : 4000; // moving everything takes long
+    for (unsigned step = 0; step < steps; ++step)
+    {
+        auto chosen = held.begin();
+        if (!held.empty())
+            std::advance(chosen, below(uint32_t(held.size())));
+        GlobalHeap::Block *block = held.empty() ? nullptr : heap.Find(chosen->first);
+        switch (held.size() < 20 ? 0 : below(7))
+        {
+        case 0:
+        case 1:
+        {
+            const uint32_t size = below(20) ? 1 + below(below(4) ? 5000 : 400000) : 3000000;
+            const unsigned flags = below(4) ? GlobalHeap::Moveable | (below(2) ? unsigned(GlobalHeap::Discardable) : 0u) : 0u;
+            GlobalHeap::Block *made = heap.Allocate(size, flags, uint16_t(1 + below(3)), below(30) == 0);
+            if (!made)
+                break;
+            CHECK(made->size >= size && !held.count(made->Handle()));
+            fill(*made, held[made->Handle()]);
+            break;
+        }
+        case 2:
+            heap.Free(*block);
+            CHECK(!heap.Find(chosen->first));
+            held.erase(chosen);
+            break;
+        case 3:
+        {
+            const bool was_empty = !block->size;
+            const uint32_t old_size = block->size, size = 1 + below(below(4) ? 8000 : 200000);
+            if (!heap.Resize(*block, size, true, block->moveable))
+                break;
+            CHECK(block->size >= size);
+            const uint8_t *data = heap.Data(*block);
+            if (!was_empty)
+                CHECK(chosen->second.pattern.IsAt(data, std::min(old_size, block->size)));
+            CHECK(std::all_of(data + std::min(old_size, block->size), data + block->size, [](uint8_t c) { return !c; }));
+            // It may have another handle now.
+            Held one;
+            fill(*block, one);
+            held.erase(chosen);
+            held[block->Handle()] = one;
+            break;
+        }
+        case 4:
+            if (block->size && block->locks < 3)
+                ++block->locks;
+            chosen->second.still = !block->moveable || block->locks;
+            chosen->second.address = block->address;
+            break;
+        case 5:
+            if (block->locks)
+                --block->locks;
+            heap.Touch(*block);
+            chosen->second.still = !block->moveable || block->locks;
+            break;
+        case 6:
+            if (below(2))
+                EQUAL(heap.Discard(*block), !block->size || (block->discardable && !block->locks));
+            else
+                heap.Compact(below(3) ? 0 : 1000000, false);
+            break;
+        }
+        CheckGlobalHeap(heap, guest, held);
+        if (step % (steps / 4) == steps / 4 - 1) // everything of one owner goes at once
+        {
+            heap.FreeOwned(2);
+            for (auto next = held.begin(); next != held.end();)
+                next = heap.Find(next->first) ? std::next(next) : held.erase(next);
+        }
+    }
+}
+void GlobalHeapRandom() { UseGlobalHeap(false); }
+void GlobalHeapMoving() { UseGlobalHeap(true); }
+
+// Full memory: the discardable block that was used longest ago goes first, and
+// never a locked one.
+void GlobalHeapFull()
+{
+    Guest guest;
+    Create(guest);
+    GlobalHeap heap(guest);
+    constexpr uint32_t Size = 1 << 20;
+    std::vector<uint16_t> handles;
+    while (heap.LargestFree() >= Size)
+        handles.push_back(heap.Allocate(Size, GlobalHeap::Moveable | GlobalHeap::Discardable, 1)->Handle());
+    CHECK(handles.size() > 40);
+    heap.Find(handles[0])->locks = 1;
+    heap.Touch(*heap.Find(handles[1]));
+    for (unsigned oldest : {2u, 3u, 4u})
+    {
+        CHECK(heap.Allocate(Size, GlobalHeap::Moveable, 1));
+        for (unsigned i = 0; i < handles.size(); ++i)
+            EQUAL(heap.Find(handles[i])->size, i >= 2 && i <= oldest ? 0 : Size);
+    }
+    // Moveable blocks fill the rest; then there is no more.
+    while (heap.Allocate(Size, GlobalHeap::Moveable, 1)) {}
+    EQUAL(heap.Find(handles[0])->size, Size);
+    EQUAL(heap.Find(handles[1])->size, 0);
+    CHECK(!heap.Allocate(GuestMemory::Size, GlobalHeap::Moveable, 1));
+}
+
+// --- the local heap
+
+uint16_t WordAt(const uint8_t *at) { return uint16_t(at[0] | at[1] << 8); }
+
+// The lists in the segment, as GDI may walk them
+void CheckLocalHeap(const uint8_t *data, uint32_t size)
+{
+    const unsigned info = WordAt(data + 6), first = WordAt(data + info + 6), last = WordAt(data + info + 10);
+    CHECK(last < size);
+    unsigned blocks = 1, free_blocks = 0;
+    for (unsigned block = first; block != last; ++blocks)
+    {
+        const unsigned next = WordAt(data + block + 2);
+        CHECK(next > block && next <= last && !(next & 3));
+        EQUAL(WordAt(data + next) & ~3u, block);
+        if (!(WordAt(data + block) & 1))
+        {
+            ++free_blocks;
+            EQUAL(WordAt(data + block + 4), next - block);
+            CHECK(WordAt(data + next) & 1); // two free ones are joined
+        }
+        block = next;
+    }
+    EQUAL(blocks, WordAt(data + info + 4));
+    unsigned before = first;
+    for (unsigned block = WordAt(data + first + 8); block != last; block = WordAt(data + block + 8))
+    {
+        CHECK(block > before && free_blocks--);
+        EQUAL(WordAt(data + block + 6), before);
+        before = block;
+    }
+    EQUAL(free_blocks, 0u);
+}
+
+void LocalHeapRandom()
+{
+    Folder folder;
+    Kernel kernel(folder.path);
+    Create(kernel.guest);
+    const uint16_t selector = kernel.heap.Allocate(0x1000, GlobalHeap::Moveable, 1)->selector;
+    CHECK(LocalHeap(kernel, selector).Init(0x100, 0xfff));
+    std::mt19937 random(3);
+    const auto below = [&](uint32_t n) { return uint32_t(random() % n); };
+    struct Held
+    {
+        Pattern pattern;
+        uint16_t locked_at = 0;
+    };
+    std::map<uint16_t, Held> held;
+    unsigned refused = 0;
+    for (unsigned step = 0; step < 30000; ++step)
+    {
+        LocalHeap heap(kernel, selector);
+        const auto data = [&](uint16_t handle) {
+            const uint16_t at = handle & 2 ? WordAt(kernel.guest.At(FarPointer(selector, handle), 2)) : handle;
+            return kernel.guest.At(FarPointer(selector, at), std::max<unsigned>(heap.Size(handle), 1));
+        };
+        const auto fill = [&](uint16_t handle, Held &one) {
+            one.pattern.seed = uint32_t(random());
+            one.pattern.Write(data(handle), heap.Size(handle));
+        };
+        auto chosen = held.begin();
+        if (!held.empty())
+            std::advance(chosen, below(uint32_t(held.size())));
+        switch (held.size() < 5 ? 0 : below(6))
+        {
+        case 0:
+        case 1:
+        {
+            const auto size = uint16_t(1 + below(below(5) ? 100 : 3000));
+            const uint16_t handle = heap.Alloc(below(2) ? LocalHeap::Moveable : 0u, size);
+            refused += !handle;
+            if (!handle)
+                break;
+            CHECK(heap.Size(handle) >= size && !held.count(handle));
+            fill(handle, held[handle]);
+            break;
+        }
+        case 2:
+        case 3:
+            if (chosen->second.locked_at)
+                heap.Unlock(chosen->first);
+            heap.Free(chosen->first);
+            held.erase(chosen);
+            break;
+        case 4:
+        {
+            if (chosen->second.locked_at)
+                break;
+            const auto size = uint16_t(1 + below(300));
+            const uint16_t handle = heap.ReAlloc(chosen->first, size, LocalHeap::Moveable);
+            if (!handle)
+                break;
+            Held one = chosen->second;
+            CHECK(heap.Size(handle) >= size && one.pattern.IsAt(data(handle), heap.Size(handle)));
+            fill(handle, one);
+            held.erase(chosen);
+            held[handle] = one;
+            break;
+        }
+        case 5:
+            if (!(chosen->first & 2))
+                heap.Compact(uint16_t(below(2000)));
+            else if (chosen->second.locked_at)
+            {
+                EQUAL(heap.Unlock(chosen->first), 0);
+                chosen->second.locked_at = 0;
+            }
+            else
+                chosen->second.locked_at = heap.Lock(chosen->first);
+            break;
+        }
+        CheckLocalHeap(kernel.guest.At(FarPointer(selector, 0), 1), kernel.heap.Find(selector)->size);
+        for (const auto &[handle, one] : held)
+        {
+            CHECK(one.pattern.IsAt(data(handle), heap.Size(handle)));
+            if (one.locked_at)
+                EQUAL(WordAt(kernel.guest.At(FarPointer(selector, handle), 2)), one.locked_at);
+        }
+    }
+    CHECK(refused > 0); // 64 KB were full at times
+}
+
+// --- files
+
+std::string Full(const char *name, const char *directory = "WINDOWS\\SYSTEM")
+{
+    Place place;
+    place.directory = directory;
+    std::string full;
+    const DosError error = Files::FullPath(place, name, full);
+    return error ? "error " + std::to_string(error) : full;
+}
+
+void FileNames()
+{
+    EQUAL(Full("a.txt"), "C:\\WINDOWS\\SYSTEM\\A.TXT");
+    EQUAL(Full("..\\win.ini"), "C:\\WINDOWS\\WIN.INI");
+    EQUAL(Full("\\x"), "C:\\X");
+    EQUAL(Full("c:x"), "C:\\WINDOWS\\SYSTEM\\X");
+    EQUAL(Full("c:/a/b/./c"), "C:\\A\\B\\C");
+    EQUAL(Full("C:\\"), "C:\\");
+    EQUAL(Full("verylongname.extension"), "C:\\WINDOWS\\SYSTEM\\VERYLONG.EXT");
+    EQUAL(Full("*.*"), "C:\\WINDOWS\\SYSTEM\\*.*");
+    EQUAL(Full("a:x"), "A:\\X");
+    // Nothing leads out of the drive.
+    for (const char *name : {"..\\..\\..\\etc", "\\..\\etc", "c:\\windows\\..\\..\\etc", "...", "..\\...\\...\\...\\etc"})
+        EQUAL(Full(name).substr(0, 5), "error");
+}
+
+void WriteFile(const fs::path &path, const char *text) { std::ofstream(path, std::ios::binary) << text; }
+
+void FilesOfTheHost()
+{
+    Folder folder;
+    const Files files(folder.path);
+    fs::create_directories(folder.path / "Sub/deeper");
+    WriteFile(folder.path / "Sub/Mixed.Txt", "12345");
+    WriteFile(folder.path / "Sub/a long name.text", "");
+    WriteFile(folder.path / "Sub/.hidden", "");
+    fs::path host;
+    EQUAL(files.Locate("C:\\SUB\\MIXED.TXT", host), NoError);
+    EQUAL(host.string(), (folder.path / "Sub/Mixed.Txt").string());
+    EQUAL(files.Locate("C:\\SUB\\NEW.TXT", host), FileNotFound);
+    EQUAL(host.string(), (folder.path / "Sub/NEW.TXT").string());
+    EQUAL(files.Locate("C:\\NONE\\NEW.TXT", host), PathNotFound);
+    EQUAL(files.Locate("C:\\SUB\\MIXED.TXT\\X", host), PathNotFound);
+    EQUAL(files.Locate("D:\\X", host), PathNotFound);
+
+    std::vector<FileInfo> found;
+    EQUAL(files.List("C:\\SUB\\*.*", 0, found), NoError);
+    EQUAL(found.size(), 1u); // names that DOS cannot have are not shown
+    EQUAL(found[0].name, "MIXED.TXT");
+    EQUAL(found[0].size, 5u);
+    found.clear();
+    EQUAL(files.List("C:\\SUB\\*.*", Directory, found), NoError);
+    EQUAL(found.size(), 4u);
+    EQUAL(found[0].name, ".");
+    EQUAL(found[2].name, "DEEPER");
+    found.clear();
+    EQUAL(files.List("C:\\SUB\\M????.T*", 0, found), NoError);
+    EQUAL(files.List("C:\\SUB\\M???.T*", 0, found), NoError);
+    EQUAL(found.size(), 1u);
+    found.clear();
+    EQUAL(files.List("C:\\SUB\\?.*", 0, found), NoMoreFiles);
+
+    EQUAL(files.SetAttributes("C:\\SUB\\MIXED.TXT", ReadOnly | Archive), NoError);
+    unsigned attributes = 0;
+    EQUAL(files.Attributes("C:\\SUB\\MIXED.TXT", attributes), NoError);
+    EQUAL(attributes, unsigned(ReadOnly | Archive));
+    EQUAL(files.Remove("C:\\SUB\\MIXED.TXT"), AccessDenied);
+    EQUAL(files.SetAttributes("C:\\SUB\\MIXED.TXT", Archive), NoError);
+    EQUAL(files.Remove("C:\\SUB\\MIXED.TXT"), NoError);
+    CHECK(!fs::exists(folder.path / "Sub/Mixed.Txt"));
+    EQUAL(files.RemoveDirectory("C:\\"), AccessDenied);
+}
+
+void Times()
+{
+    for (const std::time_t seconds : {std::time_t(946684800), std::time_t(1767000000)})
+        EQUAL(DosTime::From(seconds).Seconds(), seconds);
+    EQUAL(DosTime::From(0).date, 0x21); // before DOS's first day
+}
+
+const Test tests[] = {
+    {"global_heap_random", GlobalHeapRandom},
+    {"global_heap_moving", GlobalHeapMoving},
+    {"global_heap_full", GlobalHeapFull},
+    {"local_heap_random", LocalHeapRandom},
+    {"file_names", FileNames},
+    {"files_of_the_host", FilesOfTheHost},
+    {"times", Times},
+};
+
+} // namespace
+
+int main(int argc, char **argv) { return RunTests(tests, argc > 1 ? argv[1] : nullptr); }

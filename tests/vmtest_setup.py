@@ -2,8 +2,8 @@
 """The installer, live: installs Windows 3.1 from the user's disks
 (NEO3X_WIN31_MEDIA, set in test.local.mk), imports the result as an
 installed folder, and starts the reference VM of the machine with
-tools/refvm.py and under tools/w31probe.py. Run by `make test-vm`; about three
-minutes."""
+tools/refvm.py, under tools/w31probe.py, and with the test programs of
+tests/kernel as its shell. Run by `make test-vm`; about four minutes."""
 import contextlib
 import hashlib
 import io
@@ -16,10 +16,12 @@ import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT / "setup"), str(ROOT / "tools")]
+sys.path[:0] = [str(ROOT / "setup"), str(ROOT / "tools"), str(ROOT / "tests/kernel")]
 
 import neo3x_setup  # noqa: E402
+import programs  # noqa: E402
 import w31probe  # noqa: E402
+import w31run  # noqa: E402
 
 OUT = ROOT / "build" / "vmtest-setup"
 MEDIA = os.environ.get("NEO3X_WIN31_MEDIA", "")
@@ -109,6 +111,17 @@ class InstallFromDisks(unittest.TestCase):
         self.assertRegex(used, r"a local handle's entry: GDI writes 3,")
         for block in ("task database", "module table"):
             self.assertNotIn(f"  {block}: ", used, "only TOOLHELP, which this session does not load, uses these")
+
+    @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
+    def test_the_original_kernel_answers_the_test_programs_as_expected(self):
+        """What neo3x is compared with (tests/kernel/test_kernel.py) is still what KRNL386 does."""
+        folder = OUT / "programs"
+        folder.mkdir()
+        made, files = programs.assemble(folder)
+        results = w31run.run(self.machine, made.values(), files)
+        for name, program in made.items():
+            with self.subTest(program=name):
+                self.assertEqual(results[program.name].splitlines(), programs.expected(name).splitlines())
 
     def test_import_of_the_installed_folder(self):
         source = self.machine / "drive_c" / "WINDOWS"

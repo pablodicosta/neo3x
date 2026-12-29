@@ -1,0 +1,20 @@
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+LIBTWO starts, AX=0001
+ CX=0000
+ DS less DI=0000
+ its code segment=0000
+COUNTTWICE=0066
+B starts
+B after InitTask
+B has a previous instance=0000
+GetNumTasks=0002
+LIBTWO ends=0001
+LIBONE ends=0001

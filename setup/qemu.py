@@ -27,11 +27,13 @@ class QemuError(RuntimeError):
 
 
 def qemu_args(*, run_dir, disk=None, disk_format="raw", floppy=None, cdrom=None, boot="c", memory_mb=16,
-              cpu="pentium", gdb_port=None, no_reboot=False, disk_snapshot=False):
+              cpu="pentium", gdb_port=None, no_reboot=False, disk_snapshot=False, accel="tcg"):
     """The command line of the reference PC: no display, no network.
-    disk_snapshot: writes to the disk go to a temporary layer."""
+    disk_snapshot: writes to the disk go to a temporary layer.
+    accel: "tcg" emulates the processor, without checking the limits and rights
+    of segments; "kvm" runs on the real one, which does."""
     run_dir = pathlib.Path(run_dir)
-    args = ["qemu-system-i386", "-M", "pc", "-accel", "tcg", "-cpu", cpu, "-m", str(memory_mb), "-smp", "1",
+    args = ["qemu-system-i386", "-M", "pc", "-accel", accel, "-cpu", cpu, "-m", str(memory_mb), "-smp", "1",
             "-vga", "std", "-nic", "none", "-display", "none",
             "-serial", f"file:{run_dir / 'serial.log'}",
             "-qmp", f"unix:{run_dir / 'qmp.sock'},server=on,wait=off",

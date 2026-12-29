@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The heap inside a data segment. Its description, blocks and handle table
+// are in the segment itself, laid out as in KRNL386, because GDI, USER and
+// programs read them (docs/KERNEL.md, "The local heap").
+#pragma once
+#include <cstdint>
+
+namespace neo3x
+{
+
+class Kernel;
+
+// One use of the heap of the segment `selector`. Cheap to make; not to be
+// kept, because the segment may move when the heap grows.
+class LocalHeap
+{
+  public:
+    // LocalAlloc's flags
+    enum : unsigned
+    {
+        Moveable = 0x2,
+        ZeroInit = 0x40,
+        Modify = 0x80,
+        Discardable = 0xf00,
+        Discarded = 0x4000,
+    };
+    // What a heap's LocalNotify function is told
+    enum Message : uint16_t
+    {
+        OutOfMemory = 0,
+        Moved = 1,
+        Discarding = 2,
+    };
+
+    LocalHeap(Kernel &owner, uint16_t data_segment);
+
+    bool Exists() const { return info != 0; }
+    bool Init(uint16_t start, uint16_t end);
+    uint16_t Alloc(unsigned flags, uint16_t size);
+    uint16_t ReAlloc(uint16_t handle, uint16_t size, unsigned flags);
+    void Free(uint16_t handle);
+    uint16_t Lock(uint16_t handle);
+    uint16_t Unlock(uint16_t handle);
+    uint16_t Size(uint16_t handle) const;
+    uint16_t Flags(uint16_t handle) const;
+    uint16_t Handle(uint16_t address) const;
+    uint16_t Compact(uint16_t wanted);
+    uint16_t Shrink(uint16_t size);
+    uint32_t SetNotify(uint32_t function);
+    // How many handles a new table gets; returns the old number. 0 only asks.
+    uint16_t HandleDelta(uint16_t delta);
+    uint16_t CountFree() const;
+    uint16_t Total() const;
+    // Of what the heap could become: the free part, and the whole in the high
+    // word.
+    uint32_t Spaces() const;
+    // KERNEL's own LocalNotify function: a full heap gets a larger segment.
+    uint16_t DefaultNotify(uint16_t message, uint16_t needed);
+
+  private:
+    uint16_t Word(unsigned at) const;
+    void Set(unsigned at, unsigned value);
+    void Refresh();
+
+    // Blocks, by the address of their header
+    unsigned Next(unsigned block) const { return Word(block + 2); }
+    unsigned Previous(unsigned block) const { return Word(block) & ~3u; }
+    unsigned Length(unsigned block) const { return Next(block) - block; }
+    bool Busy(unsigned block) const { return Word(block) & 1; }
+    bool IsMoveable(unsigned block) const { return (Word(block) & 3) == 3; }
+    unsigned First() const { return Word(info + 6u); }
+    unsigned Last() const { return Word(info + 10u); }
+
+    bool IsHandle(uint16_t handle) const;
+    bool IsFixed(uint16_t handle) const;
+    unsigned BlockOf(uint16_t handle) const; // 0 for none, or thrown out
+    void MakeFree(unsigned block);
+    void Unlink(unsigned block); // from the list of free blocks
+    unsigned Split(unsigned block, unsigned length); // returns the second part
+    void FreeRest(unsigned block, unsigned length);
+    unsigned Take(unsigned length, bool top);        // a busy block or 0
+    unsigned FindRoom(unsigned length, bool top);    // the same, after making room
+    unsigned LargestFree() const;
+    void MoveUp();
+    bool MoveInto(unsigned block, unsigned free, unsigned lowest);
+    bool ThrowOut(uint16_t handle);
+    uint16_t NewHandle();
+    void FreeHandle(uint16_t handle);
+    bool Grow(uint16_t needed);
+    uint16_t Notify(uint16_t message, uint16_t handle, uint16_t argument);
+
+    Kernel &kernel;
+    uint16_t selector;
+    uint8_t *base = nullptr;
+    uint32_t size = 0;
+    uint16_t info = 0;
+};
+
+} // namespace neo3x

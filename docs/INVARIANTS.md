@@ -54,3 +54,32 @@ Tests without a file name are cases of `tests/cpu/test_cpu.cpp` (ctest `cpu_test
 | NE files are read correctly: segments, exports by number and name, relocations, imports | `tests/tools/test_ne.py` |
 | The probe of the reference VM names modules, segments and tasks correctly, and adds up calls, instructions and accesses | `tests/tools/test_w31probe.py` |
 | The findings the design rests on still hold on the original: the order in which modules start, GDI's direct use of the local handle table, the signal at a program's end, and that neither USER, GDI, Notepad nor any driver uses a task database or a module table | `tests/vmtest_setup.py` |
+
+## M3: KERNEL and DOS
+
+The programs are in `tests/kernel` (NE files built from the .asm sources there). What each wrote on the
+original KRNL386 is in `tests/kernel/expected`, and comes only from there. Tests without a file name are
+cases of `tests/kernel/test_kernel.cpp` (ctest `kernel_tests`).
+
+| Guarantee | Test |
+|---|---|
+| Every test program writes on neo3x exactly what it wrote on the original KRNL386, line for line | `tests/kernel/test_kernel.py` |
+| That still holds when every block of memory that may move does so before each allocation | `tests/kernel/test_kernel.py` |
+| The recorded answers are still what KRNL386 gives, on a Windows 3.1 installed for the test | `tests/vmtest_setup.py` |
+| The start of a program: registers, PSP, environment, command line, task database, version | program `start` |
+| Global memory: allocate, resize, lock, fix, move, discard, blocks of more than 64 KB, selectors, DOS memory | `memory` |
+| The local heap, with its layout in the program's own segment: blocks, handle table, growing, shrinking, LocalNotify | `local` |
+| Strings, atoms, pointer checks, Catch and Throw, SwitchStackTo, small system functions | `strings`, `small` |
+| Files by INT 21h, OpenFile and the _l functions, 8.3 names, find, attributes, news to FileCDR | `files` |
+| .INI files: reading, writing, deleting, lists of keys, what the file looks like after | `settings` |
+| Libraries: load, start, WEP, imports by name and number, segments loaded on demand and discarded, error codes | `modules` |
+| Resources: find, load, share, discard and load again, a program's own handler | `resource` |
+| Tasks: start, take turns, events, priorities, locking, signals at the end, instances that share a module | `tasks` |
+| Bad handles and pointers give KERNEL's error values, K327 ends the function that was called, the coprocessor fixups | `errors` |
+| A fault in a place that a `__GP` table guards goes on where the table says; any other ends only the task it is in | `faults` |
+| Ending Windows calls every library's WEP(1) and no task's signal function | `ending` |
+| Under random use no global block overlaps another, loses its contents, or moves while it is locked or fixed; its descriptor always fits it | `global_heap_random`, `global_heap_moving` |
+| Full memory throws out the discardable block that was used longest ago, never a locked one, and then refuses | `global_heap_full` |
+| Under random use the local heap's lists stay whole and the contents intact, and it refuses when 64 KB are full | `local_heap_random` |
+| No DOS name leads out of drive_c; names are found whatever their case; names that DOS cannot have are not shown | `file_names`, `files_of_the_host` |
+| A program that cannot be started, or that waits for something that cannot come, ends neo3x with exit code 1 and a reason | `tests/kernel/test_kernel.py` |

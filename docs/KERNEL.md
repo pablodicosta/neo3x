@@ -39,8 +39,8 @@ In this order, and only as far as needed:
 This page records facts (offsets, meanings, order of calls) in our own words,
 with their source; no Microsoft code. Leaked Microsoft source is never used.
 Marks: *(UW)* and *(WI)* are the two books under Sources, *(w16)* a test that w16
-reports from the original Windows 3.1. What has no mark we measured. Only our own
-measurements are certain; the others are tested in M3.
+reports from the original Windows 3.1. What has no mark we measured: in M2 by watching
+USER and GDI, in M3 with test programs ("What KRNL386 answers, measured" below).
 
 ## How it was measured
 
@@ -68,7 +68,7 @@ at its entry addresses, which are not those of KRNL286.
 
 Read from the import tables of an installed Windows 3.1:
 
-| Entry | Used by | Meaning (Wine's names and behaviour, to be measured) |
+| Entry | Used by | Meaning (Wine's names) |
 |---|---|---|
 | ExitKernel.2 | USER | ends Windows |
 | SetTaskQueue.34, GetTaskQueue.35 | USER | store and return a task's queue handle |
@@ -109,7 +109,8 @@ keeps it "in case something actually relies on this"; something does.
   *Used: the next block, by GDI.*
 - **Description of the heap,** at the address found at offset 6 of the segment:
   2 word, freeze count. *COMMDLG and several programs change it themselves.* At
-  28h the letters `LH`. The other fields: Wine's `local.c`.
+  28h the letters `LH`. The other fields: Wine's `local.c`; those we saw are under
+  "What KRNL386 answers, measured".
 
 ## The start of a data segment
 
@@ -141,7 +142,7 @@ movable, and the selector itself if it is fixed. The same holds for all memory
 handles.
 
 A program calls InitTask first. It returns AX = ES = PSP, BX = 80h (or where the
-command line begins), CX = room on the stack, DX = how to show the window, and
+command line begins), CX = lowest address the stack may use, DX = how to show the window, and
 leaves one word on the stack. (Wine returns 1 in AX.) Then WaitEvent(0) returns 0,
 and InitApp gives the task its queue.
 
@@ -181,11 +182,11 @@ w16's tests:
   Otherwise **it does not return: it ends the function that was called.** In Wine it takes
   the frame at BP, goes on at the address in [BP-2] and clears AX, CX, DX and ES. That
   agrees with 3.1, where GDI's TextOut and Polyline return 0 in this case (w16; its
-  own K327 does return, and the display driver then faults).
+  own K327 does return, and the display driver then faults), and with what we measured.
 - **A fault in a program:** USER's SysErrorBox shows "NAME caused a General Protection
   Fault in module FILE at SSSS:OOOO.", with the number of the segment, not the selector, and
   only a Close button in Standard mode (w16). KERNEL calls the task's signal function with
-  666h, and ends the task with INT 21h 4CFFh (UW 360). The other tasks go on.
+  666h, and ends the task (UW 360: with INT 21h 4CFFh; we measured FFFFh). The other tasks go on.
 - **A division by zero** goes to the task's own INT 0 handler. The one USER sets shows
   "Divide By Zero or Overflow Error" and ends the task with 0 (WI ch. 3, w16).
 - **A disk error** (no floppy in the drive): DOS calls INT 24h, and Windows shows a "System
@@ -309,7 +310,7 @@ The function returned 0 each time.
 | 20h | a program ends | task | the program's exit value (the AX of INT 21h 4Ch), instance, queue |
 | 40h | a library was loaded, before its own start | module | 0 |
 | 80h | a library is unloaded | module | 0 |
-| 666h | a program ends by a fault (UW 359; not seen here) | task | FFFFh, instance, queue |
+| 666h | a program ends by a fault (UW 359); 20h follows | task | FFFFh, instance, queue |
 
 The code is also in BX. 40h and 80h always go to USER's own SignalProc, even if the task has
 set another function (UW 359).
@@ -342,18 +343,164 @@ GlobalMasterHandle. The first two are layouts neo3x keeps; the heap is not. Of t
 programs of Windows 3.1 only Dr. Watson and Object Packager use it, and neither is
 part of phase 1. It is left out until something needs it, and is then rewritten.
 
-## For M3
+## What KRNL386 answers, measured
 
-The books and w16 answer most of what the session left open. To check with test programs
-that run on both kernels, before neo3x relies on it:
+The test programs in `tests/kernel` ran on the original in Standard mode; what each wrote is in
+`tests/kernel/expected`, which neo3x has to repeat. Those files are the full record. This section
+has what one needs to know to read them, and what the books have otherwise or not at all.
 
-1. each error path above: programs that pass bad pointers and bad handles to USER and GDI,
-   or fault. **First K327,** where the only full description is Wine's;
-2. what a program gets back from an empty drive, with and without SetErrorMode(1);
-3. the results of the yielding functions (OldYield gave FFFFh; USER saw 00FFh in AX after a
-   wait), and the order of the tasks;
-4. a full local heap, and discarded blocks with GlobalNotify;
-5. FileCDR's operations.
+### The start of a program
+
+- Registers: the table under "Starting modules". The stack is at least 1400h bytes. The rights of DS are
+  F3h and of CS FBh (`LAR`).
+- InitTask returns in CX the lowest address the stack may use, SP - stack size + 96h (a reserve for interrupts),
+  and writes it to 0Ah of the data segment; 0Ch and 0Eh get SP. BX is behind the blanks of the command line: 85h for a line of four.
+- The PSP begins with `CD 20`. 32h holds 14h (the number of file handles), 5Ch the words 2 and how to show the
+  window, 6Ch `00 20 20 20`. The first handle a program gets is 5.
+- The environment has the strings, then the word 1, then the program's path. For the shell that path is
+  KRNL386's.
+- GetVersion gives 0A03h, GetWinFlags 0419h. `__0040H` is at 400h with the limit FFFFh.
+- LoadModule copies 80h bytes of the command line as they are, and ends it with a 0. WinExec leaves
+  out one blank after the program's name, and adds .EXE.
+- A new task has error mode 0, whatever its parent has.
+- LoadModule and LoadLibrary give 2 for a file that is not there (also for a missing library of it), 3 for a
+  directory that is not there, 5 for a program loaded as a library, 14h for a file that is not a program, and 0 if
+  the library's start function gives 0.
+
+### The task database
+
+Also seen filled in: 14h 037Fh (the coprocessor's control word), 62h 80h and 64h the PSP (the disk
+transfer area), 66h the drive + 80h and the directory with a 0, F2h the module's name.
+
+### The module table
+
+It begins as the NE header of the file does, with these changes: 2 word, how often it is used; 6 word, the next
+module; 8 word, address of the entry of the data segment in the segment table (0: it has none).
+The table of segments has ten bytes for each: the eight of the file, then the handle; an entry's flag 4 says that
+the segment was loaded. 0Ah points to the load information, whose path begins at its byte 8. 28h lists the
+modules it imports, by handle.
+
+- Flags: 4000h is added for every library, 40h for a module with a data segment of its own (0342h for a program,
+  C341h for a library, C300h for one without data).
+- MORICONS.DLL has no segments, but its header says that it has a data segment. LoadLibrary gives a number that is not its
+  module; GetModuleHandle gives the right one. neo3x gives the module both times.
+- GetModuleHandle finds a module by its name, in any case, and by the file's name with or without a path. In DX it
+  gives KERNEL's own.
+- LoadLibrary looks for a loaded module by the file's name alone: `C:\NOWHERE\LIBTWO.DLL` gives the LIBTWO that is
+  there.
+- A library without a data segment has its module handle as its instance.
+- GetProcAddress of a constant such as `__AHINCR` gives FFFFh:value.
+- MakeProcInstance's thunks are 8 bytes apart (`B8`, the data segment, a far jump). A freed one is used again.
+- GetCodeInfo fills 12 bytes: the segment's four words of the file, its handle, the shift of the file's sectors.
+
+### The global heap
+
+- Sizes are rounded up to 32 bytes; above 1 MB, to 4 KB, because a limit counts in pages from there.
+- The handle of a movable block is its selector minus 1. GMEM_FIXED in a program gives a movable handle all
+  the same; in a library, a fixed one.
+- The lock count (low byte of GlobalFlags) counts GlobalLock only for discardable blocks. GlobalFix and GlobalWire
+  count for all.
+- A block of more than 64 KB has a selector for every 64 KB, 8 apart. Each reaches to the block's end.
+  GlobalSize knows only the first.
+- A discarded block keeps its selector, not present: rights 73h (code 7Bh), flags 4100h (code 4900h).
+- GlobalReAlloc(h, 0, GMEM_MOVEABLE), which is GlobalDiscard, gives 0 if the block is locked, not discardable,
+  or its owner's function answers 0.
+- GlobalCompact(-1) throws out all discardable data, but no code.
+- 112 MB are refused; so is every size there is no memory for, after throwing out what can go.
+
+### The local heap
+
+- The four last fields of the description in "The local heap" above: 14h handle table, 16h free handle, 18h handles
+  in a new table (20h), 1Eh the notify function. A free entry has FFFFh in its second word and the next
+  free one in its first.
+- Fixed blocks are put at the lowest place, movable ones at the highest.
+- LocalSize gives the size in CX too. LocalReAlloc with a fixed block that has to move needs LMEM_MOVEABLE.
+- A full heap grows, but only if the request fits into 64 KB; otherwise the segment stays as it is.
+- LocalShrink moves the last movable blocks down into free ones.
+- GetHeapSpaces gives in AX the free space and in DX the whole, both of what the heap could become, not of what it is.
+
+### Tasks
+
+- OldYield, Yield and DirectedYield give FFFFh when another task ran. WaitEvent gives 0 if it did not wait, and 00FFh
+  if it did. The order of the tasks is as WI has it, "Which task runs next" above.
+- SetPriority gives the new priority, not the old one.
+- At a program's end, its libraries' WEP gets 0. ExitKernel calls no task's signal function; it calls WEP(1) of all
+  libraries, in the order of the module list.
+
+### Faults
+
+- **`__GP`:** as described above under "When something goes wrong". The error code is 0, or the bad selector without its two
+  low bits, also for a block that was thrown out. HasGPHandler finds an address from the row's first offset up to, but
+  not including, its end.
+- **K327 without bit 15:** SP = BP + 2, BP = [BP], AX = CX = DX = ES = 0, SI and DI kept; it goes on at
+  the offset [BP-2] in the segment that called K327. So Wine is right, and not w16's K327, which returns.
+- **A program that faults** (measured with SetErrorMode(2), which leaves the box out): its signal function gets 666h, then
+  the usual 20h; the exit value is FFFFh both times. UW has 4CFFh.
+- LogError and LogParamError return without a trace; AX is kept.
+
+### Coprocessor fixups
+
+An operating-system fixup of type 5 turns `9B` into `90`; type 6 turns `90 9B` into `CD 3D`, which is the emulator's `FWAIT`.
+KERNEL serves INT 3Dh until WIN87EM sets it.
+
+### Strings and atoms
+
+- lstrcmp and lstrcmpi compare in lower case. AnsiUpper of FFh gives 9Fh, which is a mistake of 3.1's own.
+- An atom is C000h plus a quarter of the address of its entry. A table has 37 lists unless InitAtomTable was given
+  another number.
+- With too little room, GetModuleFileName gives the length of what it wrote, and GetWindowsDirectory the room it
+  needs.
+- A bad pointer gives 0: KERNEL has a `__GP` table of its own.
+
+### Files
+
+- INT 21h 60h (the full path) never works in Standard mode: always error 2, and nothing is written.
+- FileCDR's function gets the path as drive, directory and the name as the program gave it (`C:\FTEST\watched.txt`), in its
+  own case. It is called only after success (39h, 3Ah, 3Ch, 41h, 4301h, 56h were seen), and not when a private
+  .INI file that exists is written.
+- OpenFile with OF_PARSE gives 0. _lclose, _lread and the others give FFFFh for an error.
+
+### Settings
+
+- A section pointer of 0 gives 0 and an empty result, whatever the default. (A section that the file does not
+  have gives the default, as documented.)
+- A bad pointer (section, default or file) gives 0 and an empty result, also if the key exists. A default of 0
+  gives the value if there is one, and otherwise 0 and an untouched buffer.
+- Writing with a bad or no file name gives 0.
+- **Not copied:** 3.1 cuts the blanks behind a value out of its own copy of the file when it is read, so
+  that a later write changes that line too; and it ends the program when WritePrivateProfileString gets a section of 0.
+  neo3x gives 0.
+
+### Entries that hardly do anything
+
+All keep BX, CX and DX unless the table says so.
+
+| Entries | Bytes of arguments | Result |
+|---|---|---|
+| EnableDos.41, DisableDos.42, EnableKernel.124, ValidateCodeSegments.100, ValidateFreeSpaces.200, BUNNY_351 | 0 | all registers kept |
+| A20Proc.165; FlushCachedFileHandle.319 | 2 | all kept |
+| DiagOutput.340; ReplaceInst.201 | 4; 6 | all kept |
+| GetLastDiskChange.98, DiagQuery.339 | 0 | AX = 0 |
+| IsSharedSelector.345, IsWinOldApTask.158; SetWinDebugInfo.356; IsRomModule.323, IsRomFile.326, GetWinDebugInfo.355 | 2; 4; 6 | AX = 0 |
+| MemoryFreed.126, GetAppCompatFlags.354; LimitEmsPages.156 | 2; 4 | DX:AX = 0 |
+| GetFreeMemInfo.316 | 0 | DX:AX = -1 |
+| SetSwapAreaSize.106 | 2 | DX:AX = the request |
+| SwapRecording.204 | 2 | |
+| GetLpErrMode.99 | 0 | the address of a byte that is 0 |
+| SetSigHandler.140 | 16 | 0; sets 24h and 26h of the task database, and gives the old ones; a handler of 0 puts KERNEL's back |
+
+## Left for M4 and later
+
+- USER's part in tasks: UserYield, IsUserIdle and waiting for input or a timer. Now, when every task waits,
+  nothing could wake one, and neo3x ends with an error that says so.
+- The signals 40h and 80h to USER's SignalProc, FinalUserInit, UserRepaintDisable, GetFreeSystemResources.
+- KbdRst.123, DoSignal.139 and CVWBreak.205, which only the original KEYBOARD.DRV imports; 151 and 344 for WINOLDAP.
+- INT 31h: programs' own calls. It answers with an error now, and neo3x says so.
+- What a program gets back from an empty drive, with and without SetErrorMode(1); it needs a drive A: first.
+- GlobalNotify and discarding were compared by request (GlobalDiscard, GlobalCompact), not with a memory that is really
+  full: the reference VM has less of it than neo3x. neo3x's own order of discarding has a test (`global_heap_full`).
+- Not in neo3x, because no module of the installation imports them: 26, 53, 94, 103, 110, 116, 125, 141, 160,
+  203, 204, 311, 314, 318, 328, 329, 332, 341, 343.
 
 A difference with the books to keep in mind: the pseudocode in WI is of the debug and
 retail KRNL386 together, for Enhanced mode too; neo3x needs the retail one in Standard mode.

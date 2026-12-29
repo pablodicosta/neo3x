@@ -35,6 +35,7 @@ namespace
 
 constexpr unsigned HostCode = 0x33; // CS of 64-bit programs on Linux
 constexpr uint64_t FourGigabytes = 1ull << 32;
+constexpr uintptr_t LastPlace = uintptr_t(1) << 46;
 constexpr size_t PageSize = 4096, SignalStackSize = 256 * 1024;
 // The flags a program can change itself: CF PF AF ZF SF TF DF OF NT AC ID.
 constexpr uint32_t GuestFlags = 0x244dd5, AlwaysSet = 0x202, AlignmentCheck = 0x40000;
@@ -125,9 +126,14 @@ bool Cpu::Initialize(std::string &error)
         return false;
     }
     // One page whose address has zeros in bits 16 to 31: bridge.S.
-    void *wanted = reinterpret_cast<void *>(FourGigabytes);
-    entry_page = mmap(wanted, PageSize, PROT_READ | PROT_WRITE,
-                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    void *wanted = nullptr;
+    entry_page = MAP_FAILED;
+    for (uintptr_t place = FourGigabytes; entry_page != wanted && place < LastPlace; place *= 2)
+    {
+        wanted = reinterpret_cast<void *>(place);
+        entry_page = mmap(wanted, PageSize, PROT_READ | PROT_WRITE,
+                          MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    }
     if (entry_page != wanted)
         return fail("cannot map the entry stack");
     signal_stack = mmap(nullptr, SignalStackSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

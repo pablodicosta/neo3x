@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// neo3x's KERNEL, which replaces KRNL386: modules, memory, tasks, resources,
+// settings, and DOS for Windows programs. docs/KERNEL.md says what programs
+// and the original USER and GDI expect of it.
+//
+// The functions programs call are in the files of this folder, collected in
+// tables (exports.h). This class is what those files share.
+#pragma once
+#include <array>
+#include <filesystem>
+#include <initializer_list>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "cpu/bytes.h"
+#include "cpu/guest.h"
+#include "dos/dos.h"
+#include "kernel/exports.h"
+#include "kernel/global_heap.h"
+#include "kernel/module.h"
+#include "kernel/task.h"
+
+namespace neo3x
+{
+
+class Settings;
+
+class Kernel
+{
+  public:
+    static constexpr uint16_t WindowsVersion = 0x030a;
+    static constexpr const char *WindowsDirectory = "C:\\WINDOWS";
+    static constexpr const char *SystemDirectory = "C:\\WINDOWS\\SYSTEM";
+    // Smaller results of LoadLibrary, LoadModule and WinExec are errors.
+    static constexpr uint16_t FirstHandle = 32;
+    enum LoadError : uint16_t
+    {
+        DidNotStart = 0,
+        IsProgram = 5,
+        OutOfMemory = 8,
+        WrongVersion = 11,
+        SecondDataSegment = 16,
+        NotWindows = 20,
+    };
+
+    // The folder that is drive C:
+    explicit Kernel(std::filesystem::path drive_c);
+    ~Kernel();
+
+    // Starts a program as Windows starts its shell, and runs until the last
+    // task has ended. False if the program cannot be started.
+    bool Run(const std::string &program, std::string &error);
+
+    Guest guest;
+    GlobalHeap heap{guest};
+    Dos dos;
+
+    // --- calls into the guest (kernel.cpp)
+
+    // Calls a far function; `entry` holds the registers it starts with. A
+    // fault in it ends the task.
+    uint32_t CallGuest(uint32_t function, Registers entry, std::initializer_list<uint16_t> arguments);
+    // KERNEL's own stack, for functions that must not run on the task's.
+    void UseKernelStack(Registers &registers) const;
+    // The place in 16-bit code of the function that enlarges a full local heap.
+    uint32_t DefaultLocalNotify() const { return default_local_notify; }
+    // And of the one for Ctrl-Break.
+    uint32_t DefaultSignalHandler() const { return default_signal_handler; }
+    // A far pointer to a text in KERNEL's own segment, until the next one.
+    uint32_t Scratch(std::string_view text);
+    uint32_t ErrorModeByte() const;
+    // INT 21h, for programs and for KERNEL's own functions (interrupts.cpp).
+    // `tell`: the function of FileCDR hears of changed files.
+    void DosCall(Registers &registers, bool tell = true);
+    // Ends the task.
+    [[noreturn]] void Exit(uint16_t exit_value);
+    // Ends all of Windows. `code` is what KRNL386 tells WIN.COM.
+    [[noreturn]] void ExitKernel(uint16_t code);
+    uint16_t exit_code = 0;
+    // Where a fault at this address goes on, from its module's `__GP`; or 0.
+    uint16_t RecoveryOffset(uint16_t code_selector, uint16_t offset) const;
+    void Report(const std::string &text) const;
+    uint16_t environment = 0; // the selector of the one all tasks share
+    uint32_t file_change_function = 0;
+    uint16_t file_change_task = 0; // who gave that function
+    void TellFileChange(uint16_t dos_function, const std::string &path);
+
+    // --- modules (loader.cpp)
+
+    std::vector<std::unique_ptr<Module>> modules; // in the order they were loaded; KERNEL first
+    uint8_t *Table(const Module &module) const { return guest.memory.At(heap.Find(module.handle)->address); }
+    uint8_t *SegmentEntry(const Module &module, unsigned number) const;
+    Module *FindModule(std::string_view name) const;
+    Module *FindFile(std::string_view name) const;
+    // Of its handle, an instance, or any segment of it
+    Module *ModuleOf(uint16_t handle) const;
+    // Of a program the latest; of a library without data the module's handle
+    uint16_t InstanceOf(const Module &module) const;
+    // A far pointer (FFFFh:value for a constant), or 0.
+    uint32_t EntryPoint(const Module &module, unsigned ordinal) const;
+    uint32_t EntryPoint(const Module &module, std::string_view name) const;
+    unsigned OrdinalOf(const Module &module, std::string_view name) const;
+    // Loads a program or library with everything it imports, or finds it, and
+    // counts one more use of each. Returns 0 or an error. The libraries that are
+    // added to `to_start` have to be started, in this order.
+    uint16_t Load(const std::string &name, bool only_library, Module *&module, std::vector<Module *> &to_start);
+    // Runs the start functions, on the stack in guest.cpu.registers.
+    bool Start(const std::vector<Module *> &to_start);
+    // One use less; unloads what nobody uses any more. With `own_stack` the
+    // libraries' exit functions run on KERNEL's stack.
+    void Release(Module &module, bool own_stack);
+    bool LoadSegment(Module &module, unsigned number);
+    uint16_t NewInstance(Module &module);
+    void CallExitFunction(Module &module, uint16_t reason, bool own_stack);
+    std::string SearchFile(std::string_view name, DosError &error) const;
+
+    // --- tasks (task.cpp)
+
+    std::vector<Task *> tasks; // in the order in which they are asked
+    Task *current = nullptr;
+    uint8_t *Database(const Task &task) const { return guest.At(FarPointer(task.handle, 0), tdb::Size); }
+    uint8_t *Prefix(const Task &task) const { return guest.At(FarPointer(task.psp, 0), psp::Size); }
+    Task *FindTask(uint16_t handle) const; // 0 is the current one
+    Task *TaskOfPsp(uint16_t handle) const;
+    uint16_t CurrentPsp() const { return current ? current->psp : kernel_psp; } // the owner of new memory
+    Task *AddTask(Module &module, uint16_t instance, const CommandLine &tail, uint16_t show, uint16_t own_environment);
+    void InitTask(Registers &registers);
+    // Lets other tasks run; with `wait`, until this one has an event.
+    void Yield(bool wait);
+    void Signal(const Task &task, uint16_t code, uint16_t exit_value);
+    void SetPriority(Task &task, int priority);
+    uint16_t locked_task = 0;
+
+    // --- memory (memory.cpp)
+
+    // GlobalLock: a far pointer, or 0.
+    uint32_t LockMemory(uint16_t handle);
+
+    // --- selectors (selector.cpp)
+
+    uint16_t NewSelector(const Segment &segment);
+
+    // --- resources (resource.cpp)
+
+    void LoadPreloadedResources(Module &module);
+    uint32_t default_resource_handler = 0;
+
+    // --- interrupts (interrupts.cpp)
+
+    void SetUpVectors(const Task &task) const;
+    bool Interrupt(unsigned number);
+    // As the processor does it: the flags and the address go on the stack.
+    void EnterHandler(uint32_t handler);
+    uint32_t Vector(unsigned number) const;
+    bool HasHandler(unsigned number) const { return Vector(number) != default_vectors[number]; }
+    void SetVector(unsigned number, uint32_t handler);
+    // KERNEL's own answer to an interrupt nobody took over
+    void DefaultInterrupt(unsigned number, Registers &registers);
+
+    // --- settings (profile.cpp)
+
+    std::unique_ptr<Settings> settings;
+
+  private:
+    bool SetUp(std::string &error);
+    bool AddKernelModule(std::string &error);
+    uint16_t AddEnvironment(std::initializer_list<std::string> variables, const std::string &program);
+    bool Fault(const Event &event);
+    bool SegmentMissing(uint16_t selector);
+    void MirrorPlace() const;
+
+    Module *AddModule(const std::string &path, std::vector<uint8_t> file, uint16_t &error);
+    uint16_t AddWithImports(const std::string &path, Module *&module, std::vector<Module *> &added);
+    void Remove(Module &module);
+    void CallSafely(const std::function<void()> &step) const;
+    void AllocateSegments(Module &module, uint16_t &error);
+    bool Relocate(Module &module, unsigned number, uint8_t *data, uint32_t size);
+    void PatchPrologues(const Module &module, unsigned number, uint8_t *data, uint32_t size);
+    std::vector<Module *> Closure(Module &module) const;
+
+    static void TaskMain(unsigned high, unsigned low);
+    void RunTask();
+    void EndTask(Task &task, uint16_t exit_value);
+    void Insert(Task &task, bool in_front);
+    void Remove(Task &task);
+    void LinkTasks();
+    Task *NextTask();
+    void SwitchTo(Task &task);
+    [[noreturn]] void ExitWindows();
+    void FreeEndedTasks();
+
+    Exports exports;
+    uint16_t kernel_psp = 0;
+    uint16_t data_selector = 0; // KERNEL's own data segment
+    uint32_t default_local_notify = 0, default_signal_handler = 0;
+    std::array<uint32_t, 256> vectors = {};
+    std::array<uint32_t, 256> default_vectors = {};
+    ucontext_t main_context = {};
+    user_fpregs_struct first_fpu = {};
+    std::vector<Task *> ended;
+    std::string failure;
+};
+
+} // namespace neo3x

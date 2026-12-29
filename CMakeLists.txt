@@ -22,8 +22,17 @@ add_library(neo3x_cpu STATIC
     src/cpu/bridge.S src/cpu/guest.cpp src/cpu/ldt.cpp src/cpu/memory.cpp src/cpu/native_cpu.cpp)
 target_include_directories(neo3x_cpu PUBLIC src)
 
+# KERNEL and DOS: docs/KERNEL.md
+add_library(neo3x_kernel STATIC
+    src/dos/dos.cpp src/dos/files.cpp
+    src/kernel/atom.cpp src/kernel/file.cpp src/kernel/global_heap.cpp src/kernel/interrupts.cpp
+    src/kernel/kernel.cpp src/kernel/loader.cpp src/kernel/local_heap.cpp src/kernel/memory.cpp
+    src/kernel/module_functions.cpp src/kernel/ne_builder.cpp src/kernel/profile.cpp src/kernel/resource.cpp
+    src/kernel/selector.cpp src/kernel/strings.cpp src/kernel/system.cpp src/kernel/task.cpp)
+target_link_libraries(neo3x_kernel PUBLIC neo3x_cpu)
+
 add_executable(neo3x src/host/main.cpp)
-target_link_libraries(neo3x PRIVATE neo3x_cpu)
+target_link_libraries(neo3x PRIVATE neo3x_kernel)
 target_include_directories(neo3x PRIVATE ${CMAKE_BINARY_DIR}/generated src)
 
 # The QEMU plugin of tools/w31probe.py (docs/DEVTOOLS.md); only for development.
@@ -56,6 +65,13 @@ foreach(fixture calls absent events)
 endforeach()
 add_executable(test_cpu tests/cpu/test_cpu.cpp ${CPU_FIXTURE_FILES})
 target_link_libraries(test_cpu PRIVATE neo3x_cpu Threads::Threads)
+target_include_directories(test_cpu PRIVATE tests)
 add_test(NAME cpu_tests COMMAND test_cpu ${CPU_FIXTURES})
 
+add_executable(test_kernel tests/kernel/test_kernel.cpp)
+target_link_libraries(test_kernel PRIVATE neo3x_kernel)
+target_include_directories(test_kernel PRIVATE tests)
+add_test(NAME kernel_tests COMMAND test_kernel)
+
 add_test(NAME python_tests COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tests/run_tests.py)
+set_tests_properties(python_tests PROPERTIES ENVIRONMENT "NEO3X_BINARY=$<TARGET_FILE:neo3x>")

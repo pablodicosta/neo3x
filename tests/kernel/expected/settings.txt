@@ -1,0 +1,180 @@
+[Text] plain=0005
+ value=value
+[text] PLAIN=0005
+ value=value
+[ Text ]  plain =0005
+ value=value
+[Text] blanks=0003
+ value=a b
+[Text] indented=0003
+ value=yes
+[Text] quoted=0005
+ value=  q  
+[Text] single=0002
+ value=it
+[Text] half=0004
+ value="abc
+[Text] empty=0000
+ value=
+[Text] missing=0007
+ value=default
+[Text] missing=0008
+ value=  spaced
+[Text] missing=0006
+ value=quoted
+[Text] equal=0003
+ value=a=b
+[Text] comment=0007
+ value=default
+[Text] ;comment=0001
+ value=c
+[Text] twice=0001
+ value=1
+[Text] later=0007
+ value=default
+[Nothing] plain=0007
+ value=default
+[Spaced] key=0007
+ value=default
+[Tail] key=0004
+ value=tail
+[Text] plain=0003
+ value=val
+[Text] plain=0000
+ value=
+[Text] plain=0005
+ value=value
+keys of [Keys] 100=0013
+ list=6669727374007365636F6E6400746869726400000000000000000000000000000000000000000000
+keys of [Keys] 10=0008
+ list=6669727374007300006F6E6400746869726400000000000000000000000000000000000000000000
+keys of [Nothing] 100=0004
+ list=6E6F6E6500007300006F6E6400746869726400000000000000000000000000000000000000000000
+sections=0000
+number ten=000A
+number minus=FFFB
+number hex=001F
+number x=0005
+number words=0000
+number after=002A
+number large=869F
+number plus=0000
+number nothing=0000
+number missing=0007
+number missing=FFFD
+drop the copy=0000
+write [Text] plain=changed=0001
+write [text] NEW=one=0001
+write [Keys] fourth=  4  =0001
+write [Added] key=value=0001
+|=before=1\0D
+|=[Text]\0D
+|=plain=changed\0D
+|=blanks=a b  \0D
+|=indented=yes\0D
+|=quoted="  q  "\0D
+|=single='it'\0D
+|=half="abc\0D
+|=empty=\0D
+|=equal=a=b\0D
+|=;comment=c\0D
+|=no equal sign\0D
+|=twice=1\0D
+|=twice=2\0D
+|=NEW=one\0D
+|=\0D
+|=\0D
+|=[Keys]\0D
+|=first=1\0D
+|=;hidden=1\0D
+|=second=2\0D
+|=third=3\0D
+|=fourth=  4\0D
+|=\0D
+|=[ Spaced ]\0D
+|=key=1\0D
+|=[Tail] ; after\0D
+|=key=tail\0D
+|=[Numbers]\0D
+|=ten=10\0D
+|=minus=-5\0D
+|=hex=0x1F\0D
+|=x=x5\0D
+|=words=abc\0D
+|=after=42abc\0D
+|=large=99999\0D
+|=plus=+7\0D
+|=nothing=\0D
+|=[Text]\0D
+|=later=1\0D
+|=\0D
+|=[Added]\0D
+|=key=value\0D
+[Text] plain=0007
+ value=changed
+[Added] key=0005
+ value=value
+delete a key=0001
+delete it again=0001
+delete a section=0001
+|=before=1\0D
+|=[Text]\0D
+|=plain=changed\0D
+|=blanks=a b  \0D
+|=indented=yes\0D
+|=quoted="  q  "\0D
+|=single='it'\0D
+|=half="abc\0D
+|=empty=\0D
+|=equal=a=b\0D
+|=;comment=c\0D
+|=no equal sign\0D
+|=twice=1\0D
+|=twice=2\0D
+|=NEW=one\0D
+|=\0D
+|=\0D
+|=[Keys]\0D
+|=first=1\0D
+|=;hidden=1\0D
+|=third=3\0D
+|=fourth=  4\0D
+|=\0D
+|=[ Spaced ]\0D
+|=key=1\0D
+|=[Tail] ; after\0D
+|=key=tail\0D
+|=[Text]\0D
+|=later=1\0D
+|=\0D
+|=[Added]\0D
+|=key=value\0D
+write in a missing directory=0000
+read there=0005
+write in the Windows directory=0001
+|=[C:\TEST.INI]\0D
+|=C:\TEST.INI=C:\TEST.INI\0D
+WriteProfileString=0001
+GetProfileString=0003
+ value=abc
+GetProfileInt=0000
+delete it=0001
+GetProfileInt=0009
+sCountry=United States
+no section=0000
+ value=
+no section, no key=0000
+ value=
+a bad section=0000
+ value=
+a bad default=0000
+ value=
+no default, a value=000D
+ value=United States
+no default, no value=0000
+ value=same
+GetProfileInt without a section=0000
+GetProfileInt without a key=0000
+GetPrivateProfileInt without a file=0000
+writing without a file=0000
+end

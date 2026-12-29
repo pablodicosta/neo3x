@@ -56,8 +56,9 @@ for a return into a code segment that was discarded meanwhile *(tested)*.
 
 - **The high word of ESP.** `IRETQ` to a 16-bit stack loads SP only; bits 16
   to 31 of ESP keep the host's value, which 386 code using ESP would trip over.
-  We enter from a small stack at host address 1_0000_0000h, whose bits 16 to 31
-  are zero *(tested)*. Neo98 lists this as a known gap.
+  We enter from a small stack at a multiple of 4 GB, whose bits 16 to 31
+  are zero *(tested)*: the first one that is free, because a sanitizer build has its own
+  memory at the lowest. Neo98 lists this as a known gap.
 - **Thread-local storage.** A signal handler starts with the guest's FS, and so
   without the host's thread-local storage: C++ would crash. `neo3x_signal`
   restores it first.
@@ -72,7 +73,7 @@ for a return into a code segment that was discarded meanwhile *(tested)*.
 - **Selector 0040h.** On a real PC under Windows it reaches the BIOS data, and
   programs use it directly, without asking KERNEL. On Linux it is one of the
   kernel's own descriptors: loading it faults, with error code 0040h *(tested)*.
-  **For M3 or M4:** serve that fault by loading a selector of our own.
+  **For M4:** serve that fault by loading a selector of our own.
 - **A break against the way in.** A break signal that arrives between "is one
   waiting?" and `IRETQ` would be lost until the next event. The handler knows
   that stretch of code and leaves it at once *(tested with 50,000 breaks at
@@ -86,9 +87,18 @@ call from the guest is being served (KERNEL does this for library entry points,
 callbacks and signals to USER). It takes a complete set of registers, because
 such functions expect DS, CX, SI, DI and others to be set.
 
-**For M3:** the C++ function waits on the host's stack. If the 16-bit function
-yields to another task meanwhile, the two host stacks must not mix. Each
-Windows task therefore needs its own host stack.
+The C++ function waits on the host's stack meanwhile. If the 16-bit function
+yields to another task, the two host stacks must not mix, so each Windows task
+has its own (`ucontext`, `src/kernel/task.cpp`). A task that ends in the middle
+of such calls throws `TaskEnd`, which unwinds its host stack to the place where
+it was started.
+
+**Stubs:** a C++ function gets its arguments copied, and the stack already
+without them, before it runs: what it calls may use the stack, and it may
+switch to another task.
+
+**A fault** goes to `Guest::on_exception` first. KERNEL looks there for a `__GP` table
+(docs/KERNEL.md) or ends the task; what nobody handles stops `CallFar` and is reported.
 
 ## Not a sandbox
 

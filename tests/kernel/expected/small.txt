@@ -1,0 +1,142 @@
+EnableDos
+ removes=0000
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+DisableDos
+ removes=0000
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+EnableKernel
+ removes=0000
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+GetLastDiskChange
+ removes=0000
+ AX=0000
+ DX=4444
+ BX=2222
+ CX=3333
+ValidateCodeSegments
+ removes=0000
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+ValidateFreeSpaces
+ removes=0000
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+MemoryFreed
+ removes=0002
+ AX=0000
+ DX=0000
+ BX=2222
+ CX=3333
+LimitEmsPages
+ removes=0004
+ AX=0000
+ DX=0000
+ BX=2222
+ CX=3333
+A20Proc
+ removes=0002
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+ReplaceInst
+ removes=0006
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+FlushCachedFileHandle
+ removes=0002
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+IsRomModule
+ removes=0006
+ AX=0000
+ DX=4444
+ BX=2222
+ CX=3333
+IsRomFile
+ removes=0006
+ AX=0000
+ DX=4444
+ BX=2222
+ CX=3333
+DiagQuery
+ removes=0000
+ AX=0000
+ DX=4444
+ BX=2222
+ CX=3333
+DiagOutput
+ removes=0004
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+Bunny_351
+ removes=0000
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+GetWinDebugInfo
+ removes=0006
+ AX=0000
+ DX=4444
+ BX=2222
+ CX=3333
+SetWinDebugInfo
+ removes=0004
+ AX=0000
+ DX=4444
+ BX=2222
+ CX=3333
+GetFreeMemInfo
+ removes=0000
+ AX=FFFF
+ DX=FFFF
+ BX=2222
+ CX=3333
+SetSwapAreaSize
+ removes=0002
+ AX=0020
+ DX=0000
+IsSharedSelector
+ removes=0002
+ AX=0000
+GetAppCompatFlags
+ removes=0002
+ AX=0000
+ DX=0000
+IsWinOldApTask
+ removes=0002
+ AX=0000
+GetLPErrMode points to=00
+type at the start=0000
+SetSigHandler=0000
+ the old type=0000
+ there was a handler=0001
+ours: type=0001
+ offset less ours=0000
+SetSigHandler=0000
+ the old type=0001
+ the old offset less ours=0000
+ type now=0000
+owner less PSP=0000
+owner after FarSetOwner=0777
+end

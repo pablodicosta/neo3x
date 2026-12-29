@@ -19,6 +19,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "check.h"
 #include "cpu/guest.h"
 
 using namespace neo3x;
@@ -27,23 +28,6 @@ namespace
 {
 
 std::string fixtures;
-
-[[noreturn]] void Failed(const char *file, int line, const std::string &what)
-{
-    std::fprintf(stderr, "%s:%d: %s\n", file, line, what.c_str());
-    std::_Exit(1);
-}
-
-template <typename A, typename B>
-void CheckEqual(const char *file, int line, const char *text, const A &actual, const B &expected)
-{
-    if (!(actual == expected))
-        Failed(file, line, std::string(text) + ": got " + std::to_string(actual) + ", expected " + std::to_string(expected));
-}
-
-#define CHECK(condition) ((condition) ? (void)0 : Failed(__FILE__, __LINE__, #condition))
-#define CHECK_MESSAGE(condition, message) ((condition) ? (void)0 : Failed(__FILE__, __LINE__, message))
-#define EQUAL(actual, expected) CheckEqual(__FILE__, __LINE__, #actual, actual, expected)
 
 constexpr unsigned FirstSlot = 32; // fixture.inc
 constexpr uint32_t LoadAddress = 0x100000, StackAddress = 0x80000, StackSize = 0x2000;
@@ -544,11 +528,7 @@ void HostCrash()
     EQUAL(WTERMSIG(status), SIGSEGV);
 }
 
-const struct
-{
-    const char *name;
-    void (*run)();
-} tests[] = {
+const Test tests[] = {
     {"calls", Calls},
     {"unknown_stub", UnknownStub},
     {"not_present_segments", NotPresentSegments},
@@ -584,36 +564,5 @@ int main(int argc, char **argv)
     if (argc < 2)
         return std::fprintf(stderr, "usage: test_cpu FIXTURES [NAME]\n"), 2;
     fixtures = argv[1];
-    int failures = 0, ran = 0;
-    for (const auto &test : tests)
-    {
-        if (argc > 2)
-        {
-            if (!std::strcmp(argv[2], test.name))
-                return test.run(), 0;
-            continue;
-        }
-        ++ran;
-        std::fflush(nullptr);
-        const pid_t child = fork();
-        if (!child)
-        {
-            alarm(30); // a guest that never comes back
-            test.run();
-            std::fflush(nullptr);
-            std::_Exit(0);
-        }
-        int status = 0;
-        waitpid(child, &status, 0);
-        const bool good = WIFEXITED(status) && !WEXITSTATUS(status);
-        failures += !good;
-        if (good)
-            std::printf("ok   %s\n", test.name);
-        else if (WIFSIGNALED(status))
-            std::printf("FAIL %s: signal %d (%s)\n", test.name, WTERMSIG(status), strsignal(WTERMSIG(status)));
-        else
-            std::printf("FAIL %s: exit code %d\n", test.name, WEXITSTATUS(status));
-    }
-    std::printf("%d tests, %d failed\n", ran, failures);
-    return failures || !ran;
+    return RunTests(tests, argc > 2 ? argv[2] : nullptr);
 }

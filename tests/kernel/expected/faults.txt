@@ -1,0 +1,73 @@
+a good pointer=1234
+goes on, BX=2222
+ CX=3333
+ DX=4444
+ SI=5555
+ DI=6666
+ BP less SP=0004
+ IP less the guarded place=0000
+ error code less the selector=0000
+a bad selector=7777
+goes on, BX=2222
+ CX=3333
+ DX=4444
+ SI=5555
+ DI=0012
+ BP less SP=0004
+ IP less the guarded place=0003
+ no error code
+the selector 0=7777
+goes on, BX=2222
+ CX=3333
+ DX=4444
+ SI=5555
+ DI=FFF0
+ BP less SP=0004
+ IP less the guarded place=0003
+ no error code
+beyond the end=7777
+goes on, BX=2222
+ CX=3333
+ DX=4444
+ SI=5555
+ DI=6666
+ BP less SP=0004
+ IP less the guarded place=0000
+ error code less the selector=0000
+a block that was thrown out=7777
+HasGPHandler before=0000
+at the start=0001
+at the end=0000
+of another function=0000
+SetErrorMode gives the old one=0000
+and now=0002
+B starts
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+B after InitTask
+error mode at the start=0000
+B faults
+signal, BX=0666
+ code=0666
+ exit value=FFFF
+ task=0000
+ instance=0000
+ queue=0000
+signal, BX=0020
+ code=0020
+ exit value=FFFF
+ task=0000
+ instance=0000
+ queue=0000
+LIBONE ends=0000
+started=0001
+it is gone
+its module=0000
+end

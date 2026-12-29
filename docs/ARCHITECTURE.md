@@ -60,7 +60,7 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 - #NP means that code touched a segment that isn't loaded or was discarded: KERNEL loads it and the instruction runs again.
 
 **KERNEL:**
-- A built-in module of the host. The loader connects each import of KERNEL to a 16-bit trap stub, and a C++ function serves it (the same mechanism as the drivers, below). Names and ordinals are read from the user's KRNL386.EXE, which is otherwise not used.
+- A built-in module of the host. The loader connects each import of KERNEL to a 16-bit trap stub, and a C++ function serves it (the same mechanism as the drivers, below). Names and ordinals come from neo3x's own table; the user's KRNL386.EXE is not used. (Programs see KERNEL as an NE module like the others: neo3x builds its image at the start.)
 - **Loader:** NE programs and DLLs, imports by name and ordinal, segments loaded on demand, floating-point fixups, resources.
 - **Memory:** the global heap (each block a selector; movable and discardable blocks) and the local heaps, which live inside the programs' own data segments in KRNL386's format, because programs reach into them.
 - **Tasks:** cooperative. A task runs until it waits or yields; the scheduler then picks the next one.
@@ -106,12 +106,12 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 - `COPYING` (GPL-2.0), `NOTICE` (credits for adapted code)
 - `setup/`: `neo3x_setup.py` (CLI), `media.py` (detects image set, contents folder or installed folder), `fat.py` (mtools), `freedos.py` (boot floppies), `shh.py` (SETUP.SHH writer), `qemu.py`, `toolkit.py` and `toolkit.json` (the FreeDOS files, pinned by URL and SHA-256)
 - `src/cpu/`: `bridge.S`, `native_cpu.cpp` (enter/leave 16-bit PM, signals, virtual IF), `ldt.cpp`, `memory.cpp` (guest linear space), `guest.cpp` (trap stubs, the dispatch to C++, and calls from C++ into the guest); see docs/CPU.md
-- `src/kernel/`: `loader.cpp` (NE modules, imports, segments), `global_heap.cpp`, `local_heap.cpp`, `task.cpp` (tasks and the scheduler), `resource.cpp`, `profile.cpp` (.INI files), `atom.cpp`, `strings.cpp`, `entries.cpp` (ordinal to function)
-- `src/dos/`: `dos.cpp` (INT 21h for programs), `files.cpp` (host folder as C:, 8.3 names, case-insensitive; shared with KERNEL), `psp.cpp` (PSP and environment), `int2f.cpp` and `int31.cpp` (the few calls programs make)
+- `src/kernel/`: `kernel.cpp` (the module, its table of names and ordinals, faults), `exports.h` (C++ functions as exports), `ne_builder.cpp` (KERNEL's own image), `loader.cpp` (NE modules, imports, segments), `module_functions.cpp`, `global_heap.cpp`, `memory.cpp` (the Global functions), `local_heap.cpp`, `selector.cpp`, `task.cpp` (tasks and the scheduler), `file.cpp`, `resource.cpp`, `profile.cpp` (.INI files), `atom.cpp`, `strings.cpp`, `system.cpp`, `interrupts.cpp` (which interrupt goes where)
+- `src/dos/`: `dos.cpp` (INT 21h), `files.cpp` (host folder as C:, 8.3 names, case-insensitive)
 - `src/drivers/`: `display.cpp`, `raster.cpp` (ROP3, patterns, lines, text), `keyboard.cpp` (US layout), `mouse.cpp`, `system.cpp` (timers), `stubs.cpp` (SOUND, COMM: "not present")
 - `tools/make_ne_driver.py`: generates the stub DLLs from `drivers/*.def` plus an original's entry table and resources
 - `src/host/`: `main.cpp` (`neo3x --machine DIR [--headless --screenshot F --input-script F --trace]`), `window.cpp`, `loop.cpp`
-- `tests/`: nasm fixtures, `run_tests.py`, golden images
+- `tests/`: `cpu/` (nasm fixtures), `kernel/` (Windows programs and what the original answered them), `setup/`, `tools/`, `run_tests.py`, golden images
 - `docs/`: `ARCHITECTURE.md`, `INSTALLER.md`, `CPU.md` (the native CPU core), `KERNEL.md` (what USER, GDI and the programs need of KERNEL), `DRIVERS.md`
 
 ## Milestones
@@ -136,6 +136,7 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
    - In this order: the loader; global and local memory; tasks; files, settings and resources; the small functions (atoms, strings, selectors); INT 21h for programs that call it directly.
    - Test programs (NE files built from nasm sources) run both in the reference VM, on the original KRNL386, and in neo3x. Their results must be the same.
    - Exit criterion: the test programs give the same results in both. They load a DLL, allocate, move and discard memory, switch between two tasks, and read and write files and .INI settings.
+   - Done: 13 programs, about 1,700 recorded lines. docs/KERNEL.md has the findings and what is left for M4.
 5. **M4 Driver framework, SYSTEM, KEYBOARD and MOUSE:**
    - The NE generator for the driver files, on the trap stubs of M2. The installer then generates the drivers into `drive_c` and patches `SYSTEM.INI [boot]` (display/keyboard/mouse/system/sound/comm.drv), keeping `SYSTEM.INI.ORIG` (moved here from M1).
    - To decide first: since neo3x now has its own loader, the drivers could be built-in modules like KERNEL. Then there would be no generated files and `SYSTEM.INI` would stay untouched.

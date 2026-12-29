@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// DOS for Windows programs: INT 21h in protected mode. Files, directories,
+// handles, the disk transfer area, the clock. What belongs to KERNEL (ending
+// a program, memory, interrupt vectors) KERNEL serves before it asks here.
+#pragma once
+#include <array>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "cpu/guest.h"
+#include "dos/files.h"
+
+namespace neo3x
+{
+
+class Dos
+{
+  public:
+    static constexpr unsigned StandardHandles = 5; // input, output, error, AUX, PRN
+    static constexpr unsigned FirstHandles = 20;
+
+    struct OpenFile
+    {
+        ~OpenFile();
+        int descriptor = -1;
+        std::string path;
+        bool readable = true, writable = true, device = false, written = false, time_set = false;
+    };
+
+    // What DOS keeps for each program, by its PSP.
+    struct Process
+    {
+        Place place;
+        std::vector<std::shared_ptr<OpenFile>> handles;
+        uint32_t transfer_area = 0; // a far pointer
+    };
+
+    Dos(Guest &owner, std::filesystem::path drive_c) : guest(owner), files(std::move(drive_c)) {}
+
+    // A program's record, as a copy of its parent's place and standard handles.
+    Process &AddProcess(uint16_t psp, const Process *parent);
+    void RemoveProcess(uint16_t psp) { processes.erase(psp); }
+    // Whose files and directory the next calls use; false if there is none.
+    bool Select(uint16_t psp);
+    Process *current = nullptr;
+    uint16_t current_psp = 0;
+
+    // INT 21h with these registers; the result goes into them, with the carry
+    // flag for an error. False for a function that DOS does not have here.
+    bool Interrupt(Registers &r);
+
+    // The same operations for KERNEL. Handles are those of the current program.
+    DosError OpenPath(const std::string &full, unsigned mode, uint16_t &handle);
+    DosError CreatePath(const std::string &full, unsigned attributes, bool only_new, uint16_t &handle);
+    DosError Close(uint16_t handle);
+    DosError Read(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t &done);
+    DosError Write(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t &done);
+    DosError Seek(uint16_t handle, int32_t distance, unsigned origin, uint32_t &position);
+    OpenFile *File(uint16_t handle) const;
+    std::string FullPathOf(std::string_view name, DosError &error) const;
+
+    Guest &guest;
+    Files files;
+
+  private:
+    struct Search
+    {
+        std::vector<FileInfo> found;
+        size_t next = 0;
+    };
+
+    DosError Serve(Registers &r, bool &known);
+    DosError PathAt(uint16_t selector, uint16_t offset, std::string &full) const;
+    DosError AddHandle(std::shared_ptr<OpenFile> file, uint16_t &handle);
+    DosError FindNext();
+    DosError ExtendedOpen(Registers &r);
+    DosError DeviceControl(Registers &r, bool &known);
+    DosError FileTime(Registers &r);
+    template <typename Copy>
+    DosError Transfer(uint32_t pointer, uint32_t count, uint32_t &done, Copy copy) const;
+
+    std::map<uint16_t, Process> processes;
+    std::map<uint32_t, Search> searches;
+    uint32_t next_search = 1;
+    DosError last_error = NoError;
+};
+
+} // namespace neo3x

@@ -30,6 +30,9 @@ Takes floppy images, a folder of them, the disks' files, or an installed
 WINDOWS folder; runs Windows Setup unattended on FreeDOS (downloaded once)
 in QEMU, in about a minute. See [docs/INSTALLER.md](docs/INSTALLER.md).
 
+`neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE'` runs one program that uses
+only KERNEL and DOS. The desktop does not start yet.
+
 ## License
 
 GPL-2.0-or-later, see [COPYING](COPYING) and [NOTICE](NOTICE).

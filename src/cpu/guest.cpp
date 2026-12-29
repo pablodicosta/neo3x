@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "cpu/guest.h"
+#include "cpu/bytes.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -14,17 +16,10 @@ namespace
 constexpr uint32_t ReturnStubLinear = 0x600;
 constexpr unsigned StackFault = 12;
 
-template <typename T> T Read(const uint8_t *at)
-{
-    T value;
-    std::memcpy(&value, at, sizeof value);
-    return value;
-}
-
 } // namespace
 
-uint16_t Call::Word(unsigned distance) const { return Read<uint16_t>(arguments + distance); }
-uint32_t Call::Long(unsigned distance) const { return Read<uint32_t>(arguments + distance); }
+uint16_t Call::Word(unsigned distance) const { return Load16(arguments.data() + distance); }
+uint32_t Call::Long(unsigned distance) const { return Load32(arguments.data() + distance); }
 void Call::Return(uint16_t value) { Registers::Low(guest.cpu.registers.eax, value); }
 void Call::ReturnLong(uint32_t value)
 {
@@ -46,6 +41,32 @@ bool Guest::Create(std::string &error)
     return ldt.Set(slot, stub, error);
 }
 
+bool Guest::ReadString(uint32_t pointer, std::string &text, size_t most) const
+{
+    text.clear();
+    for (uint32_t offset = 0; offset < most; ++offset)
+    {
+        const uint8_t *at = ldt.Pointer(uint16_t(pointer >> 16), (pointer & 0xffff) + offset, 1);
+        if (!at)
+            return false;
+        if (!*at)
+            return true;
+        text += char(*at);
+    }
+    return false;
+}
+
+uint16_t Guest::WriteString(uint32_t pointer, std::string_view text, uint32_t room) const
+{
+    text = text.substr(0, room ? room - 1 : 0);
+    uint8_t *const at = room ? At(pointer, uint32_t(text.size()) + 1) : nullptr;
+    if (!at)
+        return 0;
+    std::copy(text.begin(), text.end(), at);
+    at[text.size()] = 0;
+    return uint16_t(text.size());
+}
+
 uint16_t Guest::AddFunction(const Function &function)
 {
     functions.push_back(function);
@@ -63,24 +84,25 @@ Guest::Served Guest::ServeStub(Event &event)
 {
     Registers &r = cpu.registers;
     const uint8_t *number = ldt.Pointer(r.cs, r.ip(), 2);
-    const unsigned index = number ? Read<uint16_t>(number) : unsigned(functions.size());
+    const unsigned index = number ? Load16(number) : unsigned(functions.size());
     if (index == ReturnNumber)
         return Served::Returned;
     if (index >= functions.size())
         return Served::No;
-    const Function function = functions[index];
+    const Function &function = functions[index];
     const uint8_t *stack = ldt.Pointer(r.ss, r.sp(), 4u + function.argument_bytes);
     if (!stack)
     {
         event = {Event::Exception, StackFault, 0, 0, 0};
         return Served::No;
     }
-    Call call(*this, stack + 4);
-    function.serve(call);
+    Call call(*this);
+    std::memcpy(call.arguments.data(), stack + 4, std::min<size_t>(function.argument_bytes, call.arguments.size()));
     // RETF argument_bytes
-    r.eip = Read<uint16_t>(stack);
-    r.cs = Read<uint16_t>(stack + 2);
+    r.eip = Load16(stack);
+    r.cs = Load16(stack + 2);
     Registers::Low(r.esp, uint16_t(r.sp() + 4 + function.argument_bytes));
+    function.serve(call);
     return Served::Yes;
 }
 
@@ -97,6 +119,8 @@ Guest::Served Guest::Serve(Event &event)
         return answer(on_not_present && on_not_present(*this, event.selector));
     case Event::Break:
         return answer(on_break && on_break(*this));
+    case Event::Exception:
+        return answer(on_exception && on_exception(*this, event));
     default:
         return Served::No;
     }

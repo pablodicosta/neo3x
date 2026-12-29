@@ -56,6 +56,48 @@ The full log stays in `build/w31probe/log.txt`; `read_calls` in the tool reads i
 Windows gives out the same selectors at every start, which is what makes the two
 runs fit together. KRNL386's own code is neither read nor logged.
 
+## Programs on the original KERNEL: `tools/w31run.py`
+
+Runs a Windows program on the original Windows 3.1 and prints what it wrote to
+`C:\RESULT.TXT`. Each program is the shell of its own Windows session, so nothing else
+runs, and a session takes a few seconds.
+
+    python3 -I tools/w31run.py --machine DIR [--with LIBRARY.DLL] PROGRAM.EXE ...
+
+It needs KVM (`/dev/kvm`): **QEMU's own emulation does not check segment limits,** so
+bad pointers get other answers there than on a processor. `refvm.py` and `w31probe.py`
+use the emulation; do not trust them for faults.
+
+The test programs are in `tests/kernel`: `ne.inc` builds an NE file with nasm alone,
+`kernel.inc` calls KERNEL functions by name, `log.inc` writes the results. They must
+write nothing that differs between two runs or two machines (selectors, addresses):
+compare first, then write the difference. To add one:
+
+1. write `tests/kernel/NAME.asm` and add it to `PROGRAMS` in `programs.py`;
+2. run it on the original with `w31run.py`, twice, and keep the result as
+   `expected/NAME.txt`. **An expected file only ever comes from the original**, never
+   from neo3x;
+3. `make test` compares neo3x with it; `make test-vm` checks the original again.
+
+## Running a program on neo3x
+
+    build/neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE' [--move-memory]
+
+`--move-memory` moves every block that may move before each allocation and spoils
+the old place, so that an address kept too long is found at once.
+
+For errors in neo3x's own memory, a build with sanitizers. Their handlers must stay
+out of the way of the guest's faults:
+
+    cmake -S . -B build/asan -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+          -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined' -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined'
+    ASAN_OPTIONS=use_sigaltstack=0:handle_segv=0:handle_sigbus=0:handle_sigill=0:handle_sigfpe=0:detect_stack_use_after_return=0 \
+        build/asan/neo3x --machine DIR --program ...
+
+ASan warns once about `makecontext`; that is harmless.
+
+## NE files: `tools/ne.py`
+
 `tools/ne.py` reads NE files: exports, imports, segments, relocations.
 
 ## kmcp: instruction-level debugging of the reference VM

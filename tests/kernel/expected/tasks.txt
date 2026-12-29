@@ -1,0 +1,198 @@
+B starts
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+B after InitTask
+AX=0000
+BX=1400
+CX=0300
+DX=0000
+SI=0000
+DS less DI=0001
+SP=1472
+command line=report this
+how to show=0003
+PSP 5Ch=02000300
+PSP 80h=0C207265706F72742074
+PSP 32h=0014
+environment=PATH=C:\WINDOWS
+WaitEvent=0000
+GetNumTasks=0002
+parent is a task=0001
+directory=WINDOWS
+COUNT=0065
+B ends
+LIBONE ends=0000
+started
+GetNumTasks=0001
+GetNumTasks=0001
+TASKB is gone=0001
+LIBONE is gone=0001
+directory=WINDOWS
+B starts
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+B after InitTask
+B1
+started
+A1
+B2
+A2, Yield=FFFF
+B3, OldYield=FFFF
+A3, OldYield=FFFF
+B4, Yield=FFFF
+B ends
+LIBONE ends=0000
+A4
+A5
+TASKB is gone=0001
+B starts
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+B after InitTask
+B posts
+B waits
+started
+A waits
+A got one
+PostEvent less the task=0000
+B got one
+B ends
+LIBONE ends=0000
+A got another
+TASKB is gone=0001
+B starts
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+B after InitTask
+B has a previous instance=0000
+started
+B starts
+B after InitTask
+B has a previous instance=0001
+GetInstanceData=0002
+ shared=7777
+ usage=0002
+ LIBONE started=0001
+started
+usage of TASKB=0002
+GetNumTasks=0003
+B woke, WaitEvent=00FF
+B ends
+A, DirectedYield=FFFF
+GetNumTasks=0002
+SetPriority=FFFB
+SetPriority=FFFD
+a task's priority=00FD
+ events=0000
+a task's priority=0000
+ events=0000
+LockCurrentTask=0001
+IsTaskLocked=0001
+A yielded while locked
+LockCurrentTask=0000
+B woke, WaitEvent=00FF
+B ends
+LIBONE ends=0000
+A yielded
+TASKB is gone=0001
+B starts
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+B after InitTask
+SetTaskSignalProc=00000000
+signal, BX=0020
+ code=0020
+ exit value=4C07
+ task=0000
+ instance=0000
+ queue=0000
+LIBONE ends=0000
+started
+TASKB is gone=0001
+B starts
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+B after InitTask
+B: no such command
+B ends
+LIBONE ends=0000
+started
+B starts
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+B after InitTask
+AX=0000
+BX=1400
+CX=0300
+DX=0000
+SI=0000
+DS less DI=0001
+SP=1472
+command line=rq
+how to show=0007
+PSP 5Ch=02000700
+PSP 80h=0272710057494E444F57
+PSP 32h=0014
+environment=OWN=1
+WaitEvent=0000
+GetNumTasks=0002
+parent is a task=0001
+directory=WINDOWS
+COUNT=0065
+B ends
+LIBONE ends=0000
+started
+error=0002
+error=0003
+error=0002
+error=0005
+end

@@ -1,0 +1,171 @@
+get drive works
+drive=0002
+get directory works
+directory=WINDOWS
+version works
+make directory works
+make it again error=0005
+change directory works
+get directory works
+directory=FTEST
+change to a missing directory error=0003
+create works
+handle=0005
+write works
+written=000C
+seek works
+position=00000007
+read works
+bytes=0005
+read=66696C6573
+read at the end works
+bytes=0000
+set time works
+get time works
+time=6000
+date=18C5
+device information works
+information=4002
+duplicate works
+close works
+close it again error=0006
+seek by the duplicate works
+position=0000000A
+truncate works
+seek to the end works
+position=0000000A
+close works
+open a missing file error=0002
+open in a missing directory error=0003
+open for reading works
+write to it error=0005
+close works
+create new error=0050
+attributes works
+attributes=0020
+make it read-only works
+open for writing error=0005
+delete error=0005
+make it writable works
+rename works
+rename a missing file error=0002
+delete a missing file error=0002
+create works
+create works
+make directory works
+make directory works
+remove one that is not empty error=0005
+transfer area=0000
+find *.* 0 works
+last error=0012
+names=0003
+their sum=083C
+find *.* 0x10 works
+last error=0012
+names=0006
+their sum=09B0
+find *.TXT 0 works
+last error=0012
+names=0001
+their sum=02A6
+find t??.* 0 works
+last error=0012
+names=0001
+their sum=0201
+find NOTHING.* 0 error=0012
+last error=0012
+names=0000
+their sum=0000
+find C:\*.* 8 works
+last error=0012
+names=0001
+their sum=016D
+open works
+set time works
+close works
+find two.dat works
+attributes=20
+time, date, size=0060C5180A000000
+name=TWO.DAT
+remove directory works
+remove directory works
+full name error=0002
+name=files
+extended open works
+action=0002
+extended open works
+action=0001
+space works
+bytes in a sector=0200
+OpenFile opened.txt OF_READ=FFFF
+length, disk, error=00000200
+path=C:\FTEST\OPENED.TXT
+OpenFile opened.txt OF_CREATE=0005
+length, disk, error=1B010000
+path=C:\FTEST\OPENED.TXT
+_lwrite=000B
+_llseek=00000005
+_llseek by -2=00000003
+_lread=0008
+read=6D204B45524E454C
+_lclose=0000
+_lclose again=FFFF
+OpenFile opened.txt OF_READ=0005
+time in the structure=0001
+OpenFile other name OF_REOPEN=0005
+length, disk, error=1B010000
+path=C:\FTEST\OPENED.TXT
+OpenFile opened.txt OF_REOPEN | OF_VERIFY=FFFF
+OpenFile opened.txt OF_EXIST=0005
+OpenFile ..\ftest\.\new.txt OF_PARSE=0000
+length, disk, error=18010000
+path=C:\FTEST\NEW.TXT
+OpenFile WIN.INI OF_EXIST=0005
+length, disk, error=1A010000
+path=C:\WINDOWS\WIN.INI
+OpenFile gdi.exe OF_EXIST=0005
+length, disk, error=21010000
+path=C:\WINDOWS\SYSTEM\GDI.EXE
+OpenFile C:\NOWHERE\X OF_READ=FFFF
+length, disk, error=21010300
+path=C:\NOWHERE\X
+OpenFile opened.txt OF_DELETE=0005
+OpenFile opened.txt OF_EXIST=FFFF
+length, disk, error=1B010200
+path=C:\FTEST\OPENED.TXT
+_lopen does not search=FFFF
+_lcreat=0005
+_hwrite=00000064
+_hread=00000032
+_lread of no file=FFFF
+DeletePathname=4100
+DeletePathname again=FFFF
+GetTempFileName=12AB
+name=C:\WINDOWS\TEMP\~abc12AB.TMP
+TF_FORCEDRIVE=C:~abc12AB.TMP
+a number of its own=0001
+delete it works
+FileCDR=0001
+changed=3C00
+ path=C:\FTEST\watched.txt
+create works
+close works
+changed=4301
+ path=C:\FTEST\watched.txt
+set attributes works
+changed=5600
+ path=C:\FTEST\watched.txt
+rename works
+changed=3900
+ path=C:\FTEST\WATCHED
+make directory works
+changed=3A00
+ path=C:\FTEST\WATCHED
+remove directory works
+changed=4100
+ path=C:\FTEST\renamed.txt
+delete works
+delete error=0002
+FileCDR=0001
+delete works
+end

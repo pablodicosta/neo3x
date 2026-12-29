@@ -2,11 +2,13 @@
 // The guest as a whole: its memory, segments and processor, and the calls
 // between 16-bit code and C++ in both directions.
 #pragma once
+#include <array>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <initializer_list>
 #include <string>
-#include <vector>
+#include <string_view>
 
 #include "cpu/ldt.h"
 #include "cpu/memory.h"
@@ -19,11 +21,15 @@ class Guest;
 
 // One call of a 16-bit program to a C++ function, by Windows' Pascal
 // convention: arguments pushed from left to right, removed by the callee,
-// result in AX or DX:AX.
+// result in AX or DX:AX. The arguments are a copy, and guest.cpu.registers
+// are already those behind the call: the function may move the caller's
+// stack in memory, or send the caller somewhere else.
 class Call
 {
   public:
-    Call(Guest &owner, const uint8_t *last_argument) : guest(owner), arguments(last_argument) {}
+    static constexpr unsigned MostArgumentBytes = 32;
+
+    explicit Call(Guest &owner) : guest(owner) {}
     Guest &guest;
 
     // An argument by its distance in bytes from the last one: of
@@ -34,14 +40,15 @@ class Call
     void ReturnLong(uint32_t value);
 
   private:
-    const uint8_t *arguments;
+    friend class Guest;
+    std::array<uint8_t, MostArgumentBytes> arguments = {};
 };
 
 struct Function
 {
     const char *name;
     uint16_t argument_bytes;
-    void (*serve)(Call &);
+    std::function<void(Call &)> serve;
 };
 
 class Guest
@@ -58,6 +65,16 @@ class Guest
 
     bool Create(std::string &error);
 
+    // Host address of `size` bytes at a far pointer (selector in the high
+    // word), or null: Ldt::Pointer.
+    uint8_t *At(uint32_t pointer, uint32_t size) const { return ldt.Pointer(pointer >> 16, pointer & 0xffff, size); }
+    // The characters up to a zero. False when there is none before the
+    // segment's end or within `most` characters.
+    bool ReadString(uint32_t pointer, std::string &text, size_t most = 0xffff) const;
+    // As much of the text as `room` bytes hold with a zero behind it. Returns
+    // the number of characters written.
+    uint16_t WriteString(uint32_t pointer, std::string_view text, uint32_t room) const;
+
     // The number for the stub of a function.
     uint16_t AddFunction(const Function &function);
     static void WriteStub(uint8_t *at, uint16_t number);
@@ -67,6 +84,7 @@ class Guest
     std::function<bool(Guest &, unsigned number)> on_interrupt;
     std::function<bool(Guest &, uint16_t selector)> on_not_present;
     std::function<bool(Guest &)> on_break;
+    std::function<bool(Guest &, const Event &)> on_exception;
 
     // Runs from cpu.registers until an event that nobody serves.
     Event Run();
@@ -93,7 +111,7 @@ class Guest
     Served ServeStub(Event &event);
 
     static constexpr uint16_t ReturnNumber = 0; // the stub that CallFar returns to
-    std::vector<Function> functions{{"return", 0, nullptr}};
+    std::deque<Function> functions{{"return", 0, nullptr}};
     uint16_t return_selector = 0;
 };
 

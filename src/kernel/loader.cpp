@@ -1,0 +1,670 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Programs and libraries: the NE file format, its module table in memory,
+// segments and their relocations, the start and the end of libraries.
+#include <algorithm>
+#include <cstring>
+#include <fstream>
+#include <functional>
+#include <iterator>
+
+#include "cpu/bytes.h"
+#include "kernel/kernel.h"
+#include "kernel/strings.h"
+
+namespace neo3x
+{
+
+namespace
+{
+
+constexpr uint16_t SmallestStack = 0x1400;
+constexpr unsigned ErrorsInFile = 0x2000; // of the module's flags
+constexpr uint32_t WholeSegment = 0x10000;                 // which a size of 0 stands for
+constexpr unsigned UndefinedFunction = 120;                // KERNEL's UndefDynlink
+
+// Reads a file's tables; what lies outside the file is 0.
+class Reader
+{
+  public:
+    explicit Reader(const std::vector<uint8_t> &bytes) : file(bytes) {}
+    unsigned Byte(size_t at) const { return at < file.size() ? file[at] : 0; }
+    unsigned Word(size_t at) const { return Byte(at) | Byte(at + 1) << 8; }
+    uint32_t Long(size_t at) const { return Word(at) | uint32_t(Word(at + 2)) << 16; }
+    std::string Name(size_t at) const
+    {
+        const size_t begin = std::min(at + 1, file.size()), length = std::min<size_t>(Byte(at), file.size() - begin);
+        return std::string(file.begin() + long(begin), file.begin() + long(begin + length));
+    }
+    size_t Header() const { return Long(0x3c); }
+
+  private:
+    const std::vector<uint8_t> &file;
+};
+
+unsigned FileOffset(const Reader &file, unsigned sector) { return sector << file.Word(file.Header() + table::Shift); }
+
+// The entry table of the file: bundles of one kind.
+std::vector<Module::Entry> ReadEntries(const Reader &file)
+{
+    std::vector<Module::Entry> entries;
+    size_t at = file.Header() + file.Word(file.Header() + table::Entries);
+    while (const unsigned count = file.Byte(at))
+    {
+        const unsigned kind = file.Byte(at + 1);
+        at += 2;
+        for (unsigned i = 0; i < count; ++i)
+        {
+            Module::Entry entry;
+            if (kind == 0xff) // flags, INT 3Fh, segment, offset
+            {
+                entry = {uint8_t(file.Byte(at + 3)), uint8_t(file.Byte(at)), uint16_t(file.Word(at + 4))};
+                at += 6;
+            }
+            else if (kind) // flags, offset
+            {
+                entry = {uint8_t(kind), uint8_t(file.Byte(at)), uint16_t(file.Word(at + 1))};
+                at += 3;
+            }
+            entries.push_back(entry);
+        }
+    }
+    return entries;
+}
+
+void Append(std::vector<uint8_t> &to, unsigned word)
+{
+    to.push_back(uint8_t(word));
+    to.push_back(uint8_t(word >> 8));
+}
+
+// And in memory: runs of entries with their first ordinal less one, the last,
+// and where the next run is.
+void AppendEntries(std::vector<uint8_t> &to, const std::vector<Module::Entry> &entries)
+{
+    size_t link = 0;
+    for (size_t first = 0; first < entries.size();)
+    {
+        if (!entries[first].segment)
+        {
+            ++first;
+            continue;
+        }
+        size_t end = first;
+        while (end < entries.size() && entries[end].segment)
+            ++end;
+        if (link)
+            Store16(&to[link], unsigned(to.size()));
+        Append(to, unsigned(first));
+        Append(to, unsigned(end));
+        link = to.size();
+        Append(to, 0);
+        for (; first < end; ++first)
+        {
+            to.push_back(entries[first].segment);
+            to.push_back(entries[first].flags);
+            to.push_back(entries[first].segment);
+            Append(to, entries[first].offset);
+        }
+    }
+    if (!link)
+        to.insert(to.end(), 6, 0);
+}
+
+std::vector<uint8_t> ReadFile(const std::filesystem::path &path)
+{
+    std::ifstream stream(path, std::ios::binary);
+    return std::vector<uint8_t>(std::istreambuf_iterator<char>(stream), {});
+}
+
+uint16_t CheckFile(const Reader &file)
+{
+    const size_t header = file.Header();
+    if (file.Word(0) != 0x5a4d || file.Word(0x18) < 0x40 || file.Word(header) != 0x454e)
+        return Kernel::NotWindows;
+    if (file.Byte(header + 2) < 4 || file.Word(header + table::Flags) & ErrorsInFile)
+        return Kernel::WrongVersion;
+    return 0;
+}
+
+} // namespace
+
+uint8_t *Kernel::SegmentEntry(const Module &module, unsigned number) const
+{
+    uint8_t *const table = Table(module);
+    return number && number <= Load16(table + table::SegmentCount)
+               ? table + Load16(table + table::Segments) + (number - 1) * table::SegmentSize
+               : nullptr;
+}
+
+Module *Kernel::FindModule(std::string_view name) const
+{
+    const auto found = std::find_if(modules.begin(), modules.end(),
+                                    [&](const auto &module) { return SameText(module->name, name); });
+    return found == modules.end() ? nullptr : found->get();
+}
+
+// By the name of the file it came from; what follows that name does not matter.
+Module *Kernel::FindFile(std::string_view name) const
+{
+    name = name.substr(name.find_last_of("\\/:") + 1);
+    const auto found = std::find_if(modules.begin(), modules.end(), [&](const auto &module) {
+        return SameText(module->FileName(), name.substr(0, module->FileName().size()));
+    });
+    return found == modules.end() ? nullptr : found->get();
+}
+
+Module *Kernel::ModuleOf(uint16_t handle) const
+{
+    const GlobalHeap::Block *block = heap.Find(handle);
+    if (!block)
+        return nullptr;
+    const auto found = std::find_if(modules.begin(), modules.end(),
+                                    [&](const auto &module) { return module->handle == block->owner; });
+    return found == modules.end() ? nullptr : found->get();
+}
+
+uint16_t Kernel::InstanceOf(const Module &module) const
+{
+    const uint8_t *entry = SegmentEntry(module, Load16(Table(module) + table::DataSegment));
+    return entry ? Load16(entry + table::Handle) : module.handle;
+}
+
+uint32_t Kernel::EntryPoint(const Module &module, unsigned ordinal) const
+{
+    if (!ordinal || ordinal > module.entries.size())
+        return 0;
+    const Module::Entry &entry = module.entries[ordinal - 1];
+    if (entry.segment == Module::ConstantSegment)
+        return FarPointer(0xffff, entry.offset);
+    const uint8_t *segment = SegmentEntry(module, entry.segment);
+    return segment ? FarPointer(uint16_t(Load16(segment + table::Handle) | 1), entry.offset) : 0;
+}
+
+uint32_t Kernel::EntryPoint(const Module &module, std::string_view name) const
+{
+    return EntryPoint(module, OrdinalOf(module, name));
+}
+
+// The names are compared as they are in the file, the wanted one in upper case.
+unsigned Kernel::OrdinalOf(const Module &module, std::string_view name) const
+{
+    if (!name.empty() && name[0] == '#')
+    {
+        unsigned ordinal = 0;
+        for (const char c : name.substr(1))
+        {
+            if (c < '0' || c > '9')
+                return 0;
+            ordinal = (ordinal * 10 + unsigned(c - '0')) & 0xffff;
+        }
+        return ordinal & 0x7fff;
+    }
+    const std::string wanted = UpperText(name);
+    const Reader file(module.file);
+    const size_t header = file.Header();
+    for (size_t at : {header + file.Word(header + table::ResidentNames), size_t(file.Long(header + table::NonResidentNames))})
+        // The first name is the module's own, or its description.
+        for (bool first = true; at && file.Byte(at); at += file.Byte(at) + 3, first = false)
+            if (!first && file.Name(at) == wanted)
+                return file.Word(at + 1 + file.Byte(at));
+    return 0;
+}
+
+Module *Kernel::AddModule(const std::string &path, std::vector<uint8_t> bytes, uint16_t &error)
+{
+    auto module = std::make_unique<Module>();
+    module->path = path;
+    module->file = std::move(bytes);
+    const Reader file(module->file);
+    if ((error = CheckFile(file)))
+        return nullptr;
+    const size_t header = file.Header();
+    const auto offset = [&](unsigned field) { return file.Word(header + field); };
+    const unsigned flags = offset(table::Flags), segments = offset(table::SegmentCount),
+                   imports = offset(table::ImportCount);
+    module->library = flags & table::IsLibrary;
+    module->name = file.Name(header + offset(table::ResidentNames));
+    module->entries = ReadEntries(file);
+
+    std::vector<uint8_t> memory;
+    const auto copy = [&](size_t from, size_t size) {
+        const auto at = unsigned(memory.size());
+        for (size_t i = 0; i < size; ++i)
+            memory.push_back(uint8_t(file.Byte(from + i)));
+        return at;
+    };
+    const auto place = [&](unsigned field, unsigned at) { Store16(&memory[field], at); };
+    copy(header, table::HeaderSize);
+    place(table::Segments, table::HeaderSize);
+    for (unsigned i = 0; i < segments; ++i)
+    {
+        copy(header + offset(table::Segments) + i * 8, 8);
+        Append(memory, 0); // its handle
+    }
+    const unsigned names = offset(table::ResidentNames), resources = offset(table::Resources);
+    place(table::Resources, copy(header + resources, resources < names ? names - resources : 0));
+    size_t end = header + names;
+    while (file.Byte(end))
+        end += file.Byte(end) + 3;
+    place(table::ResidentNames, copy(header + names, end + 1 - header - names));
+    place(table::Imports, unsigned(memory.size()));
+    memory.insert(memory.end(), imports * 2, 0);
+    const unsigned imported = offset(table::ImportedNames), entries = offset(table::Entries);
+    place(table::ImportedNames, copy(header + imported, imported < entries ? entries - imported : 1));
+    place(table::Entries, unsigned(memory.size()));
+    AppendEntries(memory, module->entries);
+    place(table::LoadInfo, unsigned(memory.size()));
+    memory.insert(memory.end(), {uint8_t(8 + path.size()), 1, 0, 0, 0, 0, 0, 0});
+    memory.insert(memory.end(), path.begin(), path.end());
+    memory.push_back(0);
+    place(table::Usage, 0);
+    place(table::Next, 0);
+    const unsigned data = offset(table::DataSegment);
+    place(table::DataSegmentEntry, data ? table::HeaderSize + (data - 1) * table::SegmentSize : 0);
+    place(table::Flags, flags | (data ? table::HasData : 0u) | (module->library ? table::LoadedLibrary : 0u));
+    if (!module->library)
+        place(table::StackSize, std::max<unsigned>(offset(table::StackSize), SmallestStack));
+
+    GlobalHeap::Block *block = memory.size() < WholeSegment ? heap.Allocate(uint32_t(memory.size()), 0, 0) : nullptr;
+    if (!block)
+    {
+        error = OutOfMemory;
+        return nullptr;
+    }
+    std::copy(memory.begin(), memory.end(), heap.Data(*block));
+    module->handle = block->owner = block->selector;
+    if (!modules.empty())
+        Store16(Table(*modules.back()) + table::Next, module->handle);
+    modules.push_back(std::move(module));
+    AllocateSegments(*modules.back(), error);
+    return modules.back().get();
+}
+
+// Every segment gets its selector now, and its contents when it is needed.
+void Kernel::AllocateSegments(Module &module, uint16_t &error)
+{
+    const unsigned count = Load16(Table(module) + table::SegmentCount),
+                   data = Load16(Table(module) + table::DataSegment);
+    for (unsigned number = 1; number <= count; ++number)
+    {
+        if (number == data)
+            continue; // NewInstance
+        const unsigned flags = Load16(SegmentEntry(module, number) + table::SegmentFlags);
+        // Only libraries can have fixed segments.
+        unsigned memory = flags & table::SegmentMoveable || !module.library ? GlobalHeap::Moveable : 0u;
+        if (memory && flags & table::SegmentDiscardable)
+            memory |= GlobalHeap::Discardable;
+        GlobalHeap::Block *block = flags & table::IsData ? heap.Allocate(0, memory, module.handle)
+                                                         : heap.AllocateCode(0, memory, module.handle);
+        if (!block)
+        {
+            error = OutOfMemory;
+            return;
+        }
+        uint8_t *const entry = SegmentEntry(module, number);
+        Store16(entry + table::Handle, block->Handle());
+        Store16(entry + table::SegmentFlags, flags | table::Allocated);
+    }
+}
+
+// Copies a segment from the file and connects it with the others.
+bool Kernel::Relocate(Module &module, unsigned number, uint8_t *data, uint32_t size)
+{
+    const Reader file(module.file);
+    const uint8_t *entry = SegmentEntry(module, number);
+    const unsigned flags = Load16(entry + table::SegmentFlags), sector = Load16(entry + table::Sector);
+    const uint32_t length = Load16(entry + table::Length) ? Load16(entry + table::Length) : WholeSegment;
+    if (!sector)
+        return true;
+    const size_t from = FileOffset(file, sector);
+    if (from + length > module.file.size() || length > size)
+        return false;
+    std::copy_n(module.file.begin() + long(from), length, data);
+    if (!(flags & table::HasRelocations))
+        return true;
+
+    enum : unsigned { Internal, ByOrdinal, ByName, FloatingPoint, KindMask = 3, Additive = 4 };
+    enum : unsigned { LowByte = 0, Selector = 2, Far = 3, Offset = 5 };
+    const size_t records = from + length + 2;
+    for (unsigned i = 0; i < file.Word(from + length); ++i)
+    {
+        const size_t record = records + i * 8;
+        const unsigned address = file.Byte(record) & 15, target = file.Byte(record + 1), first = file.Word(record + 4),
+                       second = file.Word(record + 6);
+        unsigned at = file.Word(record + 2);
+        if (at + 2 > size)
+            return false;
+        uint32_t value = 0;
+        if ((target & KindMask) == FloatingPoint)
+        {
+            // FWAIT and an instruction of the coprocessor: there is one, so the
+            // FWAIT goes; one that stands alone becomes INT 3Dh.
+            if (first == 6)
+                Store16(data + at, 0x3dcd);
+            else
+                data[at] = uint8_t(data[at] - 0x0b);
+            continue;
+        }
+        if ((target & KindMask) == Internal)
+        {
+            const uint8_t *segment = SegmentEntry(module, first & 0xff);
+            value = (first & 0xff) == 0xff ? EntryPoint(module, second)
+                    : segment              ? FarPointer(uint16_t(Load16(segment + table::Handle) | 1), second)
+                                           : 0;
+        }
+        else if (first && first <= module.imports.size())
+        {
+            const Module &from_module = *module.imports[first - 1];
+            const size_t name = file.Header() + file.Word(file.Header() + table::ImportedNames) + second;
+            value = (target & KindMask) == ByOrdinal ? EntryPoint(from_module, second)
+                                                     : EntryPoint(from_module, file.Name(name));
+        }
+        if (!value)
+        {
+            const bool imported = first && first <= module.imports.size() && (target & KindMask) != Internal;
+            Report(module.path + " needs " + (imported ? module.imports[first - 1]->name : module.name) + "." +
+                   std::to_string(second) + ", which is not there");
+            value = EntryPoint(*modules.front(), UndefinedFunction);
+        }
+        const auto add = [&](unsigned place, unsigned word) {
+            Store16(data + place, target & Additive ? Load16(data + place) + word : word);
+        };
+        for (unsigned left = size / 2; at + (address == Far ? 4 : address == LowByte ? 1 : 2) <= size && left; --left)
+        {
+            const unsigned next = address == LowByte ? 0xffffu : Load16(data + at);
+            if (address == LowByte)
+                data[at] = uint8_t(data[at] + value);
+            else if (address == Selector)
+                add(at, value >> 16);
+            else if (address == Offset || address == Far)
+                add(at, value & 0xffff);
+            else
+                return false;
+            if (address == Far)
+                add(at + 2, value >> 16);
+            if (target & Additive || next == 0xffff)
+                break;
+            at = next;
+        }
+    }
+    return true;
+}
+
+// Exported functions begin by loading their data segment from AX. In a library
+// that is always the library's own; a program's comes from MakeProcInstance.
+void Kernel::PatchPrologues(const Module &module, unsigned number, uint8_t *data, uint32_t size)
+{
+    static constexpr uint8_t prologues[][3] = {{0x8c, 0xd8, 0x90}, {0x1e, 0x58, 0x90}}; // MOV AX,DS / PUSH DS, POP AX
+    if (!Load16(Table(module) + table::DataSegment))
+        return;
+    for (const Module::Entry &entry : module.entries)
+    {
+        if (entry.segment != number || !(entry.flags & 1) || entry.offset + 3u > size)
+            continue;
+        uint8_t *const code = data + entry.offset;
+        if (std::memcmp(code, prologues[0], 3) && std::memcmp(code, prologues[1], 3))
+            continue;
+        if (module.library)
+        {
+            code[0] = 0xb8;
+            Store16(code + 1, InstanceOf(module) | 1);
+        }
+        else
+            std::memset(code, 0x90, 3);
+    }
+}
+
+bool Kernel::LoadSegment(Module &module, unsigned number)
+{
+    const uint8_t *entry = SegmentEntry(module, number);
+    GlobalHeap::Block *block = heap.Find(Load16(entry + table::Handle));
+    const auto size = [](unsigned word) { return word ? word : WholeSegment; };
+    const uint32_t bytes = std::max(size(Load16(entry + table::Room)),
+                                    Load16(entry + table::Sector) ? size(Load16(entry + table::Length)) : 0);
+    if (!block || !heap.Resize(*block, bytes, true))
+        return false;
+    uint8_t *const data = heap.Data(*block);
+    if (!Relocate(module, number, data, block->size))
+        return false;
+    if (block->code)
+        PatchPrologues(module, number, data, block->size);
+    entry = SegmentEntry(module, number); // it may have moved
+    Store16(SegmentEntry(module, number) + table::SegmentFlags, Load16(entry + table::SegmentFlags) | table::Loaded);
+    return true;
+}
+
+// The automatic data segment: static data, stack, local heap. Each instance of
+// a program has its own; a library has one.
+uint16_t Kernel::NewInstance(Module &module)
+{
+    const uint8_t *header = Table(module);
+    const unsigned number = Load16(header + table::DataSegment);
+    const uint8_t *entry = SegmentEntry(module, number);
+    if (!entry)
+        return module.handle;
+    const unsigned flags = Load16(entry + table::SegmentFlags);
+    const uint32_t data = Load16(entry + table::Room) ? Load16(entry + table::Room) : WholeSegment;
+    const uint32_t size = data + Load16(header + table::HeapSize) + (module.library ? 0u : Load16(header + table::StackSize));
+    const bool moveable = flags & table::SegmentMoveable || !module.library;
+    GlobalHeap::Block *block = heap.Allocate(std::min(size, WholeSegment),
+                                             GlobalHeap::ZeroInit | (moveable ? unsigned(GlobalHeap::Moveable) : 0u),
+                                             module.handle);
+    if (!block)
+        return 0;
+    block->kind = 4;
+    uint8_t *const own = SegmentEntry(module, number);
+    Store16(own + table::Handle, block->Handle());
+    Store16(own + table::SegmentFlags, flags | table::Allocated | table::Loaded);
+    return Relocate(module, number, heap.Data(*block), block->size) ? block->Handle() : uint16_t(0);
+}
+
+std::string Kernel::SearchFile(std::string_view name, DosError &error) const
+{
+    const auto exists = [&](const std::string &path) {
+        std::filesystem::path host;
+        const DosError result = dos.files.Locate(path, host);
+        return result == NoError && dos.files.IsDirectory(path) ? FileNotFound : result;
+    };
+    std::string full = dos.FullPathOf(name, error);
+    if (error)
+        return "";
+    error = exists(full);
+    if (!error || name.find_first_of("\\/:") != std::string_view::npos)
+        return error ? "" : full;
+    // Then Windows' directories and that of the program. (PATH has only
+    // C:\WINDOWS.)
+    std::vector<std::string> directories = {WindowsDirectory, SystemDirectory};
+    if (current)
+        directories.push_back(current->module->path.substr(0, current->module->path.rfind('\\')));
+    for (const std::string &directory : directories)
+    {
+        full = directory + full.substr(full.rfind('\\'));
+        if (!exists(full))
+        {
+            error = NoError;
+            return full;
+        }
+    }
+    error = FileNotFound;
+    return "";
+}
+
+// A module and what it imports, not yet connected.
+uint16_t Kernel::AddWithImports(const std::string &path, Module *&module, std::vector<Module *> &added)
+{
+    std::filesystem::path host;
+    dos.files.Locate(path, host);
+    uint16_t error = 0;
+    module = AddModule(path, ReadFile(host), error);
+    if (module)
+        added.push_back(module);
+    if (error)
+        return error;
+    const Reader file(module->file);
+    const size_t header = file.Header();
+    for (unsigned i = 0; i < file.Word(header + table::ImportCount); ++i)
+    {
+        const unsigned offset = file.Word(header + file.Word(header + table::Imports) + i * 2);
+        const std::string name = file.Name(header + file.Word(header + table::ImportedNames) + offset);
+        Module *imported = FindModule(name);
+        if (!imported)
+        {
+            DosError missing;
+            const std::string library = SearchFile(name + ".DLL", missing);
+            if (missing || AddWithImports(library, imported, added))
+            {
+                Report(module->path + " needs " + name + ".DLL, which cannot be loaded");
+                return FileNotFound;
+            }
+        }
+        module->imports.push_back(imported);
+        Store16(Table(*module) + Load16(Table(*module) + table::Imports) + i * 2, imported->handle);
+    }
+    return 0;
+}
+
+// The module and everything it needs, each once; importers first.
+std::vector<Module *> Kernel::Closure(Module &module) const
+{
+    std::vector<Module *> all = {&module};
+    for (size_t i = 0; i < all.size(); ++i)
+        for (Module *imported : all[i]->imports)
+            if (std::find(all.begin(), all.end(), imported) == all.end())
+                all.push_back(imported);
+    return all;
+}
+
+uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&module, std::vector<Module *> &to_start)
+{
+    if (name.empty())
+        return FileNotFound;
+    module = FindFile(name);
+    if (!module)
+    {
+        const std::string_view last = std::string_view(name).substr(name.find_last_of("\\/:") + 1);
+        module = FindModule(last.substr(0, last.find('.')));
+    }
+    std::vector<Module *> added;
+    uint16_t error = 0;
+    if (!module)
+    {
+        DosError missing;
+        const std::string path = SearchFile(name, missing);
+        if (missing)
+            return missing;
+        std::filesystem::path host;
+        dos.files.Locate(path, host);
+        const std::vector<uint8_t> bytes = ReadFile(host);
+        const Reader file(bytes);
+        if ((error = CheckFile(file)))
+            return error;
+        if (only_library && !(file.Word(file.Header() + table::Flags) & table::IsLibrary))
+            return IsProgram;
+        error = AddWithImports(path, module, added);
+    }
+    else if (only_library && !module->library)
+        return IsProgram;
+    for (Module *one : added)
+    {
+        if (error)
+            break;
+        // First its data segment, whose selector the others may contain
+        if (!NewInstance(*one))
+            error = OutOfMemory;
+        const unsigned data = Load16(Table(*one) + table::DataSegment);
+        for (unsigned number = 1; !error && SegmentEntry(*one, number); ++number)
+            if (number != data && Load16(SegmentEntry(*one, number) + table::SegmentFlags) & table::Preload &&
+                !LoadSegment(*one, number))
+                error = OutOfMemory;
+        if (!error)
+            LoadPreloadedResources(*one);
+    }
+    if (error)
+    {
+        for (auto one = added.rbegin(); one != added.rend(); ++one)
+            Remove(**one);
+        return error;
+    }
+    for (Module *one : Closure(*module))
+        Store16(Table(*one) + table::Usage, Load16(Table(*one) + table::Usage) + 1);
+    // What a library imports starts before it.
+    const std::function<void(Module *)> add = [&](Module *one) {
+        const auto position = std::find(added.begin(), added.end(), one);
+        if (position == added.end())
+            return;
+        added.erase(position);
+        for (Module *imported : one->imports)
+            add(imported);
+        if (one->library)
+            to_start.push_back(one);
+    };
+    add(module);
+    return 0;
+}
+
+bool Kernel::Start(const std::vector<Module *> &to_start)
+{
+    for (Module *module : to_start)
+    {
+        const uint8_t *header = Table(*module);
+        const uint8_t *segment = SegmentEntry(*module, Load16(header + table::StartSegment));
+        module->started = true;
+        if (!segment)
+            continue;
+        Registers entry = guest.cpu.registers;
+        const uint16_t instance = InstanceOf(*module);
+        entry.ds = instance | 1;
+        entry.es = 0;
+        Registers::Low(entry.eax, 1);
+        Registers::Low(entry.ecx, Load16(header + table::HeapSize));
+        Registers::Low(entry.edx, entry.ds);
+        Registers::Low(entry.edi, instance);
+        Registers::Low(entry.esi, 0);
+        const uint32_t start = FarPointer(uint16_t(Load16(segment + table::Handle) | 1), Load16(header + table::StartIp));
+        if (!uint16_t(CallGuest(start, entry, {})))
+            return false;
+    }
+    return true;
+}
+
+void Kernel::CallExitFunction(Module &module, uint16_t reason, bool own_stack)
+{
+    const uint32_t function = EntryPoint(module, "WEP");
+    if (!module.library || !module.started || !function)
+        return;
+    module.started = false;
+    Registers entry = guest.cpu.registers;
+    if (own_stack)
+        UseKernelStack(entry);
+    entry.ds = InstanceOf(module) | 1;
+    entry.es = 0;
+    CallGuest(function, entry, {reason});
+}
+
+void Kernel::Release(Module &module, bool own_stack)
+{
+    std::vector<Module *> unused;
+    for (Module *one : Closure(module))
+    {
+        uint8_t *const usage = Table(*one) + table::Usage;
+        if (Load16(usage))
+            Store16(usage, Load16(usage) - 1u);
+        if (!Load16(usage))
+            unused.push_back(one);
+    }
+    for (Module *one : unused)
+    {
+        CallExitFunction(*one, 0, own_stack);
+        Remove(*one);
+    }
+}
+
+void Kernel::Remove(Module &module)
+{
+    const auto found = std::find_if(modules.begin(), modules.end(), [&](const auto &one) { return one.get() == &module; });
+    Store16(Table(**(found - 1)) + table::Next, Load16(Table(module) + table::Next));
+    heap.FreeOwned(module.handle); // its table too
+    modules.erase(found);
+}
+
+} // namespace neo3x
