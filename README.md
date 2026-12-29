@@ -7,8 +7,8 @@ Manager, File Manager and the rest, from your own disks — and rewrites only
 what sits underneath it: the DPMI host, DOS (INT 21h) and the hardware
 drivers. The 16-bit protected-mode code runs directly on the processor.
 
-It is the Windows 3.1 counterpart of [Neo98](https://github.com/horvath456/neo98)
-and reuses parts of it.
+It takes ideas and some code from [Neo98](https://github.com/horvath456/neo98),
+which runs Windows 98 programs on Linux; see [NOTICE](NOTICE).
 
 **Status:** early. Phase 1 (an installer, then the desktop with Program
 Manager, File Manager and the accessories, in Standard mode) is being built
@@ -25,3 +25,7 @@ Unicorn; the installer needs Python 3, QEMU, mtools and tesseract.
 ## License
 
 GPL-2.0-or-later, see [COPYING](COPYING) and [NOTICE](NOTICE).
+
+neo3x is an independent project. It is not affiliated with Neo98, or with
+Microsoft, which owns the Windows trademark. It contains no Microsoft code or
+data: Windows 3.1 comes from the user's own disks.

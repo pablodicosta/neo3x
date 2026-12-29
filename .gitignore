@@ -8,3 +8,4 @@ __pycache__/
 /tests/out/
 /test.local.mk
 /.code-graph/
+/CLAUDE.local.md

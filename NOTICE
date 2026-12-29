@@ -1,11 +1,15 @@
 neo3x is licensed under the GNU General Public License, version 2 or (at
 your option) any later version. See COPYING.
 
-Code adapted from Neo98
------------------------
-Parts of neo3x are adapted from Neo98, https://github.com/horvath456/neo98,
-copyright Andreas Horvath, GPL-2.0-or-later. Every adapted file keeps its
-SPDX line and names the Neo98 file it comes from at its top. The files:
+Code and ideas from Neo98
+-------------------------
+neo3x takes ideas and some code from Neo98,
+https://github.com/horvath456/neo98, copyright Andreas Horvath and the
+Neo98 contributors, GPL-2.0-or-later: running 16-bit Windows code natively
+on Linux, and installing Windows unattended in a headless QEMU. Every file
+adapted from Neo98 keeps its original copyright and SPDX lines, names the
+Neo98 file it comes from, and says what was changed for neo3x and when.
+The files:
 
 - setup/qemu.py follows the design of Neo98's tools/setup_win98.py
   (QEMU without a display, serial milestones, screen text through a

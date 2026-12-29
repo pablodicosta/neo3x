@@ -78,19 +78,7 @@ in test.local.mk. Assembly files are not checked.
 
 ## code-graph: searching code by meaning
 
-neo3x itself is indexed too (`.code-graph/`, not in git): before writing a
+neo3x is indexed (`.code-graph/`, not in git): before writing a
 function, `semantic_code_search` finds existing code that does the job and
 `similar` lists the functions closest to one. After larger changes:
 `code-graph-mcp incremental-index` in `~/src/neo3x`.
-
-### Neo98
-
-`~/src/neo98` is a full clone of Neo98 for reference (not built). It has a
-code-graph index (`.code-graph/`, excluded from git there); the code-graph
-MCP answers `project_map`, `semantic_code_search`, `get_call_graph` and
-`module_overview` for it, and the CLI works without the server:
-
-    cd ~/src/neo98 && code-graph-mcp search 'modify_ldt descriptor'
-    cd ~/src/neo98 && code-graph-mcp callgraph Win16DosCall
-
-After `git pull` there: `code-graph-mcp incremental-index`.
