@@ -112,6 +112,7 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 - `tools/make_ne_driver.py`: generates the stub DLLs from `drivers/*.def` plus an original's entry table and resources
 - `src/host/`: `main.cpp` (`neo3x --machine DIR [--headless --screenshot F --input-script F --trace]`), `window.cpp`, `loop.cpp`
 - `tests/`: `cpu/` (nasm fixtures), `kernel/` (Windows programs and what the original answered them), `setup/`, `tools/`, `run_tests.py`, golden images
+- Not in git: `dist/` (what people get: the program, the installer, the licenses; `make` fills it) and `build/` (compiled files; in `build/tmp/` virtual machines, test machines and logs, which `make clean` keeps)
 - `docs/`: `ARCHITECTURE.md`, `INSTALLER.md`, `CPU.md` (the native CPU core), `KERNEL.md` (what USER, GDI and the programs need of KERNEL), `DRIVERS.md`
 
 ## Milestones

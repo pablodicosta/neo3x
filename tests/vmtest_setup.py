@@ -23,7 +23,7 @@ import programs  # noqa: E402
 import w31probe  # noqa: E402
 import w31run  # noqa: E402
 
-OUT = ROOT / "build" / "vmtest-setup"
+OUT = ROOT / "build/tmp/vmtest-setup"
 MEDIA = os.environ.get("NEO3X_WIN31_MEDIA", "")
 TOOLS = ("qemu-system-i386", "qemu-img", "tesseract", "mformat", "mcopy", "nasm")
 

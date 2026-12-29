@@ -393,7 +393,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("map", "run"))
     parser.add_argument("--machine", required=True, type=pathlib.Path)
-    parser.add_argument("--out", type=pathlib.Path, default=ROOT / "build" / "w31probe")
+    parser.add_argument("--out", type=pathlib.Path, default=ROOT / "build/tmp/w31probe")
     parser.add_argument("--scenario", type=pathlib.Path)
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)

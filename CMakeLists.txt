@@ -35,6 +35,12 @@ add_executable(neo3x src/host/main.cpp)
 target_link_libraries(neo3x PRIVATE neo3x_kernel)
 target_include_directories(neo3x PRIVATE ${CMAKE_BINARY_DIR}/generated src)
 
+# What people get, and nothing else: `make` puts it into dist/.
+install(TARGETS neo3x RUNTIME DESTINATION .)
+install(FILES COPYING NOTICE DESTINATION .)
+install(DIRECTORY setup DESTINATION . FILES_MATCHING PATTERN "*.py" PATTERN "toolkit.json"
+    PATTERN "__pycache__" EXCLUDE)
+
 # The QEMU plugin of tools/w31probe.py (docs/DEVTOOLS.md); only for development.
 find_package(PkgConfig)
 if(PkgConfig_FOUND)

@@ -16,7 +16,7 @@ import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-RUN = ROOT / "build" / "vmtest-refvm"
+RUN = ROOT / "build/tmp/vmtest-refvm"
 FLOPPY = os.environ.get("NEO3X_DOS_FLOPPY", "")
 ENV = dict(os.environ, NEO3X_REFVM_RUN=str(RUN))
 

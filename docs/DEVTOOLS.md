@@ -5,11 +5,15 @@ Text in, text out: every tool here answers with text (screen text, logs,
 register bundles) so a session spends few tokens. Take a screenshot only when
 a person or a pixel comparison needs one.
 
+What the tools leave behind (virtual machines, logs) goes to `build/tmp/`, which
+`make clean` keeps; a machine for tests has its place there too. Everything else in
+`build/` is compiled and can be made again.
+
 ## The reference VM: `tools/refvm.py` and the `refvm` MCP server
 
 Real Windows 3.1 (or any DOS disk) under QEMU TCG, without a display. The
 disk image is never written; `launch` puts a qcow2 layer over it in the run
-folder (default `build/refvm`), which also keeps the snapshots.
+folder (default `build/tmp/refvm`), which also keeps the snapshots.
 
     python3 -I tools/refvm.py launch --machine DIR   # a neo3x machine's reference VM
     python3 -I tools/refvm.py launch --disk REF.img [--floppy BOOT.img] [--gdb 1234]
@@ -52,7 +56,7 @@ has to serve. docs/KERNEL.md has the findings.
     python3 -I tools/w31probe.py run --machine DIR    # a session with eight programs, 90 seconds
     python3 -I tools/w31probe.py run --machine DIR --scenario FILE
 
-The full log stays in `build/w31probe/log.txt`; `read_calls` in the tool reads it.
+The full log stays in `build/tmp/w31probe/log.txt`; `read_calls` in the tool reads it.
 Windows gives out the same selectors at every start, which is what makes the two
 runs fit together. KRNL386's own code is neither read nor logged.
 
@@ -81,10 +85,12 @@ compare first, then write the difference. To add one:
 
 ## Running a program on neo3x
 
-    build/neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE' [--move-memory]
+    dist/neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE' [--move-memory]
 
 `--move-memory` moves every block that may move before each allocation and spoils
 the old place, so that an address kept too long is found at once.
+
+`build/neo3x` is the same program with its debugging symbols.
 
 For errors in neo3x's own memory, a build with sanitizers. Their handlers must stay
 out of the way of the guest's faults:
@@ -113,7 +119,7 @@ Registered for this project with local scope:
 It launches only `qemu-system-x86_64` (which runs Windows 3.1 as well), or
 attaches to a running QEMU: start the reference VM with `refvm.py launch
 --gdb 1234`, then `vm_attach` kmcp to `tcp:127.0.0.1:1234` and the QMP socket
-`build/refvm/qmp.sock`. Breakpoints after an `INT 21h`/`INT 31h` show the
+`build/tmp/refvm/qmp.sock`. Breakpoints after an `INT 21h`/`INT 31h` show the
 answers DOSX gives.
 
 ## DOSBox-X MCP: a second reference

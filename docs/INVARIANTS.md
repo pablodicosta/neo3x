@@ -10,6 +10,8 @@ is finished. Only the user changes or removes a line, or weakens its test.
 | Guarantee | Test |
 |---|---|
 | `make` builds `neo3x` on Linux x86-64; `neo3x --version` prints `neo3x <version>` | ctest `neo3x_version` |
+| `dist/` has the program, the installer and the licenses, both work from there, and nothing else is in it | `tests/tools/test_dist.py` |
+| `make clean` removes what was compiled and `dist/`, and keeps `build/tmp/` | `tests/tools/test_dist.py` |
 | `make test` runs every `test_*.py` under tests/; `make check` also runs every `vmtest_*.py`, and fails if any test is skipped | `make check` itself |
 | QEMU's interrupt log becomes a list of INT calls with their registers: only the vectors asked for, software interrupts unless told otherwise | `tests/setup/test_qemu.py` IntLog |
 | Characters and key combinations become QEMU key names; characters with no key are refused | `tests/setup/test_qemu.py` Keys |

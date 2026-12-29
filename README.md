@@ -19,7 +19,7 @@ milestone by milestone; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Needs Linux on x86-64, CMake, Ninja, a C++20 compiler, nasm and SDL2; the
 installer needs Python 3, QEMU, mtools, nasm and tesseract.
 
-    make          # build into build/
+    make          # build; the result is in dist/
     make test     # build and run the tests
 
 ## Installing Windows 3.1
@@ -30,7 +30,7 @@ Takes floppy images, a folder of them, the disks' files, or an installed
 WINDOWS folder; runs Windows Setup unattended on FreeDOS (downloaded once)
 in QEMU, in about a minute. See [docs/INSTALLER.md](docs/INSTALLER.md).
 
-`neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE'` runs one program that uses
+`dist/neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE'` runs one program that uses
 only KERNEL and DOS. The desktop does not start yet.
 
 ## License
