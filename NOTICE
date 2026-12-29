@@ -1,0 +1,16 @@
+neo3x is licensed under the GNU General Public License, version 2 or (at
+your option) any later version. See COPYING.
+
+Code adapted from Neo98
+-----------------------
+Parts of neo3x are adapted from Neo98, https://github.com/horvath456/neo98,
+copyright Andreas Horvath, GPL-2.0-or-later. Every adapted file keeps its
+SPDX line and names the Neo98 file it comes from at its top. The files:
+
+(none yet)
+
+Windows 3.1
+-----------
+neo3x contains no Microsoft code or data. Windows 3.1 itself comes from the
+user's own disks; the resources of the display driver neo3x generates are
+copied from the user's VGA.DRV during setup, on the user's machine.

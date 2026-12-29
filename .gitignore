@@ -1,0 +1,8 @@
+/build/
+/machines/
+__pycache__/
+*.pyc
+*.img
+*.ima
+*.qcow2
+/tests/out/
