@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "refvm": {
+      "type": "stdio",
+      "command": "python3",
+      "args": [
+        "-I",
+        "tools/refvm_mcp.py"
+      ],
+      "env": {}
+    }
+  }
+}
