@@ -1,0 +1,49 @@
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+# neo3x: rules for working here
+
+These rules and the guarantees in docs/INVARIANTS.md are fixed. Only the
+user changes them.
+
+## Workflow
+
+- Work one milestone of docs/ARCHITECTURE.md at a time. Stop after each one,
+  report, and wait for the user before starting the next.
+- A milestone is finished only when tests cover what it delivered and its
+  guarantees are listed in docs/INVARIANTS.md, each with the test that
+  guards it.
+- Before every commit, run `make check`: the fast tests and the VM tests, with
+  no test skipped. Commit only when it passes. The pre-commit hook in
+  tools/hooks runs it (`git config core.hooksPath tools/hooks`); never bypass
+  it.
+- Never change, weaken, skip or delete a test or a guarantee to make a change
+  pass. If one looks wrong, ask the user. Fixing a test's own mistake, with the
+  guarantee unchanged, is allowed; say so in the commit.
+
+## Rules
+
+- No Microsoft files in the repository or in anything neo3x ships. What neo3x
+  needs from Windows (driver resources, export tables) is read from the
+  user's own files at setup time.
+- Windows 3.1 itself stays original: KRNL386, USER, GDI and the applications
+  run unmodified. neo3x replaces only what lies beneath them (DPMI, DOS, the
+  drivers).
+- The user's media are read-only. The installer copies from them; the
+  reference VM writes to a qcow2 layer, never to the disk it was given.
+- In an installed machine, neo3x changes only the files it generates and the
+  `[boot]` lines of SYSTEM.INI; the original is kept as SYSTEM.INI.ORIG.
+- GPL-2.0-or-later. Every file starts with an SPDX line. Code adapted from
+  Neo98 names its Neo98 source file at the top and is listed in NOTICE.
+- Linux on x86-64 only.
+- Third-party code is read before it is built or run.
+- Tools answer in text. Take screenshots only when a person or a pixel
+  comparison needs one.
+- Run Python with `python3 -I`.
+
+## Commands
+
+    make            build
+    make test       fast tests
+    make test-vm    tests that boot VMs (paths in test.local.mk, not in git)
+    make check      everything, nothing skipped: before every commit
+
+Dev tools (reference VM, kmcp, DOSBox-X MCP, code-graph): docs/DEVTOOLS.md.
