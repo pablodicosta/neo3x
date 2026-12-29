@@ -1,7 +1,7 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Looks for resources of the display driver, which neo3x takes from the file
-; named in SYSTEM.INI (in the test: RESOURCE.EXE), and then calls the driver.
-; Only for neo3x, which has no display driver yet.
+; named in SYSTEM.INI (in the test: RESOURCE.EXE), and calls the driver.
+; Only for neo3x: the original's driver is the file itself.
 %define MODULE 'ASKDISP'
 %include "ne.inc"
 %include "kernel.inc"
@@ -46,7 +46,7 @@ start:
     push ds
     push word information
     CALL_IMPORT DISPLAY, 101    ; Inquire
-    note "it came back"
+    note "the driver answers"
     mov ax, 0x4c00
     int 0x21
 

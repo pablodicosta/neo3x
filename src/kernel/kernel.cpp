@@ -108,17 +108,28 @@ Module *Kernel::LoadBuiltIn(const BuiltInModule &built, const std::string &path)
     return module;
 }
 
-bool Kernel::AddBuiltIn(const std::string &name, const std::string &path, bool resources, void (*add)(Exports &))
+BuiltInModule Kernel::MakeBuiltIn(const std::string &name, void (*add)(Exports &))
 {
     exports.emplace_back();
     add(exports.back());
     BuiltInModule built;
     built.name = name;
     built.data.resize(16, 0);
+    AddStubs(built, exports.back());
+    return built;
+}
+
+bool Kernel::AddBuiltIn(const std::string &name, const std::string &path, bool resources, void (*add)(Exports &))
+{
+    BuiltInModule built = MakeBuiltIn(name, add);
     if (resources)
         built.resources = dos.files.Contents(path);
-    AddStubs(built, exports.back());
     return LoadBuiltIn(built, path);
+}
+
+void Kernel::ReplaceFile(const std::string &name, const std::string &path, void (*add)(Exports &))
+{
+    replaced_files[path] = MakeBuiltIn(name, add).File();
 }
 
 bool Kernel::AddKernelModule(std::string &error)
@@ -264,7 +275,7 @@ bool Kernel::Run(const std::string &program, std::string &error)
     UseKernelStack(guest.cpu.registers);
     try
     {
-        Task *first = StartWindows(error) ? StartShell(program, error) : nullptr;
+        Task *first = StartWindows(error) ? StartShell(program.empty() ? SystemSetting("boot", "shell", "PROGMAN.EXE") : program, error) : nullptr;
         if (!first)
             return false;
         SwitchTo(*first); // comes back when Windows ends
@@ -296,6 +307,7 @@ uint32_t Kernel::CallGuest(uint32_t function, Registers entry, std::initializer_
 {
     entry.cs = uint16_t(function >> 16);
     entry.eip = function & 0xffff;
+    entry.eflags &= ~Registers::Trap; // only for the program that set it
     uint32_t result = 0;
     Event failed;
     if (guest.CallFar(entry, arguments, result, failed))

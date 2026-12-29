@@ -29,7 +29,7 @@ wep:
     log "LIBTWO ends", word [bp + 6]
     pop bp
     mov ax, 1
-    retf 2
+    retf                        ; leaves the argument, as in some libraries in C
     EXPORT 2, 'COUNTTWICE', count_twice
 count_twice:
     CALL_IMPORT_NAME LIBONE, 'COUNT'

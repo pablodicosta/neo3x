@@ -18,7 +18,7 @@ struct Registers
     uint32_t eax = 0, ecx = 0, edx = 0, ebx = 0, esp = 0, ebp = 0, esi = 0, edi = 0;
     uint32_t eip = 0, eflags = 0;
     uint16_t es = 0, cs = 0, ss = 0, ds = 0, fs = 0, gs = 0;
-    static constexpr uint32_t Carry = 1, Zero = 0x40;
+    static constexpr uint32_t Carry = 1, Zero = 0x40, Trap = 0x100;
 
     uint16_t ax() const { return uint16_t(eax); }
     uint16_t bx() const { return uint16_t(ebx); }

@@ -27,7 +27,7 @@ class Guest;
 class Call
 {
   public:
-    static constexpr unsigned MostArgumentBytes = 32;
+    static constexpr unsigned MostArgumentBytes = 40;
 
     explicit Call(Guest &owner) : guest(owner) {}
     Guest &guest;

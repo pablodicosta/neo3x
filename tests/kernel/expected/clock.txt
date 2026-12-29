@@ -1,0 +1,20 @@
+loaded, under the name TIMER=0000
+load=00000001
+enable=00000001
+open=00000001
+capabilities=00000000
+ the shortest=0001
+ the longest=FFFF
+ into another size=00000061
+a period of 0=00000061
+ its end=00000061
+a period of 1=00000000
+ its end=00000000
+a period of 10=00000000
+ its end=00000000
+a period of 55=00000000
+ its end=00000000
+a period of 56=00000061
+ its end=00000061
+the time is in milliseconds
+end

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// MOUSE: a mouse with two buttons that tells how far it moved.
+// MOUSE: a mouse with two buttons that tells how far it moved, or where the
+// pointer of the host is.
 #include <cstdint>
 #include <iterator>
 #include "cpu/bytes.h"
 #include "cpu/native_cpu.h"
 #include "drivers/drivers.h"
 #include "drivers/input.h"
+#include "drivers/screen.h"
 #include "kernel/exports.h"
 #include "kernel/kernel.h"
 
@@ -17,7 +19,9 @@ namespace
 
 constexpr uint16_t ButtonCount = 2;
 // What happened: AX of the function that USER gives
-constexpr uint16_t Moved = 1, LeftDown = 2, LeftUp = 4, RightDown = 8, RightUp = 0x10;
+constexpr uint16_t Moved = 1, LeftDown = 2, LeftUp = 4, RightDown = 8, RightUp = 0x10, ToPlace = 0x8000;
+// With ToPlace, BX and CX go from 0 to this over the whole screen.
+constexpr int PlaceRange = 0x10000;
 
 // There is one, it tells distances, its buttons, 30 messages a second, the two
 // speeds for acceleration, and fields that nobody uses
@@ -51,6 +55,14 @@ void Mouse::Event(Drivers &drivers, const InputEvent &event)
     if (event.kind == InputEvent::Move)
     {
         tell(Moved, event.x, event.y);
+        return;
+    }
+    if (event.kind == InputEvent::Place)
+    {
+        // The middle of the pixel
+        const Screen &screen = *drivers.display.screen;
+        tell(Moved | ToPlace, int16_t((2 * event.x + 1) * (PlaceRange / 2) / screen.Width()),
+             int16_t((2 * event.y + 1) * (PlaceRange / 2) / screen.Height()));
         return;
     }
     const uint16_t before = buttons;

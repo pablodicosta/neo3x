@@ -1,0 +1,158 @@
+1 bit a pixel
+ lines=0005
+ =.......rr.........r
+ =...r..r...rr.r...r.
+ =rrrrrrrr........rrr
+ =r......r.r.r.r.rrr.
+ =r.r..r.r....rrrr..r
+ 
+ lines=0005
+  =00000000
+  =00000000
+  =00000000
+  =00000000
+  =00000000
+with two colours
+ lines=0005
+ =RRRRRRRYYRRRRRRRRRY
+ =RRRYRRYRRRYYRYRRRYR
+ =YYYYYYYYRRRRRRRRYYY
+ =YRRRRRRYRYRYRYRYYYR
+ =YRYRRYRYRRRRYYYYRRY
+ 
+ lines=0005
+  =01802000
+  =12344000
+  =FF00E000
+  =8155C000
+  =A50F2000
+4 bits a pixel
+ lines=0005
+ =brmgcysb*mRcGsY*BRM
+ =yCb#m.crsg*yRbGmYcB
+ =gYyBbMmCc#s.*rRgGyY
+ =r*gRyGbYmBcMsC*#R.G
+ =.mrcgsy*bRmGcYsB*MR
+ 
+ lines=0005
+  =020E2000
+  =50828000
+  =4560A000
+  =051D2000
+  =04164000
+8 bits a pixel
+ lines=0005
+ =bsGM.ycRB#gm*YCrbsG
+ =ycRB#gm*YCrbsGM.ycR
+ =gm*YCrbsGM.ycRB#gm*
+ =rbsGM.ycRB#gm*YCrbs
+ =.ycRB#gm*YCrbsGM.yc
+ 
+ lines=0005
+  =70466000
+  =08CE0000
+  =19C10000
+  =38232000
+  =04670000
+24 bits a pixel
+ lines=0005
+ =bRCy*MgsBrcY.mG#bRC
+ =y*MgsBrcY.mG#bRCy*M
+ =gsBrcY.mG#bRCy*MgsB
+ =rcY.mG#bRCy*MgsBrcY
+ =.mG#bRCy*MgsBrcY.mG
+ 
+ lines=0005
+  =25132000
+  =28992000
+  =44C94000
+  =264A2000
+  =32512000
+some lines of it
+ lines=0002
+ =...................
+ =...................
+ =r*gRyGbYmBcMsC*#R.G
+ =.mrcgsy*bRmGcYsB*MR
+ =...................
+ too many lines=0002
+ =r*gRyGbYmBcMsC*#R.G
+ =.mrcgsy*bRmGcYsB*MR
+ =r*gRyGbYmBcMsC*#R.G
+ =.mrcgsy*bRmGcYsB*MR
+ =...................
+ a larger one
+ lines=0005
+ =brmgcysb*mRcGsY*BRM
+ =yCb#m.crsg*yRbGmYcB
+ =gYyBbMmCc#s.*rRgGyY
+ =r*gRyGbYmBcMsC*#R.G
+ =.mrcgsy*bRmGcYsB*MR
+ a lower one
+ lines=0003
+ =gYyBbMmCc#s.*rRgGyY
+ =r*gRyGbYmBcMsC*#R.G
+ =.mrcgsy*bRmGcYsB*MR
+ =...................
+ =...................
+ its second line=0001
+ =...................
+ =.mrcgsy*bRmGcYsB*MR
+ =...................
+ =...................
+ =...................
+out of a bitmap
+ lines=0002
+  first=00008080800000FFFF00000080008000FF00FFFFFF8000000000FFFFFF00008080808080FF00FF008000C0C0C0FF000000008080800000FFFFEEEEEE
+  second=008000C0C0C0FF000000008080800000FFFF00000080008000FF00FFFFFF8000000000FFFFFF00008080808080FF00FF008000C0C0C0FF0000EEEEEE
+  behind it=EEEEEEEE
+ lines=0002
+  first=16B05AF49E37D28C16B00000
+  second=28C16B05AF49E37D28C00000
+  behind it=EEEEEEEE
+  colours=0000000000008000008000000080800080000000800080008080000080808000C0C0C0000000FF0000FF000000FFFF00FF000000FF00FF00FFFF0000FFFFFF00
+ lines=0002
+  first=264A2000
+  second=44C94000
+  behind it=EEEEEEEE
+  colours=00000000FFFFFF00
+ a monochrome one
+ lines=0002
+  first=8155C000
+  second=FF00E000
+  behind it=EEEEEEEE
+  colours=00000000FFFFFF00
+ lines=0002
+  first=F000000F0F0F0F0FFF000000
+  second=FFFFFFFF00000000FFF00000
+  behind it=EEEEEEEE
+  colours=000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000FFFFFF00
+ lines=0002
+  first=FFFFFF000000000000000000000000000000000000FFFFFF000000FFFFFF000000FFFFFF000000FFFFFF000000FFFFFFFFFFFFFFFFFF000000EEEEEE
+  second=FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000000000000000000000000000000000000000000000000FFFFFFFFFFFFFFFFFFEEEEEE
+  behind it=EEEEEEEE
+ through 8 bits and back
+ lines=0005
+ =bRCy*MgsBrcY.mG#bRC
+ =y*MgsBrcY.mG#bRCy*M
+ =gsBrcY.mG#bRCy*MgsB
+ =rcY.mG#bRCy*MgsBrcY
+ =.mG#bRCy*MgsBrcY.mG
+ a lower one
+ lines=0003
+  first=2B3C4D5E6F708192A3B00000
+  second=3E4F5061728394A5B6C00000
+ lines=0001
+  first=415263748596A7B8C9D00000
+  second=EEEEEEEEEEEEEEEEEEEEEEEE
+ only the size
+ lines=0005
+ size=0000003C
+compressed, 4 bits a pixel
+ lines=0001
+ =...................
+ =rgyMCMCMCMCMCMCMCMC
+ =....BrB............
+ =...................
+ =RGRGRrgybmYYYY.....
+end

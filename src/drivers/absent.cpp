@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Drivers for what neo3x does not have: SOUND and COMM say that there is no
-// such device, and DISPLAY that it is still to come.
+// such device.
 #include <cstdint>
-#include "cpu/native_cpu.h"
 #include "drivers/drivers.h"
 #include "kernel/exports.h"
 #include "kernel/kernel.h"
@@ -21,13 +20,6 @@ template <typename... A> L Null(Kernel &, A...) { return 0; }
 
 // Results of COMM's functions for a port that does not exist or is not open
 constexpr W BadPort = 0xffff, NotOpen = 0x8000;
-
-void NoDisplay(Kernel &kernel)
-{
-    const Registers &r = kernel.guest.cpu.registers;
-    kernel.StopWindows("Windows started up to the display driver, which neo3x does not have yet (milestone M5 in "
-                       "docs/ARCHITECTURE.md).\n       Asked for by " + kernel.PlaceOf(r.cs, r.ip()));
-}
 
 } // namespace
 
@@ -74,19 +66,6 @@ void AddCommDriver(Exports &table)
     table.Add(19, "COMMWRITESTRING", Always<0, W, L, W>);
     table.Add(20, "READCOMMSTRING", Always<0, W, L, W>);
     table.Add(100, "ENABLENOTIFICATION", Always<0, W, W, W, W>);
-}
-
-void AddDisplayDriver(Exports &table)
-{
-    // Those that USER and GDI know by their numbers, and need first
-    static constexpr struct
-    {
-        unsigned ordinal;
-        const char *name;
-    } functions[] = {{1, "BITBLT"}, {2, "COLORINFO"}, {3, "CONTROL"}, {4, "DISABLE"}, {5, "ENABLE"}, {101, "INQUIRE"},
-                     {102, "SETCURSOR"}, {103, "MOVECURSOR"}, {104, "CHECKCURSOR"}, {500, "USERREPAINTDISABLE"}};
-    for (const auto &[ordinal, name] : functions)
-        table.Add(ordinal, name, NoDisplay);
 }
 
 } // namespace neo3x

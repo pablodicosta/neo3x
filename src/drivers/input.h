@@ -17,7 +17,8 @@ struct InputEvent
     enum Kind
     {
         Key,     // code
-        Move,    // x, y
+        Move,    // x, y: how far
+        Place,   // x, y: where the pointer is now, in pixels of the screen
         Buttons, // code: those that are down now
     } kind = Key;
     // Of a key: its scan code (set 1), with these bits
@@ -41,6 +42,10 @@ class InputQueue
     bool IsOpen() const;
     // Until there is an event or nobody can send one any more, but no longer than to that time
     void WaitUntil(Clock::time_point time);
+    // The guest's thread says whether it has nothing to do.
+    void SetResting(bool now);
+    // Until all events are taken, and it had nothing to do for this time
+    void AwaitRest(std::chrono::milliseconds time);
     // Called for each new event, in the thread that puts it in
     void Notify(std::function<void()> function);
 
@@ -49,7 +54,8 @@ class InputQueue
     std::condition_variable changed;
     std::deque<InputEvent> events;
     std::function<void()> notify;
-    bool is_open = false;
+    bool is_open = false, resting = false;
+    Clock::time_point resting_since;
 };
 
 } // namespace neo3x

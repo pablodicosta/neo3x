@@ -9,6 +9,7 @@
 #include <type_traits>
 #include <vector>
 #include "cpu/guest.h"
+#include "cpu/native_cpu.h"
 
 namespace neo3x
 {
@@ -48,6 +49,16 @@ class Exports
                 call.Return(std::apply(invoke, arguments));
         };
         all.push_back({ordinal, name, size, serve, 0});
+    }
+    // The same, and the result is also in CX: AX, or DX of a double word.
+    template <typename R, typename... A> void AddAlsoInCx(unsigned ordinal, const char *name, R (*function)(Kernel &, A...))
+    {
+        Add(ordinal, name, function);
+        all.back().serve = [serve = all.back().serve](Kernel &kernel, Call &call) {
+            serve(kernel, call);
+            Registers &r = call.guest.cpu.registers;
+            Registers::Low(r.ecx, uint16_t(sizeof(R) == 4 ? r.edx : r.eax));
+        };
     }
     void AddConstant(unsigned ordinal, const char *name, uint16_t value) { all.push_back({ordinal, name, 0, {}, value}); }
 

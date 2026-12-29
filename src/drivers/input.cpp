@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "drivers/input.h"
+#include <chrono>
 #include <functional>
 #include <mutex>
 #include <utility>
@@ -23,6 +24,7 @@ bool InputQueue::Take(InputEvent &event)
         return false;
     event = events.front();
     events.pop_front();
+    resting_since = Clock::now();
     return true;
 }
 
@@ -44,6 +46,24 @@ void InputQueue::WaitUntil(Clock::time_point time)
     std::unique_lock lock(mutex);
     const bool was_open = is_open;
     changed.wait_until(lock, time, [&] { return !events.empty() || is_open != was_open; });
+}
+
+void InputQueue::SetResting(bool now)
+{
+    const std::lock_guard lock(mutex);
+    resting = now;
+    resting_since = Clock::now();
+    changed.notify_all();
+}
+
+void InputQueue::AwaitRest(std::chrono::milliseconds time)
+{
+    std::unique_lock lock(mutex);
+    while (!resting || !events.empty() || Clock::now() < resting_since + time)
+        if (resting && events.empty())
+            changed.wait_until(lock, resting_since + time);
+        else
+            changed.wait(lock);
 }
 
 void InputQueue::Notify(std::function<void()> function)

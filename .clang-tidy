@@ -39,6 +39,6 @@ Checks: >
 WarningsAsErrors: '*'
 HeaderFilterRegex: '/(src|tests)/'
 CheckOptions:
-  # Private parts of the C library's and GLib's headers: their public header
-  # is the one to include, which this check cannot tell.
-  misc-include-cleaner.IgnoreHeaders: 'bits/.*;sys/ucontext\.h;ucontext\.h;glib.*;linux/prctl\.h;sched\.h;elf\.h'
+  # Private parts of the C library's, GLib's and SDL's headers: their public
+  # header is the one to include, which this check cannot tell.
+  misc-include-cleaner.IgnoreHeaders: 'bits/.*;sys/ucontext\.h;ucontext\.h;glib.*;linux/prctl\.h;sched\.h;elf\.h;SDL.*'

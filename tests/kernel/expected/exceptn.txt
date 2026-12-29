@@ -52,4 +52,7 @@ given on to the one before
   BP=7777
   SP moved=0000
  functions called=0011
+DOS programs in memory: failed=0000
+ first, offset=0000
+ segment=0000
 end

@@ -289,6 +289,18 @@ start:
     mov cx, ds
     sub ax, cx
     log " its data segment", ax
+    note " looked through"
+    kernel GetCodeHandle, dword [thunk]
+    mov si, dx
+    kernel GetCodeHandle, dword [procedure]
+    sub si, dx
+    log " GetCodeHandle", si
+    kernel GetCodeInfo, dword [thunk], ds, word buffer
+    call log_code_info
+    inc word [thunk]
+    kernel GetCodeInfo, dword [thunk], ds, word buffer
+    dec word [thunk]
+    log " GetCodeInfo of what is not its start", ax
     push ds
     push word 0
     pop ds

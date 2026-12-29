@@ -1,0 +1,92 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; GDI and USER for test programs that draw: the numbers under which they export
+; their functions, and `gdi Function, argument, ...` and `user Function, ...`.
+MODULE_REFERENCE GDI, 'GDI'
+MODULE_REFERENCE USER, 'USER'
+%define GDI_SetBkColor 1
+%define GDI_SetBkMode 2
+%define GDI_SetMapMode 3
+%define GDI_SetROP2 4
+%define GDI_SetPolyFillMode 6
+%define GDI_SetStretchBltMode 7
+%define GDI_SetTextCharacterExtra 8
+%define GDI_SetTextColor 9
+%define GDI_SetTextJustification 10
+%define GDI_SetWindowOrg 11
+%define GDI_LineTo 19
+%define GDI_MoveTo 20
+%define GDI_ExcludeClipRect 21
+%define GDI_IntersectClipRect 22
+%define GDI_Arc 23
+%define GDI_Ellipse 24
+%define GDI_Pie 26
+%define GDI_Rectangle 27
+%define GDI_RoundRect 28
+%define GDI_PatBlt 29
+%define GDI_SaveDC 30
+%define GDI_SetPixel 31
+%define GDI_TextOut 33
+%define GDI_BitBlt 34
+%define GDI_StretchBlt 35
+%define GDI_Polygon 36
+%define GDI_Polyline 37
+%define GDI_RestoreDC 39
+%define GDI_FillRgn 40
+%define GDI_FrameRgn 41
+%define GDI_InvertRgn 42
+%define GDI_PaintRgn 43
+%define GDI_SelectClipRgn 44
+%define GDI_SelectObject 45
+%define GDI_CreateBitmap 48
+%define GDI_CreateCompatibleBitmap 51
+%define GDI_CreateCompatibleDC 52
+%define GDI_CreateEllipticRgn 54
+%define GDI_CreateFont 56
+%define GDI_CreateHatchBrush 58
+%define GDI_CreatePatternBrush 60
+%define GDI_CreatePen 61
+%define GDI_CreateRectRgn 64
+%define GDI_CreateSolidBrush 66
+%define GDI_DeleteDC 68
+%define GDI_DeleteObject 69
+%define GDI_GetPixel 83
+%define GDI_GetStockObject 87
+%define GDI_SetTextAlign 346
+%define GDI_Chord 348
+%define GDI_ExtTextOut 351
+%define GDI_ExtFloodFill 372
+%define GDI_StretchDIBits 439
+%define GDI_CreateDIBitmap 442
+%define GDI_SetDIBitsToDevice 443
+%define GDI_CreateDIBPatternBrush 445
+%define GDI_PolyPolygon 450
+%define USER_InitApp 5
+%define USER_SetTimer 10
+%define USER_KillTimer 12
+%define USER_GetDC 66
+%define USER_ReleaseDC 68
+%define USER_ShowCursor 71
+%define USER_FillRect 81
+%define USER_InvertRect 82
+%define USER_FrameRect 83
+%define USER_DrawIcon 84
+%define USER_DrawText 85
+%define USER_GetMessage 108
+%define USER_LoadIcon 174
+%define USER_GrayString 185
+%define USER_TabbedTextOut 196
+%define USER_ScrollDC 221
+%define USER_GetAsyncKeyState 249
+%define USER_DrawFocusRect 466
+%macro gdi 1
+    CALL_WITH GDI, GDI_%1
+%endmacro
+%macro gdi 2-*
+    CALL_WITH GDI, GDI_%1, %{2:-1}
+%endmacro
+%macro user 1
+    CALL_WITH USER, USER_%1
+%endmacro
+%macro user 2-*
+    CALL_WITH USER, USER_%1, %{2:-1}
+%endmacro

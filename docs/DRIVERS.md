@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 # The drivers
 
-SYSTEM, KEYBOARD, MOUSE, DISPLAY, SOUND and COMM are neo3x's own (`src/drivers/`).
+SYSTEM, KEYBOARD, MOUSE, DISPLAY, SOUND, COMM and TIMER are neo3x's own (`src/drivers/`).
 This page says how they work, and what the original ones answer, which they repeat.
 
 ## Built in, like KERNEL
@@ -115,18 +115,120 @@ neo3x has neither. The functions take their arguments and answer as the original
 device or the port is not open (program `devices`): SOUND 0 to everything; COMM FFFFh or 8000h for an error,
 0 where the original gives 0.
 
+## TIMER
+
+Program `clock`. TIMER.DRV is the driver behind MMSYSTEM's timeGetTime. MMSYSTEM is loaded by the `[boot]` line
+`drivers=mmsystem.dll` when the first program starts, and opens it with USER's OpenDriver, under the name in the line
+`timer=` of `[drivers]`. The original programs the clock of the PC through its ports. neo3x puts its own module in the
+place of the file when Windows loads it (`Kernel::ReplaceFile`); the file is not read.
+
+w16 describes the messages (its `ARCHITECTURE.md`, section 21); the program compares the answers:
+
+| Message | Answer |
+|---|---|
+| 1 load, 2 enable, 3 open, 5 disable | 1 |
+| 9 install | 2 |
+| 800h end an event | 97 (cannot be done): there is none |
+| 804h begin an event | 0, no event. **neo3x has no timer events yet:** they come with sound |
+| 808h time | milliseconds |
+| 80Ch capabilities (address, 4) | 0, and the shortest and longest time of an event: 1, FFFFh. 97 for another size |
+| 810h, 814h begin and end a period | 0 for 1 to 55 ms, else 97 |
+
+The original answers 97 to all of MMSYSTEM's messages until it has got 1 and 2.
+
 ## DISPLAY
 
-Comes with M5. Until then it has its resources and the numbers of the functions
-that USER and GDI ask for first. Any call ends neo3x with "Windows started up to the display
-driver, which neo3x does not have yet".
+Programs `colors`, `blits`, `lines`, `letters` and `dibs` call the driver directly, on bitmaps of their own. `draws` draws
+with GDI and USER, `desktop` uses Program Manager and other programs, and their pictures of the screen are the same, pixel
+for pixel, as with VGA.DRV.
+
+### The device
+
+- **24 bits per pixel, one plane** (blue, green, red), no palette, 640x480 to 4096x4096 (`--size`). A VGA has 16 colours, so
+  Windows looks as on a true-colour card.
+- Everything else in GDIINFO is a VGA's: 96 pixels an inch, and what the driver can draw. GDI makes curves, areas, wide lines
+  and StretchBlt out of that.
+- **The number of colours is 32767.** With -1, which means "more than fit", Minesweeper draws in black and white. With
+  32767 its picture is the original's.
+- The pixels are in neo3x's own memory, not in a segment (`Screen`). The guest's thread draws; the window's takes
+  copies. The mouse pointer is only in the copy, so drawing never has to hide it.
+- Bitmaps are in the guest's memory, in the format that GDI expects: rows of an even number of bytes, and in one of more
+  than 64 KB no row crosses from one segment into the next.
+- **StretchBlt:** VGA.DRV has none, and neither has neo3x. GDI does it with BitBlt and DeviceBitmapBits.
+- SaveScreenBitmap keeps one part of the screen, which USER uses for menus.
+
+### What a colour is on a monochrome bitmap
+
+- **Black or white** (program `colors`): the driver takes the nearest of the VGA's 16 colours. C0C0C0h, lime, yellow, fuchsia,
+  cyan and white are white; black, maroon, green, olive, navy, purple, teal, 808080h, red and blue are black.
+- **The nearest colour:** black if the largest of the three values is at most 64. A grey if the smallest and the middle one together are
+  more than the largest, and twice the smallest is at least the middle one: up to 160 the dark grey, up to 223 the light one, else white.
+  Otherwise the parts that are the largest, and the middle one if twice it is more than the largest and the
+  smallest together; from 192 it is the bright colour.
+- **A solid brush** becomes a pattern: level = (red + 2 green + blue + 4) / 16, against an 8x8 Bayer matrix. The levels 16 and
+  48 have patterns of their own (88 22, DD 77).
+- From monochrome to colour, 0 is the colour of the text and 1 that of the background. The other way, the
+  background's colour becomes 1 and all others 0.
+
+### Brushes and lines
+
+- A pattern or hatch starts at the origin that RealizeObject gets. Its colours: a hatch has them from its realization, a
+  monochrome pattern from the text and background colours at the time of drawing.
+- With a transparent background, the gaps of a hatch stay as they are only in Output, not in BitBlt.
+- **Broken lines:** one counter runs through a whole polyline. It grows by 64 for each pixel along x and by 85 along y (also at 45
+  degrees), and its bits 8 to 10 choose a bit of the style: dash E7h, dot AAh, dash-dot E4h, dash-dot-dot EAh.
+- A polyline of one point, and a pen of no style, draw nothing.
+
+### Text
+
+- GDI brings the letters: a font of Windows in memory, also for TrueType. The driver only copies their pixels.
+- Bold is made by drawing a letter twice, one pixel apart, if the text's weight is 700 or more and the font's is less.
+  Each letter is then 1 wider, but GetCharWidth says 2.
+- The remainder of a justified line is given out like the error in a line's slope, one pixel at a break when the error
+  gets to 0 or below. Measuring takes letters that the font does not have for breaks.
+- GetCharWidth reads on behind the table for letters that the font does not have.
+- ExtTextOut returns 0 when it has drawn.
+
+### Device-independent bitmaps
+
+- DeviceBitmapBits puts the upper left corner of the DIB on that of the bitmap, also if it has fewer lines. GDI's StretchBlt
+  relies on that. (A DIB with more lines than the bitmap ends the original driver with a fault. neo3x leaves them out.)
+- It returns the number of lines, and 1 for a compressed DIB. Without a place for the bits it only fills in biSizeImage.
+- A program can get 1, 4, 8 and 24 bits. For 8 bits the table is always the same: the VGA's 16 colours, a cube of 6 by 6
+  by 6, and greys. neo3x refuses to compress.
+
+### What looks different from a VGA
+
+- Colours are shown as they are, not as a pattern of the nearest of 16. (A VGA also shows its own colours a little
+  differently: C0C0C0h as C0C7C8h, 000080h as 0000A8h.)
+- Inverting any colour other than black and white gives another result: a VGA inverts the number of the colour, 24 bits
+  its value.
+- USER puts dialogs at multiples of 8 pixels on a VGA. Here they can be a few pixels away from that.
+- **Help shows its links in black.** WINHELP does that on every display with 15 or more bits per pixel.
+
+Not there: the escapes that VGA.DRV's Control answers for the colour table and mouse trails. Its answer to
+QUERYESCSUPPORT says so.
+
+## The window
+
+`src/host/window.cpp`, with SDL2. The process's first thread shows the picture and collects keys and
+mouse movements, and Windows runs in another. So the window answers whatever Windows does.
+
+- It takes a new picture only after something was drawn, at most one every 8 ms. When nothing happens, neither thread
+  uses the processor.
+- Keys go by their place on the keyboard, as scan codes; Windows' own layout makes characters of them.
+- **The mouse** goes to USER as an absolute place (flag 8000h, 0 to 65535 across the screen), so Windows' pointer
+  is always where the host's is, without acceleration.
+- When the window loses the focus, all keys that are down are released, so that Alt does not stay down after Alt+Tab.
+- Its size can be changed: the picture keeps its shape, and is sharp when each pixel becomes a whole number of the monitor's.
+- **Closing it is like switching the PC off:** neo3x ends at once. Exit Windows ends it in order.
 
 ## How far Windows starts
 
-With the original GDI.EXE and USER.EXE of an installed machine, Windows starts up to USER's
-first call of DISPLAY, Inquire. On the way, USER creates a timer that runs at every tick, and asks KEYBOARD and
-MOUSE. **GDI and USER make the same 374 calls of KERNEL, in the same order and from the same places,
-as on KRNL386.** `make test-vm` compares them.
+With the original GDI.EXE and USER.EXE of an installed machine, Windows starts to Program Manager. **GDI and USER make the
+same first 1,650 calls of KERNEL, in the same order and from the same places, as on KRNL386.** Then USER converts the first
+icon to the screen's colours, which takes other calls with 24 bits than with 4. `make test-vm` compares them.
 
-GDI also sets a function for divisions by zero with INT 31h 0203h ("Functions for faults" in
-docs/KERNEL.md).
+File Manager, Calculator, Notepad, Clock, Calendar, Control Panel, Character Map, Solitaire, Minesweeper and Help start.
+Write, Cardfile and Paintbrush do not yet, and File Manager gets an error for two functions of DOS that neo3x does not
+have: INT 21h 44h with AL = 0Dh (IOCTL for a drive) and 11h (find a file by an FCB). That is M6.

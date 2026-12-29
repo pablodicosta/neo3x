@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // neo3x: Windows 3.1 on Linux x86-64 as an ordinary process. The original
 // USER, GDI and programs run natively; KERNEL, DOS and the drivers underneath
-// them are neo3x's own. This is the start of the host; it grows with the
-// milestones in docs/ARCHITECTURE.md.
+// them are neo3x's own.
+#include <algorithm>
 #include <cerrno>
+#include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <string>
+#include "drivers/screen.h"
 #include "host/input_script.h"
+#include "host/window.h"
 #include "kernel/kernel.h"
 #include "version.h"
 
@@ -17,22 +22,27 @@ namespace {
 void Usage(std::FILE *out)
 {
     std::fprintf(out,
-                 "usage: neo3x --machine DIR --program PATH [options]\n"
+                 "usage: neo3x --machine DIR [options]\n"
                  "       neo3x --version\n"
                  "\n"
                  "  --machine DIR   a folder made by neo3x-setup; its drive_c is drive C:\n"
-                 "  --program PATH  the Windows program to run, as 'C:\\WINDOWS\\CALC.EXE'. The desktop does\n"
-                 "                  not start yet: Windows starts up to the display driver, which is\n"
-                 "                  still missing.\n"
-                 "  --kernel-only   starts without GDI and USER. This runs programs that need only\n"
-                 "                  KERNEL, DOS and the drivers.\n"
+                 "  --program PATH  runs this Windows program, as 'C:\\WINDOWS\\CALC.EXE', in place of the\n"
+                 "                  desktop (the shell in the machine's SYSTEM.INI: Program Manager)\n"
+                 "  --size WxH      the pixels of the screen, at least 640x480; without this 1024x768\n"
+                 "\n"
+                 "For tests:\n"
+                 "  --headless      opens no window\n"
+                 "  --kernel-only   starts without GDI and USER, and without a window. This runs\n"
+                 "                  programs that need only KERNEL, DOS and the drivers.\n"
                  "  --input-script FILE\n"
-                 "                  for tests: keys and mouse movements from a file, or - for the\n"
-                 "                  standard input. A line is \"keys 1E 9E\" (scan codes), \"mouse 5 -3\"\n"
-                 "                  (to the right, down) or \"buttons 1\" (1 left, 2 right).\n"
+                 "                  does what the lines of a file say, or - for the standard input:\n"
+                 "                  \"keys 1E 9E\" (scan codes), \"mouse 5 -3\" (to the right, down),\n"
+                 "                  \"pointer 100 50\" (to this pixel), \"buttons 1\" (1 left, 2 right),\n"
+                 "                  \"idle\" (waits until Windows has nothing to do), \"picture FILE\"\n"
+                 "                  (writes the screen as a PPM image), \"quit\" (ends neo3x)\n"
                  "  --trace         writes each call of KERNEL and the drivers to stderr\n"
-                 "  --move-memory   for tests: moves every block of memory that may move, as often as\n"
-                 "                  it can, to find code that keeps an old address\n");
+                 "  --move-memory   moves every block of memory that may move, as often as it can, to\n"
+                 "                  find code that keeps an old address\n");
 }
 
 int WrongUsage(const std::string &what)
@@ -42,68 +52,123 @@ int WrongUsage(const std::string &what)
     return 2;
 }
 
+struct Options
+{
+    std::string machine, program, input_script, size;
+    bool headless = false, kernel_only = false, move_memory = false, trace = false;
+};
+
+// False with the reason if there is an option that nobody knows
+bool Parse(int count, char **arguments, Options &options, std::string &error)
+{
+    struct
+    {
+        const char *name;
+        bool *flag;
+        std::string *value;
+    } const known[] = {{"--machine", nullptr, &options.machine},
+                       {"--program", nullptr, &options.program},
+                       {"--input-script", nullptr, &options.input_script},
+                       {"--size", nullptr, &options.size},
+                       {"--headless", &options.headless, nullptr},
+                       {"--kernel-only", &options.kernel_only, nullptr},
+                       {"--move-memory", &options.move_memory, nullptr},
+                       {"--trace", &options.trace, nullptr}};
+    for (int i = 0; i < count; ++i)
+    {
+        const std::string option = arguments[i];
+        const auto *const found = std::find_if(std::begin(known), std::end(known), [&](const auto &one) { return option == one.name; });
+        if (found == std::end(known))
+            error = "there is no option " + option;
+        else if (found->flag)
+            *found->flag = true;
+        else if (++i == count)
+            error = option + " needs a value after it";
+        else
+            *found->value = arguments[i];
+        if (!error.empty())
+            return false;
+    }
+    return true;
+}
+
+bool SetScreenSize(neo3x::Screen &screen, const std::string &size)
+{
+    using neo3x::Screen;
+    int width = 0, height = 0, used = 0;
+    if (std::sscanf(size.c_str(), "%dx%d%n", &width, &height, &used) != 2 || size_t(used) != size.size() || width < Screen::LeastWidth ||
+        width > Screen::MostWidth || height < Screen::LeastHeight || height > Screen::MostHeight)
+        return false;
+    screen.SetSize(width, height);
+    return true;
+}
+
+// Runs Windows. Returns the exit code of neo3x.
+int RunWindows(neo3x::Kernel &kernel, const std::string &program)
+{
+    std::string error;
+    if (kernel.Run(program, error))
+        return 0;
+    std::fprintf(stderr, "neo3x: %s\n", error.c_str());
+    // A shell removes the \ of a path that is not in quotes.
+    if (program.find('\\') == std::string::npos && program.find_first_of(":/") != std::string::npos)
+        std::fprintf(stderr, "       Write the path as Windows sees it, in single quotes, for example 'C:\\WINDOWS\\CALC.EXE'\n");
+    return 1;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
-    std::string machine, program, input_script;
-    bool move_memory = false, kernel_only = false, trace = false;
-    for (int i = 1; i < argc; ++i)
+    const std::string first = argc > 1 ? argv[1] : "";
+    if (first == "--version")
     {
-        const std::string option = argv[i];
-        if (option == "--version")
-        {
-            std::printf("neo3x %s\n", NEO3X_VERSION);
-            return 0;
-        }
-        if (option == "--help" || option == "-h")
-        {
-            Usage(stdout);
-            return 0;
-        }
-        if (option == "--move-memory")
-            move_memory = true;
-        else if (option == "--kernel-only")
-            kernel_only = true;
-        else if (option == "--trace")
-            trace = true;
-        else if (option == "--machine" || option == "--program" || option == "--input-script")
-        {
-            if (i + 1 == argc)
-                return WrongUsage(option + " needs a value after it");
-            (option == "--machine" ? machine : option == "--program" ? program : input_script) = argv[++i];
-        }
-        else
-            return WrongUsage("there is no option " + option);
+        std::printf("neo3x %s\n", NEO3X_VERSION);
+        return 0;
     }
-    if (machine.empty())
+    if (first == "--help" || first == "-h")
+    {
+        Usage(stdout);
+        return 0;
+    }
+    Options options;
+    std::string error;
+    if (!Parse(argc - 1, argv + 1, options, error))
+        return WrongUsage(error);
+    if (options.machine.empty())
         return WrongUsage("--machine DIR is missing: the machine to run");
-    if (program.empty())
-        return WrongUsage("--program PATH is missing: the desktop does not start yet, only single programs do");
-    const std::filesystem::path drive_c = std::filesystem::path(machine) / "drive_c";
+    if (options.kernel_only && options.program.empty())
+        return WrongUsage("--kernel-only needs --program PATH: the desktop does not run without GDI and USER");
+    const std::filesystem::path drive_c = std::filesystem::path(options.machine) / "drive_c";
     if (!std::filesystem::is_directory(drive_c))
     {
-        std::fprintf(stderr, "neo3x: %s is not a machine: %s. setup/neo3x_setup.py makes machines.\n", machine.c_str(),
-                     std::filesystem::exists(machine) ? "it has no folder drive_c" : "there is no such folder");
+        std::fprintf(stderr, "neo3x: %s is not a machine: %s. setup/neo3x_setup.py makes machines.\n", options.machine.c_str(),
+                     std::filesystem::exists(options.machine) ? "it has no folder drive_c" : "there is no such folder");
         return 2;
     }
     neo3x::Kernel kernel(drive_c);
-    kernel.heap.move_always = move_memory;
-    kernel.kernel_only = kernel_only;
-    kernel.trace = trace;
-    if (!input_script.empty() && !neo3x::ReadInputScript(input_script, kernel.drivers->input))
+    kernel.heap.move_always = options.move_memory;
+    kernel.kernel_only = options.kernel_only;
+    kernel.trace = options.trace;
+    const auto screen = kernel.drivers->display.screen;
+    const auto input = kernel.drivers->input;
+    if (!options.size.empty() && !SetScreenSize(*screen, options.size))
+        return WrongUsage("--size " + options.size + ": a size is, for example, 800x600; at least 640x480 and at most 4096x4096");
+    if (!options.input_script.empty() && !neo3x::StartInputScript(options.input_script, input, screen))
     {
-        std::fprintf(stderr, "neo3x: cannot read the input script %s: %s\n", input_script.c_str(), std::strerror(errno));
+        std::fprintf(stderr, "neo3x: cannot read the input script %s: %s\n", options.input_script.c_str(), std::strerror(errno));
         return 2;
     }
-    std::string error;
-    if (!kernel.Run(program, error))
+    if (options.headless || options.kernel_only)
+        return RunWindows(kernel, options.program);
+    int exit_code = 0;
+    bool closed = false;
+    if (!neo3x::RunInWindow(screen, input, [&] { exit_code = RunWindows(kernel, options.program); }, closed, error))
     {
-        std::fprintf(stderr, "neo3x: %s\n", error.c_str());
-        // A shell removes the \ of a path that is not in quotes.
-        if (program.find('\\') == std::string::npos && program.find_first_of(":/") != std::string::npos)
-            std::fprintf(stderr, "       Write the path as Windows sees it, in single quotes, for example 'C:\\WINDOWS\\CALC.EXE'\n");
+        std::fprintf(stderr, "neo3x: cannot open a window: %s\n", error.c_str());
         return 1;
     }
-    return 0;
+    if (closed) // like a PC that is switched off: Windows still runs in its thread
+        std::_Exit(0);
+    return exit_code;
 }

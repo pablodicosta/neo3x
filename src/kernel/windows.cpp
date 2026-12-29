@@ -30,10 +30,10 @@ constexpr CommandLine ShellCommandLine = {4, ' ', ' ', ' ', ' '};
 
 } // namespace
 
-std::string Kernel::BootSetting(const std::string &key, const std::string &usual)
+std::string Kernel::SystemSetting(const std::string &section, const std::string &key, const std::string &usual)
 {
     const std::string value =
-        Settings::Clean(settings->Value(settings->PathOf("SYSTEM.INI"), "boot", key).value_or(usual));
+        Settings::Clean(settings->Value(settings->PathOf("SYSTEM.INI"), section, key).value_or(usual));
     return value.empty() ? usual : value;
 }
 
@@ -68,7 +68,7 @@ bool Kernel::StartWindows(std::string &error)
     if (kernel_only)
         return true;
     const std::string system = std::string(SystemDirectory) + "\\";
-    for (const std::string &file : {BootSetting("fonts.fon", ""), BootSetting("oemfonts.fon", ""), system + "GDI.EXE", system + "USER.EXE"})
+    for (const std::string &file : {SystemSetting("boot", "fonts.fon", ""), SystemSetting("boot", "oemfonts.fon", ""), system + "GDI.EXE", system + "USER.EXE"})
     {
         if (file.empty())
             continue;

@@ -205,6 +205,13 @@ void SetInMemory(const Kernel &kernel, const Resource &resource, bool in_memory)
     Store16(flags, (Load16(flags) & ~InMemory) | (in_memory ? InMemory : 0u));
 }
 
+// Neither thrown out nor gone
+bool IsLoaded(Kernel &kernel, uint16_t memory)
+{
+    const GlobalHeap::Block *block = kernel.heap.Find(memory);
+    return block && block->size;
+}
+
 uint16_t LoadResource(Kernel &kernel, uint16_t handle, uint16_t offset)
 {
     const Resource resource = Find(kernel, handle, offset);
@@ -225,7 +232,12 @@ uint16_t LoadResource(Kernel &kernel, uint16_t handle, uint16_t offset)
             return 0;
         Store16(Field(kernel, resource, ResourceHandle), memory);
     }
-    if (const GlobalHeap::Block *block = kernel.heap.Find(memory); block && block->size)
+    // One that came with the module waits for its first use: USER's handlers
+    // make pointers and icons fit the screen then.
+    else if (IsLoaded(kernel, memory) && !(Load16(Field(kernel, resource, ResourceFlags)) & InMemory) &&
+             !CallHandler(kernel, memory, handle, resource))
+        return 0;
+    if (IsLoaded(kernel, memory))
         SetInMemory(kernel, resource, true);
     uint8_t *const used = Field(kernel, resource, Used);
     Store16(used, Load16(used) + 1u);
@@ -343,10 +355,10 @@ void AddResourceFunctions(Exports &table)
     table.Add(0, "ResourceHandlerDefault", DefaultHandler);
     table.Add(60, "FINDRESOURCE", FindResource);
     table.Add(61, "LOADRESOURCE", LoadResource);
-    table.Add(62, "LOCKRESOURCE", LockResource);
+    table.AddAlsoInCx(62, "LOCKRESOURCE", LockResource);
     table.Add(63, "FREERESOURCE", FreeResource);
     table.Add(64, "ACCESSRESOURCE", AccessResource);
-    table.Add(65, "SIZEOFRESOURCE", SizeofResource);
+    table.AddAlsoInCx(65, "SIZEOFRESOURCE", SizeofResource);
     table.Add(66, "ALLOCRESOURCE", AllocResource);
     table.Add(67, "SETRESOURCEHANDLER", SetResourceHandler);
     table.Add(168, "DIRECTRESALLOC", DirectResAlloc);

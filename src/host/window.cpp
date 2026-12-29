@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "host/window.h"
+#include <SDL.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <iterator>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+#include "drivers/input.h"
+#include "drivers/screen.h"
+
+namespace neo3x
+{
+
+namespace
+{
+
+constexpr uint32_t LeastPause = 8; // milliseconds between two pictures
+
+// The scan code (set 1) of a key by its place on the keyboard, or 0
+uint16_t ScanCode(SDL_Scancode key)
+{
+    constexpr uint16_t E = InputEvent::Extended;
+    static constexpr uint16_t codes[] = {
+        // From SDL_SCANCODE_A: the letters, 1 to 0
+        0x1e, 0x30, 0x2e, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32, 0x31, 0x18, 0x19, 0x10, 0x13, 0x1f, 0x14, 0x16,
+        0x2f, 0x11, 0x2d, 0x15, 0x2c, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b,
+        // Enter, Esc, Backspace, Tab, Space, - = [ ] \ and the same key on other keyboards, ; ' ` , . / Caps Lock
+        0x1c, 0x01, 0x0e, 0x0f, 0x39, 0x0c, 0x0d, 0x1a, 0x1b, 0x2b, 0x2b, 0x27, 0x28, 0x29, 0x33, 0x34, 0x35, 0x3a,
+        // F1 to F12, Print Screen, Scroll Lock, Pause
+        0x3b, 0x3c, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x42, 0x43, 0x44, 0x57, 0x58, E | 0x37, 0x46, E | 0x46,
+        // Insert, Home, Page Up, Delete, End, Page Down, right, left, down, up
+        E | 0x52, E | 0x47, E | 0x49, E | 0x53, E | 0x4f, E | 0x51, E | 0x4d, E | 0x4b, E | 0x50, E | 0x48,
+        // The keypad: Num Lock / * - + Enter, 1 to 9, 0 and the point
+        0x45, E | 0x35, 0x37, 0x4a, 0x4e, E | 0x1c, 0x4f, 0x50, 0x51, 0x4b, 0x4c, 0x4d, 0x47, 0x48, 0x49, 0x52, 0x53,
+        // The key beside the left Shift on European keyboards, Menu
+        0x56, E | 0x5d};
+    // Left Ctrl, Shift, Alt and Windows, and the right ones
+    static constexpr uint16_t shifts[] = {0x1d, 0x2a, 0x38, E | 0x5b, E | 0x1d, 0x36, E | 0x38, E | 0x5c};
+    if (key >= SDL_SCANCODE_A && key < SDL_SCANCODE_A + int(std::size(codes)))
+        return codes[key - SDL_SCANCODE_A];
+    return key >= SDL_SCANCODE_LCTRL && key <= SDL_SCANCODE_RGUI ? shifts[key - SDL_SCANCODE_LCTRL] : 0;
+}
+
+struct Destroy
+{
+    void operator()(SDL_Window *window) const { SDL_DestroyWindow(window); }
+    void operator()(SDL_Renderer *renderer) const { SDL_DestroyRenderer(renderer); }
+    void operator()(SDL_Texture *texture) const { SDL_DestroyTexture(texture); }
+};
+
+class MonitorWindow
+{
+  public:
+    MonitorWindow(Screen &shown, InputQueue &queue) : screen(shown), input(queue) {}
+
+    bool Open(std::string &error)
+    {
+        const int width = screen.Width(), height = screen.Height();
+        // Smaller if the desktop has no room for all of it
+        double scale = 1;
+        SDL_Rect room;
+        if (!SDL_GetDisplayUsableBounds(0, &room) && room.w > 0 && room.h > 0)
+            scale = std::min({1.0, double(room.w) / width, double(room.h) / height});
+        window.reset(SDL_CreateWindow("neo3x", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, int(width * scale), int(height * scale),
+                                      SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI));
+        if (window)
+            renderer.reset(SDL_CreateRenderer(window.get(), -1, 0));
+        if (renderer)
+            texture.reset(SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_BGR24, SDL_TEXTUREACCESS_STREAMING, width, height));
+        if (!texture || SDL_RenderSetLogicalSize(renderer.get(), width, height))
+        {
+            error = SDL_GetError();
+            return false;
+        }
+        SDL_ShowCursor(SDL_DISABLE); // Windows draws its own.
+        return true;
+    }
+
+    void Show()
+    {
+        std::vector<uint8_t> picture;
+        if (screen.TakePicture(picture, number))
+            SDL_UpdateTexture(texture.get(), nullptr, picture.data(), screen.Width() * int(Screen::PixelBytes));
+        // Sharp pixels when each becomes the same number of the monitor's
+        float scale = 1;
+        SDL_RenderGetScale(renderer.get(), &scale, nullptr);
+        SDL_SetTextureScaleMode(texture.get(), scale == std::floor(scale) ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+        SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, SDL_ALPHA_OPAQUE);
+        SDL_RenderClear(renderer.get());
+        SDL_RenderCopy(renderer.get(), texture.get(), nullptr, nullptr);
+        SDL_RenderPresent(renderer.get());
+    }
+
+    // Also the repetitions of a key that is held down, which a PC's keyboard sends too
+    void Key(const SDL_KeyboardEvent &event) { PutKey(event.keysym.scancode, event.state == SDL_PRESSED); }
+    void ReleaseKeys()
+    {
+        for (size_t key = 0; key < down.size(); ++key)
+            if (down[key])
+                PutKey(SDL_Scancode(key), false);
+    }
+    void MovePointer(int x, int y)
+    {
+        InputEvent event;
+        event.kind = InputEvent::Place;
+        event.x = int16_t(std::clamp(x, 0, screen.Width() - 1));
+        event.y = int16_t(std::clamp(y, 0, screen.Height() - 1));
+        input.Put(event);
+    }
+    void Button(const SDL_MouseButtonEvent &event)
+    {
+        const uint16_t button = event.button == SDL_BUTTON_LEFT ? InputEvent::Left : event.button == SDL_BUTTON_RIGHT ? InputEvent::Right : 0;
+        if (!button)
+            return;
+        MovePointer(event.x, event.y);
+        buttons = uint16_t(event.state == SDL_PRESSED ? buttons | button : buttons & ~button);
+        SDL_CaptureMouse(buttons ? SDL_TRUE : SDL_FALSE); // so that the release arrives from outside too
+        InputEvent change;
+        change.kind = InputEvent::Buttons;
+        change.code = buttons;
+        input.Put(change);
+    }
+
+  private:
+    void PutKey(SDL_Scancode key, bool pressed)
+    {
+        const uint16_t code = ScanCode(key);
+        if (!code || (!pressed && !down[key]))
+            return;
+        down[key] = pressed;
+        InputEvent event;
+        event.code = uint16_t(code | (pressed ? 0 : InputEvent::Released));
+        input.Put(event);
+    }
+
+    Screen &screen;
+    InputQueue &input;
+    std::unique_ptr<SDL_Window, Destroy> window;
+    std::unique_ptr<SDL_Renderer, Destroy> renderer;
+    std::unique_ptr<SDL_Texture, Destroy> texture;
+    uint64_t number = 0; // of the picture that is shown
+    std::array<bool, SDL_NUM_SCANCODES> down = {};
+    uint16_t buttons = 0;
+};
+
+// Serves the window until it is closed (true) or the work is done.
+bool Serve(MonitorWindow &window, uint32_t changed, uint32_t done)
+{
+    bool due = true;
+    uint32_t last = 0;
+    for (;;)
+    {
+        const uint32_t since = SDL_GetTicks() - last;
+        if (due && since >= LeastPause)
+        {
+            window.Show();
+            last = SDL_GetTicks();
+            due = false;
+        }
+        SDL_Event event;
+        if (!(due ? SDL_WaitEventTimeout(&event, int(LeastPause - std::min(since, LeastPause - 1))) : SDL_WaitEvent(&event)))
+            continue;
+        if (event.type == done)
+            return false;
+        if (event.type == changed)
+            due = true;
+        switch (event.type)
+        {
+        case SDL_QUIT: return true;
+        case SDL_KEYDOWN:
+        case SDL_KEYUP: window.Key(event.key); break;
+        case SDL_MOUSEMOTION: window.MovePointer(event.motion.x, event.motion.y); break;
+        case SDL_MOUSEBUTTONDOWN:
+        case SDL_MOUSEBUTTONUP: window.Button(event.button); break;
+        case SDL_WINDOWEVENT:
+            due = true;
+            if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+                window.ReleaseKeys();
+            break;
+        default: break;
+        }
+    }
+}
+
+void PushEvent(uint32_t type)
+{
+    SDL_Event event = {};
+    event.type = type;
+    SDL_PushEvent(&event);
+}
+
+} // namespace
+
+bool RunInWindow(const std::shared_ptr<Screen> &screen, const std::shared_ptr<InputQueue> &input, const std::function<void()> &work,
+                 bool &closed, std::string &error)
+{
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); // Ctrl-C in a terminal ends neo3x.
+    if (SDL_Init(SDL_INIT_VIDEO))
+    {
+        error = SDL_GetError();
+        return false;
+    }
+    {
+        MonitorWindow window(*screen, *input);
+        if (!window.Open(error))
+        {
+            SDL_Quit();
+            return false;
+        }
+        const uint32_t changed = SDL_RegisterEvents(2), done = changed + 1;
+        screen->Notify([changed] { PushEvent(changed); });
+        input->SetOpen(true);
+        std::thread worker([&] {
+            work();
+            PushEvent(done);
+        });
+        closed = Serve(window, changed, done);
+        screen->Notify({});
+        if (closed)
+            worker.detach();
+        else
+            worker.join();
+    }
+    SDL_Quit();
+    return true;
+}
+
+} // namespace neo3x

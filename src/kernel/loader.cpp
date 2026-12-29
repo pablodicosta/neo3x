@@ -552,11 +552,17 @@ std::vector<std::string> Kernel::SearchFolders() const
     return folders;
 }
 
+std::vector<uint8_t> Kernel::ModuleFile(const std::string &path) const
+{
+    const auto replaced = replaced_files.find(path);
+    return replaced == replaced_files.end() ? dos.files.Contents(path) : replaced->second;
+}
+
 // A module and what it imports, not yet connected.
 uint16_t Kernel::AddWithImports(const std::string &path, Module *&module, std::vector<Module *> &added)
 {
     uint16_t error = 0;
-    module = AddModule(path, dos.files.Contents(path), error);
+    module = AddModule(path, ModuleFile(path), error);
     if (module)
         added.push_back(module);
     if (error)
@@ -614,7 +620,7 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
         const std::string path = SearchFile(name, missing);
         if (missing)
             return LoadFails(missing, WhyNotFound(name, missing));
-        const std::vector<uint8_t> bytes = dos.files.Contents(path);
+        const std::vector<uint8_t> bytes = ModuleFile(path);
         const Reader file(bytes);
         if ((error = CheckFile(file)))
             return LoadFails(error, WhyRefused(file));
@@ -720,6 +726,10 @@ void Kernel::Release(Module &module)
         if (!Load16(usage))
             unused.push_back(one);
     }
+    // A program that ends is the running task until its libraries' functions
+    // have been called, so its module goes last.
+    if (current)
+        std::stable_partition(unused.begin(), unused.end(), [this](const Module *one) { return one != current->module; });
     for (Module *one : unused)
     {
         CallExitFunction(*one, 0);

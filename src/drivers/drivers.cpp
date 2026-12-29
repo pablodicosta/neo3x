@@ -65,9 +65,12 @@ bool Drivers::Start(std::string &error)
                    {"DISPLAY", "display.drv", "VGA.DRV", AddDisplayDriver},
                    {"SOUND", "sound.drv", "MMSOUND.DRV", AddSoundDriver},
                    {"COMM", "comm.drv", "COMM.DRV", AddCommDriver}};
+    const auto path_of = [this](const char *section, const char *setting, const char *file) {
+        return std::string(Kernel::SystemDirectory) + "\\" + UpperText(kernel.SystemSetting(section, setting, file));
+    };
     for (const auto &[name, setting, file, add] : drivers)
     {
-        const std::string path = std::string(Kernel::SystemDirectory) + "\\" + UpperText(kernel.BootSetting(setting, file));
+        const std::string path = path_of("boot", setting, file);
         // The display driver's file has the pictures of the desktop's parts:
         // arrows, buttons, mouse pointers.
         if (!kernel.AddBuiltIn(name, path, add == AddDisplayDriver, add))
@@ -76,6 +79,8 @@ bool Drivers::Start(std::string &error)
             return false;
         }
     }
+    // MMSYSTEM loads this one.
+    kernel.ReplaceFile("TIMER", path_of("drivers", "timer", "TIMER.DRV"), AddTimerDriver);
     Store32(kernel.guest.memory.At(BiosTicks), TicksNow());
     next_tick = Clock::now() + Tick;
     kernel.guest.cpu.BreakIn(Tick);

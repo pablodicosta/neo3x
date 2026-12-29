@@ -67,9 +67,7 @@ uint16_t GlobalFree(Kernel &kernel, uint16_t handle)
 
 uint32_t GlobalLock(Kernel &kernel, uint16_t handle)
 {
-    const uint32_t pointer = kernel.LockMemory(handle);
-    Registers::Low(Caller(kernel).ecx, uint16_t(pointer >> 16));
-    return pointer;
+    return kernel.LockMemory(handle);
 }
 
 uint16_t GlobalUnlock(Kernel &kernel, uint16_t handle)
@@ -116,17 +114,22 @@ uint16_t UnlockSegment(Kernel &kernel, uint16_t selector)
     return selector;
 }
 
-// GlobalFix counts for every block, and keeps it where it is.
-void GlobalFix(Kernel &kernel, uint16_t handle)
+// GlobalFix counts for every block, and keeps it where it is. Both return the
+// handle and, in DX, the selector, which GDI uses.
+uint32_t GlobalFix(Kernel &kernel, uint16_t handle)
 {
-    if (GlobalHeap::Block *block = kernel.heap.Find(handle); block && block->locks != 0xff)
+    GlobalHeap::Block *block = kernel.heap.Find(handle);
+    if (block && block->locks != 0xff)
         ++block->locks;
+    return block ? FarPointer(block->selector, block->Handle()) : 0;
 }
 
-void GlobalUnfix(Kernel &kernel, uint16_t handle)
+uint32_t GlobalUnfix(Kernel &kernel, uint16_t handle)
 {
-    if (GlobalHeap::Block *block = kernel.heap.Find(handle); block && block->locks && block->locks != 0xff)
+    GlobalHeap::Block *block = kernel.heap.Find(handle);
+    if (block && block->locks && block->locks != 0xff)
         --block->locks;
+    return block ? FarPointer(block->selector, block->Handle()) : 0;
 }
 
 uint32_t GlobalWire(Kernel &kernel, uint16_t handle)
@@ -226,12 +229,7 @@ uint16_t LocalFree(Kernel &kernel, uint16_t handle)
 }
 uint16_t LocalLock(Kernel &kernel, uint16_t handle) { return Heap(kernel).Lock(handle); }
 uint16_t LocalUnlock(Kernel &kernel, uint16_t handle) { return Heap(kernel).Unlock(handle); }
-uint16_t LocalSize(Kernel &kernel, uint16_t handle)
-{
-    const uint16_t size = Heap(kernel).Size(handle);
-    Registers::Low(Caller(kernel).ecx, size);
-    return size;
-}
+uint16_t LocalSize(Kernel &kernel, uint16_t handle) { return Heap(kernel).Size(handle); }
 uint16_t LocalHandle(Kernel &kernel, uint16_t address) { return Heap(kernel).Handle(address); }
 uint16_t LocalFlags(Kernel &kernel, uint16_t handle) { return Heap(kernel).Flags(handle); }
 uint16_t LocalCompact(Kernel &kernel, uint16_t wanted) { return Heap(kernel).Compact(wanted); }
@@ -267,25 +265,25 @@ uint32_t Kernel::LockMemory(uint16_t handle)
 
 void AddMemoryFunctions(Exports &table)
 {
-    table.Add(4, "LOCALINIT", LocalInit);
-    table.Add(5, "LOCALALLOC", LocalAlloc);
-    table.Add(6, "LOCALREALLOC", LocalReAlloc);
+    table.AddAlsoInCx(4, "LOCALINIT", LocalInit);
+    table.AddAlsoInCx(5, "LOCALALLOC", LocalAlloc);
+    table.AddAlsoInCx(6, "LOCALREALLOC", LocalReAlloc);
     table.Add(7, "LOCALFREE", LocalFree);
-    table.Add(8, "LOCALLOCK", LocalLock);
-    table.Add(9, "LOCALUNLOCK", LocalUnlock);
-    table.Add(10, "LOCALSIZE", LocalSize);
+    table.AddAlsoInCx(8, "LOCALLOCK", LocalLock);
+    table.AddAlsoInCx(9, "LOCALUNLOCK", LocalUnlock);
+    table.AddAlsoInCx(10, "LOCALSIZE", LocalSize);
     table.Add(11, "LOCALHANDLE", LocalHandle);
-    table.Add(12, "LOCALFLAGS", LocalFlags);
+    table.AddAlsoInCx(12, "LOCALFLAGS", LocalFlags);
     table.Add(13, "LOCALCOMPACT", LocalCompact);
     table.Add(14, "LOCALNOTIFY", LocalNotify);
-    table.Add(15, "GLOBALALLOC", GlobalAlloc);
-    table.Add(16, "GLOBALREALLOC", GlobalReAlloc);
-    table.Add(17, "GLOBALFREE", GlobalFree);
-    table.Add(18, "GLOBALLOCK", GlobalLock);
-    table.Add(19, "GLOBALUNLOCK", GlobalUnlock);
+    table.AddAlsoInCx(15, "GLOBALALLOC", GlobalAlloc);
+    table.AddAlsoInCx(16, "GLOBALREALLOC", GlobalReAlloc);
+    table.AddAlsoInCx(17, "GLOBALFREE", GlobalFree);
+    table.AddAlsoInCx(18, "GLOBALLOCK", GlobalLock);
+    table.AddAlsoInCx(19, "GLOBALUNLOCK", GlobalUnlock);
     table.Add(20, "GLOBALSIZE", GlobalSize);
     table.Add(21, "GLOBALHANDLE", GlobalHandle);
-    table.Add(22, "GLOBALFLAGS", GlobalFlags);
+    table.AddAlsoInCx(22, "GLOBALFLAGS", GlobalFlags);
     table.Add(23, "LOCKSEGMENT", LockSegment);
     table.Add(24, "UNLOCKSEGMENT", UnlockSegment);
     table.Add(25, "GLOBALCOMPACT", GlobalCompact);
@@ -300,8 +298,8 @@ void AddMemoryFunctions(Exports &table)
     table.Add(163, "GLOBALLRUOLDEST", GlobalLruOldest);
     table.Add(164, "GLOBALLRUNEWEST", GlobalLruNewest);
     table.Add(169, "GETFREESPACE", GetFreeSpace);
-    table.Add(184, "GLOBALDOSALLOC", GlobalDosAlloc);
-    table.Add(185, "GLOBALDOSFREE", GlobalFree);
+    table.AddAlsoInCx(184, "GLOBALDOSALLOC", GlobalDosAlloc);
+    table.AddAlsoInCx(185, "GLOBALDOSFREE", GlobalFree);
     table.Add(191, "GLOBALPAGELOCK", GlobalPageLock);
     table.Add(192, "GLOBALPAGEUNLOCK", GlobalPageUnlock);
     table.Add(197, "GLOBALFIX", GlobalFix);

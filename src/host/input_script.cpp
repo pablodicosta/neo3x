@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "host/input_script.h"
+#include <cerrno>
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <fstream>
+#include <ios>
+#include <istream>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -12,19 +19,19 @@
 #include <utility>
 #include <vector>
 #include "drivers/input.h"
+#include "drivers/screen.h"
 
 namespace neo3x
 {
 
-bool ParseInput(const std::string &line, std::vector<InputEvent> &events, std::string &error)
+namespace
 {
-    std::istringstream words(line);
-    std::string command, word;
-    if (!(words >> command))
-        return true; // an empty line
-    std::vector<long> values;
-    const int base = command == "keys" ? 16 : 10;
-    while (words >> word)
+
+constexpr auto RestTime = std::chrono::milliseconds(150); // longer than between two ticks; Solitaire has a timer of 250
+
+bool ParseNumbers(std::istringstream &words, int base, std::vector<long> &values, std::string &error)
+{
+    for (std::string word; words >> word;)
     {
         size_t used = 0;
         try
@@ -40,67 +47,128 @@ bool ParseInput(const std::string &line, std::vector<InputEvent> &events, std::s
             return false;
         }
     }
-    InputEvent event;
-    if (command == "keys")
+    return true;
+}
+
+bool ParseKeys(const std::vector<long> &values, std::vector<InputEvent> &events, std::string &error)
+{
+    for (const long value : values)
     {
-        for (const long value : values)
+        const long prefix = value >> 8;
+        if (value < 0 || (prefix != 0 && prefix != 0xe0))
         {
-            const long prefix = value >> 8;
-            if (value < 0 || (prefix != 0 && prefix != 0xe0))
-            {
-                error = "a scan code is 01 to FF, or E001 to E0FF";
-                return false;
-            }
-            event.code = uint16_t((prefix ? InputEvent::Extended : 0) | (value & 0xff));
-            events.push_back(event);
+            error = "a scan code is 01 to FF, or E001 to E0FF";
+            return false;
         }
-        return true;
-    }
-    if (command == "mouse" && values.size() == 2)
-    {
-        for (const long value : values)
-            if (value < std::numeric_limits<int16_t>::min() || value > std::numeric_limits<int16_t>::max())
-            {
-                error = "the mouse cannot move that far at once";
-                return false;
-            }
-        event.kind = InputEvent::Move;
-        event.x = int16_t(values[0]);
-        event.y = int16_t(values[1]);
+        InputEvent event;
+        event.code = uint16_t((prefix ? InputEvent::Extended : 0) | (value & 0xff));
         events.push_back(event);
+    }
+    return true;
+}
+
+bool ParsePlace(const std::vector<long> &values, InputEvent &event, std::string &error)
+{
+    for (const long value : values)
+        if (value < std::numeric_limits<int16_t>::min() || value > std::numeric_limits<int16_t>::max())
+        {
+            error = "the mouse cannot move that far at once";
+            return false;
+        }
+    event.x = int16_t(values[0]);
+    event.y = int16_t(values[1]);
+    return true;
+}
+
+bool WritePicture(const std::string &path, Screen &screen)
+{
+    std::vector<uint8_t> picture;
+    uint64_t number = 0;
+    screen.TakePicture(picture, number);
+    for (size_t i = 0; i < picture.size(); i += Screen::PixelBytes)
+        std::swap(picture[i], picture[i + 2]); // to red, green, blue
+    std::ofstream file(path, std::ios::binary);
+    file << "P6\n" << screen.Width() << ' ' << screen.Height() << "\n255\n";
+    file.write(reinterpret_cast<const char *>(picture.data()), std::streamsize(picture.size()));
+    return bool(file.flush());
+}
+
+} // namespace
+
+bool ParseLine(const std::string &text, ScriptLine &line, std::string &error)
+{
+    std::istringstream words(text);
+    std::string command;
+    if (!(words >> command))
         return true;
+    if (command == "picture")
+    {
+        line.kind = ScriptLine::Picture;
+        std::getline(words >> std::ws, line.file);
+        if (line.file.empty())
+            error = "after \"picture\" comes the name of the file to write";
+        return !line.file.empty();
+    }
+    std::vector<long> values;
+    if (!ParseNumbers(words, command == "keys" ? 16 : 10, values, error))
+        return false;
+    if (command == "keys")
+        return ParseKeys(values, line.events, error);
+    InputEvent event;
+    if ((command == "mouse" || command == "pointer") && values.size() == 2)
+    {
+        event.kind = command == "mouse" ? InputEvent::Move : InputEvent::Place;
+        line.events = {event};
+        return ParsePlace(values, line.events.front(), error);
     }
     if (command == "buttons" && values.size() == 1 && values[0] >= 0 && values[0] <= 3)
     {
         event.kind = InputEvent::Buttons;
         event.code = uint16_t(values[0]);
-        events.push_back(event);
+        line.events = {event};
+        return true;
+    }
+    if ((command == "idle" || command == "quit") && values.empty())
+    {
+        line.kind = command == "idle" ? ScriptLine::Idle : ScriptLine::Quit;
         return true;
     }
     error = command == "mouse"     ? "after \"mouse\" come two numbers: how far to the right and down"
+            : command == "pointer" ? "after \"pointer\" come two numbers: the pixel, from the left and from the top"
             : command == "buttons" ? "after \"buttons\" comes one number: 0 none, 1 left, 2 right, 3 both"
-                                   : "there is no command \"" + command + "\", only keys, mouse and buttons";
+            : command == "idle" || command == "quit"
+                ? "after \"" + command + "\" comes nothing"
+                : "there is no command \"" + command + "\", only keys, mouse, pointer, buttons, idle, picture and quit";
     return false;
 }
 
-bool ReadInputScript(const std::string &path, const std::shared_ptr<InputQueue> &input)
+bool StartInputScript(const std::string &path, const std::shared_ptr<InputQueue> &input, const std::shared_ptr<Screen> &screen)
 {
     std::ifstream file(path == "-" ? "/dev/stdin" : path);
     if (!file)
         return false;
     input->SetOpen(true);
     // It may still wait for a line when neo3x ends, so nobody waits for it.
-    std::thread([file = std::move(file), path, input]() mutable {
-        std::string line;
-        for (unsigned number = 1; std::getline(file, line); ++number)
+    std::thread([file = std::move(file), path, input, screen]() mutable {
+        std::string text;
+        for (unsigned number = 1; std::getline(file, text); ++number)
         {
-            std::vector<InputEvent> events;
+            ScriptLine line;
             std::string error;
-            if (!ParseInput(line, events, error))
+            if (!ParseLine(text, line, error))
+            {
                 std::fprintf(stderr, "neo3x: line %u of the input script %s was left out: %s\n", number, path.c_str(), error.c_str());
-            else
-                for (const InputEvent &event : events)
-                    input->Put(event);
+                continue;
+            }
+            for (const InputEvent &event : line.events)
+                input->Put(event);
+            if (line.kind == ScriptLine::Idle)
+                input->AwaitRest(RestTime);
+            else if (line.kind == ScriptLine::Picture && !WritePicture(line.file, *screen))
+                std::fprintf(stderr, "neo3x: line %u of the input script %s: cannot write the picture %s: %s\n", number, path.c_str(),
+                             line.file.c_str(), std::strerror(errno));
+            else if (line.kind == ScriptLine::Quit)
+                std::_Exit(0);
         }
         input->SetOpen(false);
     }).detach();

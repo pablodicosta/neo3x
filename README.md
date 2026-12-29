@@ -33,9 +33,16 @@ Takes floppy images, a folder of them, the disks' files, or an installed
 WINDOWS folder; runs Windows Setup unattended on FreeDOS (downloaded once)
 in QEMU, in about a minute. See [docs/INSTALLER.md](docs/INSTALLER.md).
 
-The desktop does not start yet: Windows starts with its original USER and GDI up to the
-display driver, which is still missing. `dist/neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE'
---kernel-only` runs one program that uses only KERNEL, DOS and the timer, keyboard and mouse drivers.
+## Starting it
+
+    dist/neo3x --machine DIR
+
+opens a window with Program Manager. DIR is the folder that the installer made; `--size 800x600` gives
+another screen, and `--help` lists the options. Closing the window is like switching the PC off: leave
+Windows with File, Exit Windows.
+
+File Manager, Calculator, Notepad, Clock, Calendar, Control Panel, Character Map, Solitaire, Minesweeper
+and Help start so far; Write, Cardfile and Paintbrush do not yet.
 
 ## License
 

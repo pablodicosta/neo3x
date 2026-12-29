@@ -13,6 +13,8 @@ A program can ask for input: it writes a line to COM1 that begins with "@".
   @keys 1E 9E E048 E0C8    scan codes as a PC keyboard sends them: A, Up
   @mouse 5 -3              a movement to the right and up
   @buttons 1               held down from now on: 1 left, 2 right, 4 middle
+  @picture NAME            the screen as NAME.ppm in the folder --pictures; then
+                           Esc is pressed, so that the program goes on
 
 The VM needs KVM (/dev/kvm): QEMU's own emulation does not check segment
 limits, so programs that break them get other answers."""
@@ -34,6 +36,7 @@ import qemu  # noqa: E402
 
 DONE = "NEO3X_RESULTS_COMPLETE"
 RESULT = "C:\\RESULT.TXT"
+ESCAPE = "@keys 01 81"
 
 
 def shell_ini(machine, program):
@@ -95,7 +98,14 @@ def input_events(line):
     raise qemu.QemuError(f"a program asked for unknown input: {line}")
 
 
-def send_input(qmp, line):
+def serve(qmp, line, pictures):
+    """Does what a program asks for."""
+    if line.startswith("@picture "):
+        if not pictures:
+            raise qemu.QemuError(f"a program asked for \"{line}\", but no folder for pictures was given")
+        picture = pathlib.Path(pictures).resolve() / f"{line.split()[1]}.ppm"
+        qmp.command("screendump", filename=str(picture))
+        line = ESCAPE
     events = input_events(line)
     if "keys" in line:  # one by one: the keyboard keeps only 16 bytes
         for event in events:
@@ -116,9 +126,10 @@ def split_results(text):
     return results
 
 
-def run(machine, programs, files=(), timeout=60.0, system=None):
+def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None):
     """{program: the text of its RESULT.TXT}. timeout: seconds without a sign of life.
-    system: {program's file name: files that replace those in C:\\WINDOWS\\SYSTEM for it}"""
+    system: {program's file name: files that replace those in C:\\WINDOWS\\SYSTEM for it}
+    pictures: the folder for the pictures that programs ask for"""
     qemu.require_tools(("qemu-system-i386", "nasm", "mformat", "mcopy"))
     programs, files = [pathlib.Path(p) for p in programs], [pathlib.Path(f) for f in files]
     with tempfile.TemporaryDirectory(prefix="neo3x-w31run-") as folder:
@@ -141,7 +152,7 @@ def run(machine, programs, files=(), timeout=60.0, system=None):
                 requests = re.findall(r"(?m)^(@.*?)\r?\n", now)
                 for request in requests[asked:]:
                     with vm.qmp() as qmp:
-                        send_input(qmp, request)
+                        serve(qmp, request, pictures)
                 asked = len(requests)
                 if now != text:
                     text, last = now, time.monotonic()
@@ -161,10 +172,11 @@ def main(argv=None):
     parser.add_argument("--machine", required=True, help="a neo3x machine folder with its reference disk")
     parser.add_argument("--with", dest="files", action="append", default=[], help="another file for C:\\WINDOWS")
     parser.add_argument("--timeout", type=float, default=60.0)
+    parser.add_argument("--pictures", help="the folder for the pictures that programs ask for")
     parser.add_argument("programs", nargs="+")
     args = parser.parse_args(argv)
     try:
-        for name, result in run(args.machine, args.programs, args.files, args.timeout).items():
+        for name, result in run(args.machine, args.programs, args.files, args.timeout, pictures=args.pictures).items():
             print(f"== {name}\n{result}", end="")
         return 0
     except (qemu.QemuError, fat.FatError, OSError, subprocess.SubprocessError) as error:

@@ -83,8 +83,8 @@ uint16_t FreeModule(Kernel &kernel, uint16_t handle)
     return left;
 }
 
-// Starts a program: its instance, or an error.
-uint16_t StartProgram(Kernel &kernel, const std::string &name, const CommandLine &tail, uint16_t show, uint16_t environment)
+// Starts a program: its instance, or an error; and its task in the high word.
+uint32_t StartProgram(Kernel &kernel, const std::string &name, const CommandLine &tail, uint16_t show, uint16_t environment)
 {
     Module *module = nullptr;
     std::vector<Module *> to_start;
@@ -109,8 +109,9 @@ uint16_t StartProgram(Kernel &kernel, const std::string &name, const CommandLine
         return Kernel::OutOfMemory;
     }
     task->to_start = std::move(to_start);
+    const uint16_t handle = task->handle;
     kernel.YieldTask(); // it runs until it waits, yields or ends
-    return instance;
+    return uint32_t(handle) << 16 | instance;
 }
 
 uint16_t WinExec(Kernel &kernel, uint32_t command, uint16_t show)
@@ -134,12 +135,13 @@ uint16_t WinExec(Kernel &kernel, uint32_t command, uint16_t show)
     text.resize(std::min(text.size(), tail.size() - 2));
     tail[0] = uint8_t(text.size());
     std::copy(text.begin(), text.end(), tail.begin() + 1);
-    return StartProgram(kernel, program, tail, show, 0);
+    return uint16_t(StartProgram(kernel, program, tail, show, 0));
 }
 
 // The block of parameters: environment, command line, how to show the window
-// (a word 2 and the value), a pointer of 0.
-uint16_t LoadModule(Kernel &kernel, uint32_t name, uint32_t parameters)
+// (a word 2 and the value), a pointer of 0. The new task is in DX, where
+// MMSYSTEM takes it from.
+uint32_t LoadModule(Kernel &kernel, uint32_t name, uint32_t parameters)
 {
     std::string text;
     if (!name || !kernel.guest.ReadString(name, text, MostNameLength))
@@ -221,15 +223,24 @@ uint16_t GetInstanceData(Kernel &kernel, uint16_t instance, uint16_t offset, uin
     return count;
 }
 
-uint16_t GetExpWinVer(Kernel &kernel, uint16_t handle)
+// A double word: USER looks at DX too.
+uint32_t GetExpWinVer(Kernel &kernel, uint16_t handle)
 {
     const Module *module = kernel.ModuleOf(handle);
-    return module ? Load16(kernel.Table(*module) + table::ExpectedVersion) : uint16_t(0);
+    return module ? Load16(kernel.Table(*module) + table::ExpectedVersion) : 0;
 }
 
 uint16_t GetExeVersion(Kernel &kernel)
 {
     return kernel.current ? Load16(kernel.Database(*kernel.current) + tdb::ExpectedVersion) : uint16_t(0);
+}
+
+// MakeProcInstance's thunks belong to no module: MOV AX, data segment and
+// JMP FAR function. This is the function; other addresses stay as they are.
+uint32_t BehindThunk(const Kernel &kernel, uint32_t address)
+{
+    const uint8_t *const code = kernel.ModuleOf(uint16_t(address >> 16)) ? nullptr : kernel.guest.At(address, 8);
+    return code && code[0] == 0xb8 && code[3] == 0xea ? Load32(code + 4) : address;
 }
 
 // A segment by an address in it, or by its number and its module
@@ -241,6 +252,7 @@ struct CodeSegment
 };
 CodeSegment FindCode(const Kernel &kernel, uint32_t function)
 {
+    function = BehindThunk(kernel, function);
     const auto selector = uint16_t(function >> 16);
     CodeSegment found{kernel.ModuleOf(selector)};
     if (!found.module)
@@ -269,7 +281,8 @@ uint32_t GetCodeHandle(Kernel &kernel, uint32_t function)
     return FarPointer(uint16_t(handle | 1), handle);
 }
 
-// The segment's entry of the module table, and how sectors are counted
+// The segment's entry of the module table, and how sectors are counted. The
+// module is in ES, where USER takes it from.
 uint16_t GetCodeInfo(Kernel &kernel, uint32_t function, uint32_t buffer)
 {
     const CodeSegment code = FindCode(kernel, function);
@@ -279,6 +292,7 @@ uint16_t GetCodeInfo(Kernel &kernel, uint32_t function, uint32_t buffer)
     const uint16_t shift = Load16(kernel.Table(*code.module) + table::Shift);
     std::memcpy(at, code.entry, table::SegmentSize);
     Store16(at + table::SegmentSize, shift);
+    kernel.guest.cpu.registers.es = code.module->handle;
     return shift;
 }
 
@@ -294,16 +308,16 @@ void AddModuleFunctions(Exports &table)
     table.Add(45, "LOADMODULE", LoadModule);
     table.Add(46, "FREEMODULE", FreeModule);
     table.Add(47, "GETMODULEHANDLE", GetModuleHandle);
-    table.Add(48, "GETMODULEUSAGE", GetModuleUsage);
-    table.Add(49, "GETMODULEFILENAME", GetModuleFileName);
+    table.AddAlsoInCx(48, "GETMODULEUSAGE", GetModuleUsage);
+    table.AddAlsoInCx(49, "GETMODULEFILENAME", GetModuleFileName);
     table.Add(50, "GETPROCADDRESS", GetProcAddress);
     table.Add(54, "GETINSTANCEDATA", GetInstanceData);
     table.Add(93, "GETCODEHANDLE", GetCodeHandle);
     table.Add(95, "LOADLIBRARY", LoadLibrary);
     table.Add(96, "FREELIBRARY", FreeLibrary);
-    table.Add(104, "GETCODEINFO", GetCodeInfo);
+    table.AddAlsoInCx(104, "GETCODEINFO", GetCodeInfo);
     table.Add(105, "GETEXEVERSION", GetExeVersion);
-    table.Add(133, "GETEXEPTR", GetExePtr);
+    table.AddAlsoInCx(133, "GETEXEPTR", GetExePtr);
     table.Add(166, "WINEXEC", WinExec);
     table.Add(167, "GETEXPWINVER", GetExpWinVer);
     table.Add(338, "HASGPHANDLER", HasGpHandler);

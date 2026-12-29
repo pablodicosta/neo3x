@@ -107,5 +107,29 @@ all memory moving. Tests without a file name are cases of `tests/cpu/test_cpu.cp
 | The original GDI and USER of an installed Windows 3.1 start up to where USER asks for the display driver, and call the same functions of KERNEL in the same order from the same places as on KRNL386 | `tests/vmtest_setup.py` |
 | DISPLAY has the resources of the file that `display.drv=` names, and none without that file | `tests/kernel/test_kernel.py` |
 | When every task waits, neo3x waits for a timer or input, and ends with the reason only when neither can come | `tests/kernel/test_kernel.py`, programs `timers` and `boot` |
-| A missing part of Windows, a call of the display driver and a wrong line of an input script are reported with the reason and the place | `tests/kernel/test_kernel.py` |
+| A missing part of Windows and a wrong line of an input script are reported with the reason and the place | `tests/kernel/test_kernel.py` |
 | The tools give a program of the reference VM the input it asks for, and its own files in `C:\WINDOWS\SYSTEM` for its session only | `tests/tools/test_w31run.py`, `tests/vmtest_setup.py` |
+
+## M5: the display driver and the window
+
+Programs are in `tests/kernel`, as for M3 and M4. Tests without a file name are cases of
+`tests/host/test_window.cpp` (ctest `window_tests`), which uses SDL's display without a monitor.
+
+| Guarantee | Test |
+|---|---|
+| At 640x480, what GDI and USER draw (shapes, bitmaps, text, regions), Program Manager with its menu and groups, Calculator, Control Panel, Character Map and Minesweeper are the same as on the original with VGA.DRV, pixel for pixel, in the VGA's colours; also with all memory moving | `tests/vmtest_setup.py`, programs `draws` and `desktop` |
+| GDI and USER make the same first 1,650 calls of KERNEL from the same places as on KRNL386, beyond the display driver's start, until USER converts the first icon | `tests/vmtest_setup.py` |
+| Colours, brushes, hatches and patterns become the original's bits on a monochrome bitmap | program `colors` |
+| BitBlt: all 256 raster operations, any place in a byte, monochrome to colour and back, overlapping | program `blits` |
+| Lines of every style, direction and slope, mixing, clipping, the lines of an area, Pixel, ScanLR | program `lines` |
+| Text: places, clipping, backgrounds, bold, and the ways to widen a line | program `letters` |
+| Device-independent bitmaps: all formats, in and out, in parts, compressed | program `dibs` |
+| KERNEL's functions leave in CX, DX and ES what the original leaves there | program `results` |
+| Resources that come with the module get to the function from SetResourceHandler at their first use, once | program `handler` |
+| TIMER answers MMSYSTEM's messages as the original does, but for timer events | program `clock` |
+| Keys arrive as a PC's scan codes by their place on the keyboard; those that are down are released when the window loses the focus | `keys`, `focus` |
+| The mouse arrives as places on the screen, never outside it, and buttons | `mouse` |
+| Closing the window ends neo3x whatever Windows does; without a display neo3x says why it cannot open a window | `closing`, `no_display` |
+| DISPLAY's functions are neo3x's own, and its resources those of the file that `display.drv=` names | `tests/kernel/test_kernel.py` |
+| The screen has the size of `--size`, 1024x768 without it; other sizes than 640x480 to 4096x4096 are refused with the reason | `tests/kernel/test_kernel.py` |
+| An input script can wait until Windows rests, write a picture of the screen and end neo3x; a picture that cannot be written is reported | `tests/kernel/test_kernel.py` |

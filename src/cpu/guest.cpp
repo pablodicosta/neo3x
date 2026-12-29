@@ -169,8 +169,10 @@ bool Guest::CallFar(const Registers &entry, std::initializer_list<uint16_t> argu
             return false; // the registers stay as they are, for the report
         if (served == Served::Yes)
             continue;
-        // It came back: with its arguments removed, or it is no Pascal function.
-        const bool balanced = r.ss == entry.ss && r.sp() == entry.sp();
+        // It came back: with its arguments removed, as a Pascal function does,
+        // or with all of them left, as the WEP of some libraries written in C.
+        const bool balanced =
+            r.ss == entry.ss && (r.sp() == entry.sp() || r.sp() == uint16_t(entry.sp() - arguments.size() * 2));
         result = uint32_t(r.dx()) << 16 | r.ax();
         if (balanced)
             r = before;

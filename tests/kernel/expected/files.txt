@@ -168,4 +168,6 @@ delete works
 delete error=0002
 FileCDR=0001
 delete works
+sector of drive Z: failed=0001
+ bytes left on the stack=0002
 end

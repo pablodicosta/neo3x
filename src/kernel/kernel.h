@@ -12,6 +12,7 @@
 #include <functional>
 #include <initializer_list>
 #include <list>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -59,8 +60,9 @@ class Kernel
     explicit Kernel(std::filesystem::path drive_c);
     ~Kernel();
 
-    // Starts Windows and this program as its shell, and runs until the last
-    // task has ended. False if that is not possible.
+    // Starts Windows and this program as its shell (if it is empty, the one in
+    // SYSTEM.INI), and runs until the last task has ended. False if that is not
+    // possible.
     bool Run(const std::string &program, std::string &error);
     // Without GDI and USER, for programs that need neither
     bool kernel_only = false;
@@ -216,20 +218,23 @@ class Kernel
     void SetVector(unsigned number, uint32_t handler);
     // KERNEL's own answer to an interrupt nobody took over
     void DefaultInterrupt(unsigned number, Registers &registers);
+    void DpmiCall(Registers &registers);
     // A function that was called for a fault comes back.
     void ReturnFromFault();
 
     // --- settings (profile.cpp)
 
     std::unique_ptr<Settings> settings;
-    // From the section [boot] of SYSTEM.INI; `usual` if it is not there
-    std::string BootSetting(const std::string &key, const std::string &usual);
+    // From SYSTEM.INI; `usual` if it is not there
+    std::string SystemSetting(const std::string &section, const std::string &key, const std::string &usual);
 
     // --- modules of neo3x's own (kernel.cpp)
 
     // Makes a module of C++ functions, in place of a file. With `resources` it
     // has those of the file. False if there is no memory.
     bool AddBuiltIn(const std::string &name, const std::string &path, bool resources, void (*add)(Exports &));
+    // The same for a module that Windows loads later: it gets this one then.
+    void ReplaceFile(const std::string &name, const std::string &path, void (*add)(Exports &));
 
   private:
     bool SetUp(std::string &error);
@@ -237,6 +242,10 @@ class Kernel
     uint16_t AddStub(BuiltInModule &built, const Function &function);
     void AddStubs(BuiltInModule &built, const Exports &functions);
     Module *LoadBuiltIn(const BuiltInModule &built, const std::string &path);
+    BuiltInModule MakeBuiltIn(const std::string &name, void (*add)(Exports &));
+    // From the disk, or neo3x's own in its place
+    std::vector<uint8_t> ModuleFile(const std::string &path) const;
+    std::map<std::string, std::vector<uint8_t>> replaced_files; // by path
     bool StartWindows(std::string &error);
     bool BecomeTask();
     Task *StartShell(const std::string &program, std::string &error);

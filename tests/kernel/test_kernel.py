@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
+import pictures
 import programs
 
 
@@ -133,12 +134,31 @@ class ProgramsOnNeo3x(unittest.TestCase):
     def test_wrong_options_are_named(self):
         for options, reason in ((["--foo"], "there is no option --foo"), (["--machine"], "--machine needs a value"),
                                 (["--program", "X"], "--machine DIR is missing"),
-                                (["--machine", "/"], "--program PATH is missing"),
+                                (["--machine", "/", "--kernel-only"], "--kernel-only needs --program PATH"),
                                 (["--machine", "/", "--program", "X"], "it has no folder drive_c"),
                                 (["--machine", "/nothere", "--program", "X"], "there is no such folder")):
             done = subprocess.run([str(programs.NEO3X), *options], capture_output=True, text=True, timeout=30)
             self.assertEqual(done.returncode, 2)
             self.assertIn(reason, done.stderr)
+
+    def test_the_size_of_the_screen(self):
+        machine = self.machine("start")
+        for size in ("639x480", "640x479", "4097x480", "640x4097", "800", "800x600x2", "800 x", "-800x600"):
+            done = self.neo3x(machine, "START.EXE", "--kernel-only", "--size", size)
+            self.assertEqual(done.returncode, 2)
+            self.assertIn(f"--size {size}: a size is, for example, 800x600; at least 640x480 and at most 4096x4096",
+                          done.stderr)
+        for options, size in (((), (1024, 768)), (("--size", "640x480"), (640, 480)), (("--size", "1280x1024"), (1280, 1024))):
+            self.assertEqual(self.picture(machine, "", *options), (*size, [bytes(3)] * (size[0] * size[1])))
+
+    def picture(self, machine, lines, *options):
+        """The screen of a program that draws nothing, after these lines of an input script"""
+        script, picture = machine / "input.txt", machine / "screen.ppm"
+        picture.unlink(missing_ok=True)
+        script.write_text(f"{lines}idle\npicture {picture}\nquit\n")
+        done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", str(script), *options)
+        self.assertEqual((done.returncode, done.stderr), (0, ""), "quit ends neo3x, whatever runs")
+        return pictures.read(picture)
 
     def test_a_program_that_waits_for_ever_is_reported(self):
         """No timer runs, and it did not ask for the keyboard or the mouse."""
@@ -166,13 +186,20 @@ class ProgramsOnNeo3x(unittest.TestCase):
         for line, reason in (("keys 1E XY", '"XY" is not a hexadecimal number'), ("keys 1234", "a scan code is 01 to FF"),
                              ("mouse 5", 'after "mouse" come two numbers'), ("mouse 40000 0", "cannot move that far"),
                              ("mouse 5 1x", '"1x" is not a number'), ("buttons 4", 'after "buttons" comes one number'),
-                             ("wheel 1", 'there is no command "wheel"')):
+                             ("pointer 5", 'after "pointer" come two numbers'), ("idle 5", 'after "idle" comes nothing'),
+                             ("picture", 'after "picture" comes the name of the file'),
+                             ("wheel 1", 'there is no command "wheel", only keys, mouse, pointer, buttons, idle, picture '
+                                         'and quit')):
             script.write_text(f"\n{line}\nkeys 1E 9E\n")
             done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", str(script))
             with self.subTest(line=line):
                 self.assertIn(f"neo3x: line 2 of the input script {script} was left out: ", done.stderr)
                 self.assertIn(reason, done.stderr)
                 self.assertIn("a key=0041", (machine / "drive_c/RESULT.TXT").read_text(), "the next line counts")
+        script.write_text("picture /nothere/screen.ppm\nkeys 1E 9E\n")
+        done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", str(script))
+        self.assertIn(f"line 1 of the input script {script}: cannot write the picture /nothere/screen.ppm: "
+                      "No such file or directory", done.stderr)
         done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", "/nothere")
         self.assertEqual(done.returncode, 2)
         self.assertIn("cannot read the input script /nothere: No such file or directory", done.stderr)
@@ -181,33 +208,29 @@ class ProgramsOnNeo3x(unittest.TestCase):
         machine = self.machine("boot")
         system = machine / "drive_c/WINDOWS/SYSTEM"
         (system / "USER.EXE").unlink()
-        done = self.neo3x(machine, "BOOT.EXE")
+        done = self.neo3x(machine, "BOOT.EXE", "--headless")
         self.assertEqual(done.returncode, 1)
         self.assertIn(r"cannot start Windows, because of its part C:\WINDOWS\SYSTEM\USER.EXE: there is no such file",
                       done.stderr)
 
-    def test_a_program_that_asks_for_the_display_driver(self):
-        """Until there is one (M5), it ends neo3x with the reason. Its resources
-        are there, from the file that SYSTEM.INI names."""
+    def test_the_display_driver_has_the_pictures_of_the_users_file(self):
+        """Its functions are neo3x's own; its resources come from the file that SYSTEM.INI names."""
         machine = self.machine("start")
         windows, result = machine / "drive_c/WINDOWS", machine / "drive_c/RESULT.TXT"
-        reason = (r"Windows started up to the display driver, which neo3x does not have yet .*\n"
-                  r" +Asked for by ASKDISP\.EXE, segment 1 at [0-9A-F]{4}h")
         done = self.neo3x(machine, "ASKDISP.EXE", "--kernel-only")
-        self.assertEqual(done.returncode, 1)
-        self.assertRegex(done.stderr, reason)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertIn("#1 #10 is not there\n", result.read_text(), "no such file, no resources")
 
         result.unlink()
         shutil.copy(self.programs["resource"], windows / "SYSTEM/PICTURES.DRV")
         with open(windows / "SYSTEM.INI", "a", newline="\r\n") as ini:
             ini.write("display.drv=pictures.drv\n")
-        self.assertRegex(self.neo3x(machine, "ASKDISP.EXE", "--kernel-only").stderr, reason)
+        self.assertEqual(self.neo3x(machine, "ASKDISP.EXE", "--kernel-only").returncode, 0)
         self.assertEqual(result.read_text().splitlines(), [
             "#1 #10: length=0030", " begins with=" + b"data of ".hex().upper(),
             "SECOND #10: length=0070", " begins with=" + b"data of ".hex().upper(),
             "#7 #10: length=0010", " begins with=" + b"third".hex().upper(),
-            "#1 MYTYPE: length=03F0", " begins with=" + b"fourfour".hex().upper()])
+            "#1 MYTYPE: length=03F0", " begins with=" + b"fourfour".hex().upper(), "the driver answers"])
 
     def test_the_trace_shows_calls_and_results(self):
         done = self.neo3x(self.machine("start"), "WAITS.EXE", "--kernel-only", "--trace")

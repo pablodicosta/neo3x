@@ -236,6 +236,7 @@ def check_uncalled(_files, build):
     run_or_fail(["cmake", "-S", str(ROOT), "-B", str(own), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Debug",
                  f"-DCMAKE_CXX_FLAGS={UNCALLED_FLAGS}", "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--gc-sections"])
     run_or_fail(["cmake", "--build", str(own), "--target", "neo3x"])
+    run_or_fail(["ninja", "-C", str(own), "-t", "cleandead"])  # objects of files that are gone or have moved
     objects = [path for folder in own.glob("CMakeFiles/neo3x*.dir") for path in folder.rglob("*.o")]
     names = uncalled(functions_in(objects), functions_in([own / "neo3x"]))
     return [f"{name}: nothing in neo3x calls it" for name in names]

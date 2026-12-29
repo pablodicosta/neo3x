@@ -328,6 +328,22 @@ start:
     kernel FileCDR, dword 0
     log "FileCDR", ax
     dos "delete", 0x4100, 'two.dat'
+
+    ; Reading a sector leaves the flags on the stack.
+    push ds
+    mov bx, transfer            ; no drive has this letter
+    mov ax, 25
+    mov cx, 1
+    xor dx, dx
+    mov [sum], sp               ; it changes SI and DI
+    int 0x25
+    setc al
+    sub [sum], sp
+    popf
+    pop ds
+    mov ah, 0
+    log "sector of drive Z: failed", ax
+    log " bytes left on the stack", word [sum]
     note "end"
     mov ax, 0x4c00
     int 0x21

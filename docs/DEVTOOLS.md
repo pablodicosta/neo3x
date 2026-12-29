@@ -69,7 +69,9 @@ runs, and a session takes a few seconds.
     python3 -I tools/w31run.py --machine DIR [--with LIBRARY.DLL] PROGRAM.EXE ...
 
 A program can ask for keys and mouse movements: it writes a line such as `@keys 1E 9E` to COM1
-(`tests/kernel/input.asm`; the tool's description has the commands). With `run(..., system=)`, a
+(`tests/kernel/ask.inc`; the tool's description has the commands). `@picture NAME` saves the screen
+as a PPM file in the folder `--pictures` and then presses Esc (`tests/kernel/picture.inc`);
+`tests/kernel/pictures.py` compares such a file with one of neo3x. With `run(..., system=)`, a
 program gets files in place of those in `C:\WINDOWS\SYSTEM`, as `boot` does for GDI and USER.
 
 It needs KVM (`/dev/kvm`): **QEMU's own emulation does not check segment limits,** so
@@ -89,14 +91,16 @@ compare first, then write the difference. To add one:
 
 ## Running a program on neo3x
 
-    dist/neo3x --machine DIR --program 'C:\WINDOWS\NAME.EXE' [options]
+    dist/neo3x --machine DIR [--program 'C:\WINDOWS\NAME.EXE'] [options]
 
+- `--headless` opens no window; tests always use it or `--kernel-only`.
 - `--kernel-only` starts without GDI and USER, for programs that need only KERNEL, DOS and the
-  drivers, such as those in `tests/kernel`. Without it, Windows starts up to the display driver.
+  drivers, such as most of those in `tests/kernel`.
 - `--trace` writes each call of KERNEL and the drivers with its arguments, the place that called and
   the result.
 - `--input-script FILE` presses keys and moves the mouse: lines such as `keys 1E 9E`, `mouse 5 -3`,
-  `buttons 1`. With `-` it reads them from the standard input as they come.
+  `pointer 100 50`, `buttons 1`. `idle` waits until Windows has nothing to do, `picture FILE` writes the screen
+  as a PPM file, and `quit` ends neo3x. With `-` it reads them from the standard input as they come.
 - `--move-memory` moves every block that may move before each allocation and spoils
   the old place, so that an address kept too long is found at once.
 

@@ -78,7 +78,7 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 **Threads, input and timers (no preemptive scheduling; Win3.1 switches tasks itself):**
 - **Two host threads.**
   - The guest thread runs all of Windows.
-  - The main thread runs SDL: events, presenting the screen surface, and the host-drawn cursor.
+  - The main thread runs SDL: events, and presenting the screen with the mouse pointer.
   - So the window never freezes, whatever the guest does. The threads share an input queue and the surface.
 - **The timer is part of the API.**
   - SYSTEM.DRV's `CreateSystemTimer` callbacks must fire asynchronously, as the hardware timer interrupt made them fire, even while a program loops without calling anything. USER relies on them for `WM_TIMER`.
@@ -97,9 +97,9 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 
 **Display:**
 - A 24-bit true-colour device: no palette and no dithering in phase 1.
-- Default size 1024×768, configurable.
-- The screen surface lives in guest memory; the host presents it with SDL.
-- Advertised capabilities stay minimal (polylines, scanlines, rectangles, raster fonts), so GDI simulates curves and polygons itself and rasterizes TrueType.
+- Default size 1024×768, configurable (`--size`).
+- The screen's pixels live in the host's memory, where no program can reach them; the host presents them with SDL. The mouse pointer is added to the picture that is shown.
+- The capabilities are those of the original VGA driver (polylines, scanlines, rectangles, raster fonts), so GDI simulates curves and polygons itself and rasterizes TrueType.
 
 ## Repo layout (CMake, C++20, SDL2, nasm; Python 3 installer)
 
@@ -108,9 +108,9 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 - `src/cpu/`: `bridge.S`, `native_cpu.cpp` (enter/leave 16-bit PM, signals, virtual IF), `ldt.cpp`, `memory.cpp` (guest linear space), `guest.cpp` (trap stubs, the dispatch to C++, and calls from C++ into the guest); see docs/CPU.md
 - `src/kernel/`: `kernel.cpp` (the module, its table of names and ordinals, faults), `exports.h` (C++ functions as exports), `ne_builder.cpp` (KERNEL's own image), `loader.cpp` (NE modules, imports, segments), `module_functions.cpp`, `global_heap.cpp`, `memory.cpp` (the Global functions), `local_heap.cpp`, `selector.cpp`, `task.cpp` (tasks and the scheduler), `file.cpp`, `resource.cpp`, `profile.cpp` (.INI files), `atom.cpp`, `strings.cpp`, `system.cpp`, `windows.cpp` (the start of GDI, USER and the shell, and the calls into USER), `interrupts.cpp` (which interrupt goes where), `messages.cpp` (what the user is told when something goes wrong)
 - `src/dos/`: `dos.cpp` (INT 21h), `files.cpp` (host folder as C:, 8.3 names, case-insensitive)
-- `src/drivers/`: `drivers.cpp` (the clock, and when USER's functions are called), `system.cpp` (timers), `keyboard.cpp`, `keyboard_layout.cpp` (US layout), `mouse.cpp`, `input.cpp` (keys and movements on their way from the host), `absent.cpp` (SOUND, COMM: "not present"; DISPLAY until M5); with M5 `display.cpp`, `raster.cpp` (ROP3, patterns, lines, text)
-- `src/host/`: `main.cpp` (the options: `neo3x --help`), `input_script.cpp`; with M5 and M6 `window.cpp`, `loop.cpp`
-- `tests/`: `cpu/` (nasm fixtures), `kernel/` (Windows programs and what the original answered them), `setup/`, `tools/`, `run_tests.py`, golden images
+- `src/drivers/`: `drivers.cpp` (the clock, and when USER's functions are called), `system.cpp` (timers), `keyboard.cpp`, `keyboard_layout.cpp` (US layout), `mouse.cpp`, `input.cpp` (keys and movements on their way from the host), `absent.cpp` (SOUND, COMM: "not present"), `timer.cpp` (MMSYSTEM's clock); DISPLAY: `display.cpp` (the device, colours, pens and brushes, the pointer), `drawing.cpp` (areas, lines, pixels), `text.cpp`, `dib.cpp`, `raster.cpp` (ROP3, the VGA's colours), `surface.cpp` (the screen or a bitmap), `screen.cpp` (the pixels that the window shows)
+- `src/host/`: `main.cpp` (the options: `neo3x --help`), `window.cpp` (SDL2), `input_script.cpp` (input and pictures for tests)
+- `tests/`: `cpu/` (nasm fixtures), `kernel/` (Windows programs and what the original answered them; pictures are compared with the original's in the VM tests, so none is in git), `host/` (the window), `setup/`, `tools/`, `run_tests.py`
 - Not in git: `dist/` (what people get: the program, the installer, the licenses; `make` fills it) and `build/` (compiled files; in `build/tmp/` virtual machines, test machines and logs, which `make clean` keeps)
 - `docs/`: `ARCHITECTURE.md`, `INSTALLER.md`, `CPU.md` (the native CPU core), `KERNEL.md` (what USER, GDI and the programs need of KERNEL), `DRIVERS.md`
 
@@ -149,8 +149,10 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
    - Done: docs/DRIVERS.md, and "What KERNEL calls in USER, measured" in docs/KERNEL.md. GDI and USER make the same calls of KERNEL as on the original up to that point.
 6. **M5 Display driver:**
    - Enable/Disable and the GDIINFO, ColorInfo, RealizeObject (pens, solid/hatch/pattern brushes), BitBlt (all 256 ROP3, mono↔colour with text and background colours), Output (polyline, scanlines, rectangle, styled lines), ExtTextOut/StrBlt (FONTINFO glyphs, opaque, clipping), Pixel, ScanLR, EnumObj, EnumDFonts, Control, GetCharWidth, DIB functions (SetDIBitsToDevice, StretchDIBits, DeviceBitmapBits, CreateDIBitmap), and the cursor (SetCursor/MoveCursor/CheckCursor drawn by the host).
-   - StretchBlt and SaveScreenBitmap answer "unsupported", so GDI and USER fall back.
-   - Exit criterion: rasterizer golden tests pass, and Program Manager draws.
+   - StretchBlt is not there, as in the original VGA driver: GDI does it itself.
+   - The window, with keyboard and mouse. TIMER, which MMSYSTEM needs for its clock.
+   - Exit criterion: the drawing tests give what the original driver gives, and Program Manager draws.
+   - Done: docs/DRIVERS.md. At 640×480, Program Manager and the other programs tried are the same as on the original, pixel for pixel, in the VGA's colours.
 7. **M6 Desktop and apps:**
    - Boot to Program Manager. Go through the essential tools listed in Context.
    - Exit Windows quits the host cleanly. INI and group changes persist in `drive_c`.
@@ -183,7 +185,7 @@ Exit criterion for M0: `refvm.py launch` + `wait_for_text "Program Manager"` suc
 2. **USER and GDI on another KERNEL.** The project w16 reports that it works (docs/KERNEL.md, Prior work). Measured in M2: they read no task database, no module table and none of KERNEL's variables. They do depend on the layout of the local heap, on registers that KERNEL's functions leave alone, and on their `__GP` tables, which KERNEL has to consult when a pointer faults. All of these are published. What the measured session did not reach (errors, low memory, printing) stays a risk until M6.
 3. ~~**How Linux reports #NP and #SS** and their error codes.~~ Settled (M2): SIGBUS, with the selector as the error code; the instruction can be run again (docs/CPU.md).
 4. **PUSHF/POPF can't show the virtual IF.** Accepted, as DPMI hosts do.
-5. **Some Win3.1 code may assume ≤ 8 bpp.** Fallback: an 8-bit palette device.
+5. **Some Win3.1 code may assume ≤ 8 bpp.** So far (M5) only Help, whose links are black then ("What looks different from a VGA" in docs/DRIVERS.md). Fallback: an 8-bit palette device.
 
 ## Verification
 
@@ -191,10 +193,11 @@ Exit criterion for M0: `refvm.py launch` + `wait_for_text "Program Manager"` suc
   - nasm CPU fixtures run natively;
   - KERNEL and DOS test programs give the results recorded from the original KRNL386 in the reference VM;
   - timers (program `timers`): it creates a system timer, then spins on a flag that only the timer's function sets, making no calls; it must finish. The function is held back while the virtual IF is 0;
-  - rasterizer golden images (ROP3, patterns, lines, text).
+  - the display driver (ROP3, patterns, lines, text, DIBs): the programs draw on bitmaps, and the bits are those of the original driver.
+- `make test-vm` also compares pictures of the whole screen with those of the original, pixel for pixel.
 - Installer: run on the user's 3.1 floppy set, on a folder holding the set, and on an installed folder. Check that `drive_c/WINDOWS` holds KRNL386.EXE, USER.EXE, GDI.EXE, PROGMAN.EXE and WINFILE.EXE.
 - Headless boot:
-  - `neo3x --machine M --headless --screenshot pm.png --exit-after-idle`;
+  - `neo3x --machine M --headless --input-script -` with the lines `idle`, `picture pm.ppm`, `quit`;
   - the trace shows the module loads;
   - OCR (tesseract) finds "Program Manager".
 - Input script:

@@ -3,7 +3,7 @@
 (NEO3X_WIN31_MEDIA, set in test.local.mk), imports the result as an
 installed folder, and starts the reference VM of the machine with
 tools/refvm.py, under tools/w31probe.py, and with the test programs of
-tests/kernel as its shell. Run by `make test-vm`; about four minutes."""
+tests/kernel as its shell. Run by `make test-vm`; about five minutes."""
 import contextlib
 import hashlib
 import io
@@ -20,6 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "setup"), str(ROOT / "tools"), str(ROOT / "tests/kernel")]
 
 import neo3x_setup  # noqa: E402
+import pictures  # noqa: E402
 import programs  # noqa: E402
 import w31probe  # noqa: E402
 import w31run  # noqa: E402
@@ -126,20 +127,47 @@ class InstallFromDisks(unittest.TestCase):
 
     @unittest.skipUnless(w31probe.PLUGIN.is_file(), NO_PLUGIN)
     def test_gdi_and_user_start_on_neo3x_as_on_the_original(self):
-        """They run up to where USER asks for the display driver, and call the
-        same functions of KERNEL from the same places as on KRNL386."""
-        machine = OUT / "neo3x"
-        shutil.copytree(self.machine / "drive_c", machine / "drive_c")
+        """They call the same functions of KERNEL from the same places as on
+        KRNL386, until USER converts the first icon to the colours of the screen."""
+        machine = self.copy("neo3x")
         for options in ((), ("--move-memory",)):
             with self.subTest(options=options):
-                done = subprocess.run([str(programs.NEO3X), "--machine", str(machine), "--program", "PROGMAN.EXE",
-                                       "--trace", *options], capture_output=True, text=True, timeout=60)
-                self.assertEqual(done.returncode, 1, done.stderr[-2000:])
-                self.assertRegex(done.stderr, r"USER\.EXE, segment \d+ at [0-9A-F]{4}h: DISPLAY\.INQUIRE\n"
-                                              r"neo3x: Windows started up to the display driver")
-                calls = re.findall(r"(?m)^(GDI|USER)\.EXE, segment (\d+) at ([0-9A-F]{4})h: KERNEL\.(\w+)", done.stderr)
-                self.assertGreater(len(calls), 300)
-                self.assertEqual(calls, self.calls_on_the_original()[:len(calls)])
+                done = subprocess.run([str(programs.NEO3X), "--machine", str(machine), "--headless", "--size", "640x480",
+                                       "--trace", "--input-script", "-", *options], input="idle\nquit\n",
+                                      capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+                calls = re.findall(r"(?m)^(GDI|USER)\.EXE, segment (\d+) at ([0-9A-F]{4})h: KERNEL\.([A-Z]\w+)", done.stderr)
+                calls = [call for call in calls if call[3] != "ResourceHandlerDefault"]  # through its address: not logged there
+                self.assertEqual(calls[:1650], self.calls_on_the_original()[:1650])
+
+    def copy(self, name, shell=None):
+        """Another machine for neo3x with the same Windows"""
+        machine = OUT / name
+        shutil.rmtree(machine, ignore_errors=True)
+        shutil.copytree(self.machine / "drive_c", machine / "drive_c")
+        if shell:
+            (machine / "drive_c/WINDOWS/SYSTEM.INI").write_text(w31run.shell_ini(self.machine, shell), encoding="cp437",
+                                                               newline="\r\n")
+        return machine
+
+    @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
+    def test_windows_draws_as_on_the_original(self):
+        """GDI, USER, Program Manager and other programs of Windows: every pixel, in many situations."""
+        shown = OUT / "pictures"
+        shown.mkdir()
+        made = {name: programs.assemble_one(shown, name) for name in programs.WITH_WINDOWS}
+        expected = w31run.run(self.machine, made.values(), pictures=shown)
+        for name, program in made.items():
+            for options in ((), ("--move-memory",)):
+                machine = self.copy(name, shell=program.name)
+                shutil.copy(program, machine / "drive_c/WINDOWS")
+                written, said = programs.run(machine, program, timeout=90,
+                                             options=("--size", "640x480", *options))
+                self.assertEqual(said, "exit code 0\n")
+                self.assertEqual(written.splitlines(), expected[program.name].splitlines())
+                for picture in programs.WITH_WINDOWS[name]:
+                    with self.subTest(program=name, picture=picture, options=options):
+                        self.assertEqual(pictures.difference(shown / f"{picture}.ppm", machine / f"{picture}.ppm"), "")
 
     def calls_on_the_original(self):
         """[(module, segment, place, function)] of GDI and USER, from GDI's start"""

@@ -26,6 +26,9 @@ uint8_t *TaskVector(uint8_t *database, unsigned number)
     return found == std::end(TaskVectors) ? nullptr : database + tdb::Vectors + (found - std::begin(TaskVectors)) * 4;
 }
 
+// AX of INT 25h and 26h: no answer, the drive is not ready
+constexpr uint16_t DriveNotReady = 0x8002;
+
 // The functions of INT 21h that change files, for FileCDR
 bool ChangesFiles(uint16_t ax)
 {
@@ -44,6 +47,10 @@ bool ChangesFiles(uint16_t ax)
         return ax == 0x4301;
     }
 }
+
+// INT 2Fh 160Bh, in the registers for an interrupt in real mode: which DOS
+// programs that stay in memory want to know of Windows.
+bool AsksForResidentPrograms(const uint8_t *registers) { return registers && Load16(registers + 0x1c) == 0x160b; }
 
 } // namespace
 
@@ -154,6 +161,30 @@ bool Kernel::Interrupt(unsigned number)
     return true;
 }
 
+// The functions for faults, which GDI uses, and one question of USER's.
+void Kernel::DpmiCall(Registers &r)
+{
+    const unsigned number = r.ebx & 0xff; // of a fault or an interrupt
+    r.eflags &= ~Registers::Carry;
+    if ((r.ax() == 0x0202 || r.ax() == 0x0203) && number >= fault_handlers.size())
+        r.eflags |= Registers::Carry;
+    else if (r.ax() == 0x0203)
+        fault_handlers[number] = FarPointer(r.cx(), r.dx());
+    else if (r.ax() == 0x0202)
+    {
+        Registers::Low(r.ecx, uint16_t(fault_handlers[number] >> 16));
+        Registers::Low(r.edx, uint16_t(fault_handlers[number]));
+    }
+    else if (r.ax() == 0x0300 && number == 0x2f && AsksForResidentPrograms(guest.At(FarPointer(r.es, uint16_t(r.edi)), 50)))
+        return; // there are none: ES:DI stays 0
+    else
+    {
+        ReportMissingFunction("INT 31h (DPMI) function " + Hex(r.ax()));
+        Registers::Low(r.eax, 0x8001);
+        r.eflags |= Registers::Carry;
+    }
+}
+
 void Kernel::DefaultInterrupt(unsigned number, Registers &r)
 {
     switch (number)
@@ -163,30 +194,23 @@ void Kernel::DefaultInterrupt(unsigned number, Registers &r)
     case 0x21:
         DosCall(r);
         break;
+    case 0x25: // reads and writes sectors: there are only files here
+    case 0x26:
+        r.eflags |= Registers::Carry;
+        Registers::Low(r.eax, DriveNotReady);
+        // Unlike all others, these leave the flags on the stack.
+        Registers::Low(r.esp, uint16_t(r.sp() - 2));
+        if (uint8_t *const flags = guest.At(FarPointer(r.ss, r.sp()), 2))
+            Store16(flags, r.eflags & 0xffff);
+        break;
     case 0x2f:
         if (r.ax() == 0x1600) // 386 Enhanced mode: no
             r.eax &= ~0xffu;
         else if (r.ax() == 0x1500) // CD-ROM drives: none
             Registers::Low(r.ebx, 0);
         break;
-    case 0x31: // DPMI: only the functions for faults, which GDI uses
-        if (const unsigned fault = r.ebx & 0xff; r.ax() == 0x0202 || r.ax() == 0x0203)
-        {
-            r.eflags &= ~Registers::Carry;
-            if (fault >= fault_handlers.size())
-                r.eflags |= Registers::Carry;
-            else if (r.ax() == 0x0203)
-                fault_handlers[fault] = FarPointer(r.cx(), r.dx());
-            else
-            {
-                Registers::Low(r.ecx, uint16_t(fault_handlers[fault] >> 16));
-                Registers::Low(r.edx, uint16_t(fault_handlers[fault]));
-            }
-            break;
-        }
-        ReportMissingFunction("INT 31h (DPMI) function " + Hex(r.ax()));
-        Registers::Low(r.eax, 0x8001);
-        r.eflags |= Registers::Carry;
+    case 0x31:
+        DpmiCall(r);
         break;
     default: // INT 3Dh, a lone FWAIT, needs nothing either.
         break;

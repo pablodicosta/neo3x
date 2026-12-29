@@ -13,6 +13,7 @@ SEGMENT_BEGIN 2, DATA | MOVEABLE | PRELOAD
     times 16 db 0
 SEGMENT_AGAIN 1
 %include "log.inc"
+%include "ask.inc"
 
 MOST_EVENTS equ 64
 EVENT_SIZE equ 16
@@ -20,12 +21,8 @@ EVENT_SIZE equ 16
 ; Asks for the input, then for F11, and logs all that came up to that.
 %macro INPUT 2                  ; title, line
     note %1
-    TEXT %2, 13, 10
-    mov dx, last_text
-    call ask
-    TEXT '@keys 57 D7', 13, 10
-    mov dx, last_text
-    call ask
+    ASK %2
+    ASK '@keys 57 D7'
     call log_events
 %endmacro
 
@@ -128,55 +125,6 @@ start:
     note "end"
     mov ax, 0x4c00
     int 0x21
-
-; Writes the text at DS:DX to COM1, or to C:\INPUT.TXT when the BIOS data say
-; that there is no such port.
-ask:
-    mov di, dx
-    push ds
-    pop es
-    mov cx, -1
-    xor al, al
-    cld
-    repne scasb
-    not cx
-    dec cx
-    push cx
-    push dx
-    MOV_IMPORT ax, KERNEL, KERNEL_CONST_0040H
-    mov es, ax
-    cmp word [es:0], 0
-    je .no_port
-    TEXT 'COM1'
-    mov dx, last_text
-    mov ax, 0x3d01
-    int 0x21
-    jnc .opened
-.no_port:
-    TEXT 'C:\INPUT.TXT'
-    mov dx, last_text
-    mov ax, 0x3d01
-    int 0x21
-    jnc .append
-    xor cx, cx
-    mov ah, 0x3c
-    int 0x21
-.append:
-    mov bx, ax
-    xor cx, cx
-    xor dx, dx
-    mov ax, 0x4202
-    int 0x21
-    mov ax, bx
-.opened:
-    mov bx, ax
-    pop dx
-    pop cx
-    mov ah, 0x40
-    int 0x21
-    mov ah, 0x3e
-    int 0x21
-    ret
 
 log_events:                     ; waits for the end of F11
     mov si, events

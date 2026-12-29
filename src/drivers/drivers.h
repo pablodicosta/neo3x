@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// neo3x's own drivers: SYSTEM, KEYBOARD, MOUSE, DISPLAY, SOUND and COMM, in
-// place of the files *.DRV. docs/DRIVERS.md says what USER and GDI expect of
+// neo3x's own drivers: SYSTEM, KEYBOARD, MOUSE, DISPLAY, SOUND, COMM and
+// TIMER, in place of the files *.DRV. docs/DRIVERS.md says what USER and GDI expect of
 // them.
 //
 // What a PC's hardware does with interrupts happens here between two
@@ -13,6 +13,7 @@
 #include <memory>
 #include <string>
 #include "cpu/native_cpu.h"
+#include "drivers/display.h"
 #include "drivers/input.h"
 #include "kernel/exports.h"
 
@@ -121,6 +122,7 @@ class Drivers
     Timers timers;
     Keyboard keyboard;
     Mouse mouse;
+    Display display;
 
   private:
     using Clock = InputQueue::Clock;
@@ -137,5 +139,6 @@ void AddMouseDriver(Exports &table);
 void AddDisplayDriver(Exports &table);
 void AddSoundDriver(Exports &table);
 void AddCommDriver(Exports &table);
+void AddTimerDriver(Exports &table);
 
 } // namespace neo3x

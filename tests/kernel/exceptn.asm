@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Functions for faults of the processor, set with INT 31h 0203h, as GDI sets
-; one for divisions by zero.
+; one for divisions by zero. And the other use that Windows makes of INT 31h.
 %define MODULE 'EXCEPTN'
 %include "ne.inc"
 %include "kernel.inc"
@@ -145,6 +145,19 @@ start:
     log " functions called", word [count]
 
     SET 0, [old + 2], [old]
+    ; Which DOS programs in memory want to know of Windows (INT 2Fh 160Bh in
+    ; real mode), as USER asks at its start
+    push ds
+    pop es
+    mov di, real_registers
+    mov ax, 0x0300
+    mov bx, 0x002f
+    xor cx, cx
+    int 0x31
+    CARRY "DOS programs in memory: failed"
+    log " first, offset", word [real_registers]
+    log " segment", word [real_registers + 0x22]
+
     note "end"
     mov ax, 0x4c00
     int 0x21
@@ -218,4 +231,8 @@ count: dw 0
 place: times 5 dw 0
 seen: times 6 dw 0
 after: times 3 dw 0
+real_registers:                 ; for INT 31h 0300h: 50 bytes, EAX at 1Ch
+    times 0x1c db 0
+    dd 0x160b
+    times 50 - 0x20 db 0
 MODULE_END

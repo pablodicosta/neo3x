@@ -1,0 +1,73 @@
+the local heap
+LocalAlloc: CX is AX
+LocalAlloc, fixed: CX is AX
+LocalAlloc, too much: CX is 0
+LocalReAlloc: CX is AX
+LocalReAlloc, too much: CX is 0
+LocalLock: CX is AX
+LocalLock again: CX is AX
+LocalLock, fixed: CX is AX
+LocalUnlock: CX is AX
+LocalUnlock again: CX is 0
+LocalSize: CX is AX
+LocalFlags: CX is AX
+the global heap
+GlobalAlloc: CX is AX
+GlobalAlloc, fixed: CX is AX
+GlobalAlloc, too much: CX is 0
+GlobalReAlloc: CX is AX
+GlobalReAlloc, too much: CX is 0
+GlobalLock: CX is DX
+GlobalUnlock: CX is 0
+GlobalFlags: CX is 0
+GlobalFree: CX is 0
+GlobalFree, fixed: CX is 0
+GlobalAlloc, discardable: CX is AX
+GlobalLock: CX is DX
+GlobalFlags: CX is AX
+GlobalUnlock: CX is 0
+GlobalLock, discarded: CX is 0
+GlobalFlags, discarded: CX is AX
+modules and resources
+GetExePtr: CX is AX
+GetModuleUsage: CX is AX
+GetModuleFileName: CX is AX
+LockResource: CX is 0
+FreeProcInstance: CX is AX
+DX after words
+GlobalFix, the selector: the same
+ its AX, the handle: the same
+GlobalUnfix, the selector: the same
+ its AX, the handle: the same
+GetTaskDS, the instance: the same
+GetExpWinVer DX=0000
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+LoadModule, a library DX=0000
+B starts
+B after InitTask
+B1
+LoadModule, the task: the same
+LoadModule, no file DX=0000
+ES after GetCodeInfo
+GetCodeInfo, the module: the same
+GetCodeInfo, no code=0000
+ its ES, the module: another
+expanded memory, for SHELL
+ AX=0000
+ BX=1234
+ CX=1234
+ DX=0000
+end
+B2
+B3, OldYield=FFFF
+B4, Yield=FFFF
+B ends
+LIBONE ends=0001

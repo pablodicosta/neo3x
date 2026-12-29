@@ -159,7 +159,20 @@ the session (100 functions were called 5 times or more): BX 24, CX 29, ES 33, an
 all but GetTaskQueueDS. Among them are those USER calls all the time:
 GetTaskQueueES, GetTaskQueueDS, WaitEvent, OldYield, GetCurrentTask, GetTaskDS,
 GetExeVersion, GetVersion. **neo3x keeps every register a function does not
-return something in,** which is always safe: a stub in C++ does so by itself.
+return something in:** a stub in C++ does so by itself.
+
+**Some functions leave their result in a second register too, and USER and GDI take it from
+there** (found in M5, program `results`). GDI tests CX with `JCXZ` after LocalAlloc, for example.
+
+| Functions | Also |
+|---|---|
+| LocalInit, LocalAlloc, LocalReAlloc, LocalLock, LocalUnlock, LocalSize, LocalFlags; GlobalAlloc, GlobalReAlloc, GlobalFree, GlobalUnlock, GlobalFlags, GlobalDosAlloc, GlobalDosFree; GetExePtr, GetCodeInfo, GetModuleUsage, GetModuleFileName, FreeProcInstance, SizeofResource | CX = AX |
+| GlobalLock, LockResource | CX = DX, the selector |
+| GlobalFix, GlobalUnfix | the handle in AX, the selector in DX. GDI's stroked fonts and DIBs use DX |
+| GetTaskDS | the instance in AX and DX. USER takes DX |
+| GetExpWinVer | DX = 0. USER tests it |
+| LoadModule | the new task in DX, 0 for a library or an error. MMSYSTEM uses it |
+| GetCodeInfo | the module in ES, where USER takes it from; ES is kept if there is no code at the address |
 
 ## When something goes wrong
 
@@ -325,12 +338,14 @@ Instructions that fault in ring 3, so neo3x serves them (docs/CPU.md):
 
 - **USER:** `CLI` and `STI` some 1,850 times each in the session, too few to cost
   time. For each program it sets the vector of the divide error (INT 21h 2500h).
-  One INT 31h 0300h.
+  One INT 31h 0300h: INT 2Fh 160Bh in real mode, which asks for programs of DOS that stay in memory. The
+  answer without any: no error, and ES:DI stays 0:0 (program `exceptn`).
 - **GDI:** INT 21h 50h and 62h (set and get the PSP), INT 31h 0202h and 0203h
   (a function for divisions by zero) once each: "Functions for faults" below.
 - **Programs and libraries:** many INT 21h functions directly, besides
   DOS3Call; INT 2Fh 1500h (CD-ROM drives) and INT 25h (absolute read) in File
-  Manager.
+  Manager. INT 25h and 26h leave the flags on the stack, 2 bytes that the program removes. neo3x
+  answers "drive not ready" (carry, AX = 8002h).
 - **Calculator:** INT 3Dh, some 400 times from 23 places: the `FWAIT` of the
   floating-point emulator. It stays an interrupt although the VM has a
   coprocessor. WIN87EM serves it: it sets the vectors 34h to 3Eh, and 75h.
@@ -438,6 +453,25 @@ modules it imports, by handle.
   the usual 20h; the exit value is FFFFh both times. UW has 4CFFh.
 - LogError and LogParamError return without a trace; AX is kept.
 
+### Thunks of MakeProcInstance
+
+A thunk is 8 bytes that belong to no module: `MOV AX, data segment` and `JMP FAR function`. GetCodeInfo and GetCodeHandle
+look through it, but only at the address where it starts, and answer for the function. GetExePtr of its selector is 0. USER's
+SetWindowsHook needs that to find the module of a hook (program `modules`).
+
+### Resources that come with the module
+
+A resource marked PRELOAD is read when its module is loaded. Only the first LoadResource then calls the function from
+SetResourceHandler, with that memory, whatever the type; later ones do not. USER's functions make pointers and icons fit the screen at that
+time (program `handler`).
+
+### The start and the end of a program
+
+- InitTask fills in the first 16 bytes of the data segment: what a program has there is lost.
+- A program's own module is removed last: the WEPs of its libraries run while it is still the running task.
+- A WEP that returns without removing its argument is accepted. Paintbrush's PBRUSH.DLL has such a one (library `LIBTWO` of
+  the program `modules`).
+
 ### Functions for faults
 
 INT 31h 0202h (BL: the number of the fault) gives in CX:DX the function that is called for it, and 0203h sets one.
@@ -501,6 +535,7 @@ All keep BX, CX and DX unless the table says so.
 | IsSharedSelector.345, IsWinOldApTask.158; SetWinDebugInfo.356; IsRomModule.323, IsRomFile.326, GetWinDebugInfo.355 | 2; 4; 6 | AX = 0 |
 | MemoryFreed.126, GetAppCompatFlags.354; LimitEmsPages.156 | 2; 4 | DX:AX = 0 |
 | GetFreeMemInfo.316 | 0 | DX:AX = -1 |
+| GetCurPID.157, which SHELL calls with 5 and 0 | 4 | DX:AX = 0 |
 | SetSwapAreaSize.106 | 2 | DX:AX = the request |
 | SwapRecording.204 | 2 | |
 | GetLpErrMode.99 | 0 | the address of a byte that is 0 |
@@ -529,8 +564,9 @@ called. neo3x (`src/kernel/windows.cpp`) does the same:
 
 - USER's SysErrorBox: the original shows faults, missing files and disk errors in a box. neo3x writes them to the
   standard error output, with more detail; the boxes come with the desktop.
-- UserRepaintDisable.500 of DISPLAY, which comes with the display driver (M5).
-- FinalUserInit loads the drivers of `[boot] drivers=` (MMSYSTEM.DLL). TIMER.DRV among them programs the hardware itself.
+- The original calls UserRepaintDisable.500 of DISPLAY around the end of a program. neo3x does not: its display driver never
+  asks for the screen to be drawn again.
+- The module table of the original gives the automatic data segment a least size with stack and heap; neo3x keeps the file's.
 - KbdRst.123, DoSignal.139 and CVWBreak.205, which only the original KEYBOARD.DRV imports; 151 and 344 for WINOLDAP.
 - INT 31h: programs' own calls, besides the functions for faults. It answers with an error, and neo3x says so.
 - What a program gets back from an empty drive, with and without SetErrorMode(1); it needs a drive A: first.

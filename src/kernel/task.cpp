@@ -273,12 +273,10 @@ Task *Kernel::AwaitTask()
         return next;
     guest.cpu.interrupts_enabled = true;
     TellUserIdle();
-    while (!(next = NextTask()))
-    {
-        if (!drivers->CanInterrupt())
-            return nullptr;
+    drivers->input->SetResting(true);
+    while (!(next = NextTask()) && drivers->CanInterrupt())
         drivers->Wait();
-    }
+    drivers->input->SetResting(false);
     return next;
 }
 
@@ -543,7 +541,8 @@ uint16_t SetTaskQueue(Kernel &kernel, uint16_t handle, uint16_t queue)
 uint16_t GetTaskQueue(Kernel &kernel, uint16_t handle) { return Field(kernel, handle, tdb::Queue); }
 void GetTaskQueueDs(Kernel &kernel) { Caller(kernel).ds = GetTaskQueue(kernel, 0); }
 void GetTaskQueueEs(Kernel &kernel) { Caller(kernel).es = GetTaskQueue(kernel, 0); }
-uint16_t GetTaskDs(Kernel &kernel) { return Field(kernel, 0, tdb::Instance); }
+// The instance; also in DX, where USER takes it from
+uint32_t GetTaskDs(Kernel &kernel) { return Field(kernel, 0, tdb::Instance) * 0x10001u; }
 
 // The first task of the list in DX
 uint32_t GetCurrentTask(Kernel &kernel)
@@ -745,7 +744,7 @@ void AddTaskFunctions(Exports &table)
     table.Add(37, "GETCURRENTPDB", GetCurrentPdb);
     table.Add(38, "SETTASKSIGNALPROC", SetTaskSignalProc);
     table.Add(51, "MAKEPROCINSTANCE", MakeProcInstance);
-    table.Add(52, "FREEPROCINSTANCE", FreeProcInstance);
+    table.AddAlsoInCx(52, "FREEPROCINSTANCE", FreeProcInstance);
     table.Add(55, "CATCH", Catch);
     table.Add(56, "THROW", Throw);
     table.Add(91, "INITTASK", InitTask);
