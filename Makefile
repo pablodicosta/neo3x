@@ -25,8 +25,10 @@ $(BUILD)/build.ninja:
 build: $(BUILD)/build.ninja
 	cmake --build $(BUILD)
 
+# Emptied, not removed: a shell may be in it.
 dist: build
-	rm -rf dist
+	mkdir -p dist
+	find dist -mindepth 1 -delete
 	cmake --install $(BUILD) --prefix dist --strip
 
 test: build
