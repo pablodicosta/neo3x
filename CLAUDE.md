@@ -29,9 +29,18 @@ user changes them.
 - No Microsoft files in the repository or in anything neo3x ships. What neo3x
   needs from Windows (driver resources, export tables) is read from the
   user's own files at setup time.
-- Windows 3.1 itself stays original: KRNL386, USER, GDI and the applications
-  run unmodified. neo3x replaces only what lies beneath them (DPMI, DOS, the
-  drivers).
+- neo3x rewrites the core of Windows 3.1 and keeps the rest original. KERNEL
+  (KRNL386), DOS and the drivers are neo3x's own code; USER, GDI, the other
+  libraries and the applications run unmodified from the user's disks. (A
+  library that only works on KRNL386's private tables, such as TOOLHELP, may
+  be rewritten too; docs/ARCHITECTURE.md names each one.)
+- neo3x runs Windows code directly on the processor, without CPU emulation.
+  QEMU is only for the installer and the reference VM.
+- Finding out how Windows works: published descriptions first, then behaviour
+  in the reference VM, then disassembly for what is still open, limited to how
+  USER, GDI and the programs use KERNEL. KRNL386 itself is never disassembled,
+  and leaked Microsoft source is never used. Write down facts in our own
+  words with their source (docs/KERNEL.md), never Microsoft code.
 - The user's media are read-only. The installer copies from them; the
   reference VM writes to a qcow2 layer, never to the disk it was given.
 - In an installed machine, neo3x changes only the files it generates and the

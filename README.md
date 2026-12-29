@@ -2,10 +2,10 @@
 
 Windows 3.1 on Linux x86-64 as an ordinary process.
 
-neo3x keeps all of Windows 3.1 original — KRNL386, USER, GDI, Program
-Manager, File Manager and the rest, from your own disks — and rewrites only
-what sits underneath it: the DPMI host, DOS (INT 21h) and the hardware
-drivers. The 16-bit protected-mode code runs directly on the processor.
+neo3x rewrites the core of Windows 3.1: the kernel (KRNL386), DOS and the
+hardware drivers. The rest stays original and comes from your own disks:
+USER, GDI, Program Manager, File Manager and the other programs. Their
+16-bit code runs directly on the processor, without emulation.
 
 It takes ideas and some code from [Neo98](https://github.com/horvath456/neo98),
 which runs Windows 98 programs on Linux; see [NOTICE](NOTICE).
@@ -16,8 +16,8 @@ milestone by milestone; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Building
 
-Needs Linux on x86-64, CMake, Ninja, a C++20 compiler, nasm, SDL2 and
-Unicorn; the installer needs Python 3, QEMU, mtools, nasm and tesseract.
+Needs Linux on x86-64, CMake, Ninja, a C++20 compiler, nasm and SDL2; the
+installer needs Python 3, QEMU, mtools, nasm and tesseract.
 
     make          # build into build/
     make test     # build and run the tests

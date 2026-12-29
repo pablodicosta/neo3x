@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // neo3x: Windows 3.1 on Linux x86-64 as an ordinary process. The original
-// KRNL386, USER and GDI run natively; neo3x provides DPMI, DOS and the
-// drivers underneath them. This is the start of the host; it grows with the
+// USER, GDI and programs run natively; KERNEL, DOS and the drivers underneath
+// them are neo3x's own. This is the start of the host; it grows with the
 // milestones in docs/ARCHITECTURE.md.
 #include <cstdio>
 #include <cstring>

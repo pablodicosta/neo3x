@@ -3,21 +3,25 @@
 
 ## Context
 
-neo3x runs Windows 3.1 natively on Linux. In 3.1, KRNL386, USER.EXE and GDI.EXE are ordinary 16-bit modules on top of documented driver interfaces (the Windows 3.1 DDK) plus DPMI and DOS.
+neo3x runs Windows 3.1 natively on Linux by **rewriting its core**:
+- **KERNEL** (KRNL386.EXE): the program loader, memory, tasks, files and settings;
+- **DOS** (INT 21h), for the programs that call it directly;
+- **the hardware drivers.**
 
-neo3x therefore keeps **all of Windows 3.1 original** and rewrites only what sits underneath it:
-- the DPMI host;
-- DOS (INT 21h);
-- the hardware drivers.
+Everything above the core stays original and comes from the user's disks: USER.EXE, GDI.EXE, the other libraries, the fonts and the programs.
 
-Windows itself thus stays as Microsoft shipped it: the only parts swapped are the drivers, and those differed from PC to PC anyway.
+**Why KERNEL is rewritten** (decided after M1; the first plan kept KRNL386 original):
+- Nothing is emulated. KRNL386 starts as a real-mode DOS program, which a 64-bit Linux process can't run natively; without it there is no real mode, no CPU emulator, and no full DPMI host.
+- neo3x itself loads programs, manages memory and switches tasks, instead of hosting a DOS machine that boots Windows.
+- The size is known. The 99 modules and programs of an installed Windows 3.1 (VGA, no network) import 168 of KERNEL's entries, 7 of them constants; USER and GDI import 120. Three are used only by WINOLDAP.MOD, which runs DOS programs and is out of scope.
 
 The approach and some code come from [Neo98](https://github.com/horvath456/neo98), which runs Windows 98 programs natively on Linux by rewriting the OS core; NOTICE lists what was adapted.
 
 **Decisions:**
-- Target Windows 3.1, running in **Standard mode**, so no WIN386/VxD layer is needed.
+- Target Windows 3.1. Programs see **Standard mode**, so no WIN386/VxD layer is needed.
+- KERNEL, DOS and the drivers are neo3x's own; USER, GDI and the programs stay original.
 - Linux x86-64 only; Mac is out of scope.
-- Native execution.
+- Native execution, no CPU emulation.
 - GPL-2.0-or-later.
 - The installer accepts three inputs:
   - a floppy image set;
@@ -35,29 +39,41 @@ The approach and some code come from [Neo98](https://github.com/horvath456/neo98
 - COMM, Terminal and networking;
 - printing;
 - 386 Enhanced mode and WfW 3.11;
-- seamless mode;
+- seamless mode (each program in its own Linux window), which would mean rewriting USER too;
 - host clipboard and file associations;
 - Mac.
 
 ## Architecture
 
 ```
-original (from the user's disks)   KRNL386.EXE  USER.EXE  GDI.EXE  PROGMAN/WINFILE/apps  fonts  COMMDLG/SHELL
+original (from the user's disks)   USER.EXE  GDI.EXE  PROGMAN/WINFILE/apps  fonts  COMMDLG/SHELL
 ---------------------------------------------------------------------------------------------------------------
-neo3x 16-bit stubs (generated NE)  NEO3XDSP.DRV  NEO3XKBD.DRV  NEO3XMOU.DRV  NEO3XSYS.DRV  NEO3XSND.DRV  NEO3XCOM.DRV
-neo3x host (C++, one process)      native 16-bit CPU | real-mode via Unicorn | DPMI 0.9 host | INT 21h/2Fh/BIOS HLE
+neo3x 16-bit stubs                 KERNEL  |  display, keyboard, mouse, system, sound and comm drivers
+neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, tasks, files | INT 21h/2Fh
                                    display rasterizer | keyboard/mouse/timer | SDL2 window + event loop
 ```
 
 **Execution model:**
 - Win3.1 is one cooperative guest thread.
-- Protected-mode code runs **natively**: LDT descriptors via `modify_ldt`, ring 3.
-- `INT n`, `CLI`/`STI` and `HLT`, plus #GP/#NP/#SS faults, arrive as signals. The host decodes them and either serves them itself (DPMI, DOS, driver calls) or passes them to the guest's DPMI exception handlers. #NP is required for Win3.1's discardable segments.
-- The few real-mode instructions (KRNL386's MZ bootstrap before the DPMI mode switch) run in **Unicorn**, mapped over the same guest memory.
+- All guest code is 16-bit protected-mode code and runs **natively**: LDT descriptors via `modify_ldt`, ring 3. There is no real mode.
+- `INT n`, `CLI`/`STI` and `HLT`, plus #GP/#NP/#SS faults, arrive as signals. The host decodes them and serves them: KERNEL and driver calls, DOS, faults.
+- #NP means that code touched a segment that isn't loaded or was discarded: KERNEL loads it and the instruction runs again.
+
+**KERNEL:**
+- A built-in module of the host. The loader connects each import of KERNEL to a 16-bit trap stub, and a C++ function serves it (the same mechanism as the drivers, below). Names and ordinals are read from the user's KRNL386.EXE, which is otherwise not used.
+- **Loader:** NE programs and DLLs, imports by name and ordinal, segments loaded on demand, floating-point fixups, resources.
+- **Memory:** the global heap (each block a selector; movable and discardable blocks) and the local heaps, which live inside the programs' own data segments in KRNL386's format, because programs reach into them.
+- **Tasks:** cooperative. A task runs until it waits or yields; the scheduler then picks the next one.
+- **Files and settings:** directly on the host folder that is C:, with 8.3 names; the .INI functions.
+- **Private interface:** USER and GDI also use undocumented KERNEL functions (`SetTaskQueue`, `SetTaskSignalProc`, `ExitKernel`, ...) and may read its task and module tables directly. Whatever they read must have KRNL386's layout; the rest is neo3x's own.
+- **Sources:** the SDK and DDK documentation, published descriptions, GPL code from Neo98's own 16-bit KERNEL, and the behaviour measured in the reference VM. No Microsoft code is copied.
+- **TOOLHELP.DLL** exists to read KRNL386's private tables, so it is expected to need rewriting too; M2 checks this.
+- **DPMI:** only the INT 31h calls that original modules or programs make themselves, as measured. WIN.COM, DOSX.EXE and the DPMI host they need are not used.
 
 **Guest memory:**
 - A fixed region below 4 GB is reserved, e.g. 64 MB at host `0x10000000`. That address is guest linear 0.
 - Every descriptor base is `mem_base + guest_linear`, as in dosemu2. This is needed because `vm.mmap_min_addr` forbids mapping host page 0.
+- The first megabyte holds only what programs can still see of the PC: the BIOS data (`__0040H`), the segments behind KERNEL's other fixed selectors, and `GlobalDosAlloc` blocks.
 
 **Threads, input and timers (no preemptive scheduling; Win3.1 switches tasks itself):**
 - **Two host threads.**
@@ -71,7 +87,7 @@ neo3x host (C++, one process)      native 16-bit CPU | real-mode via Unicorn | D
 - **Interrupt delivery** (timer callbacks and input events alike):
   - Delivered only when the guest's virtual IF = 1 and no host call is in progress.
   - Otherwise it stays pending until `STI`, the next trap or an idle call.
-- **Idle:** Win3.1's idle calls (INT 2Fh 1680h/1689h) block the guest thread until input arrives or the next timer is due.
+- **Idle:** when no task can run, KERNEL's scheduler blocks the guest thread until input arrives or the next timer is due.
 
 **Drivers:**
 - Each neo3x driver is a generated NE DLL. Its exports have the same names and ordinals as the original driver, and each export is just a trap stub: `INT E0h` + `dw id`.
@@ -85,18 +101,18 @@ neo3x host (C++, one process)      native 16-bit CPU | real-mode via Unicorn | D
 - The screen surface lives in guest memory; the host presents it with SDL.
 - Advertised capabilities stay minimal (polylines, scanlines, rectangles, raster fonts), so GDI simulates curves and polygons itself and rasterizes TrueType.
 
-## Repo layout (CMake, C++20, SDL2, Unicorn, nasm; Python 3 installer)
+## Repo layout (CMake, C++20, SDL2, nasm; Python 3 installer)
 
 - `COPYING` (GPL-2.0), `NOTICE` (credits for adapted code)
 - `setup/`: `neo3x_setup.py` (CLI), `media.py` (detects image set, contents folder or installed folder), `fat.py` (mtools), `freedos.py` (boot floppies), `shh.py` (SETUP.SHH writer), `qemu.py`, `toolkit.py` and `toolkit.json` (the FreeDOS files, pinned by URL and SHA-256)
-- `src/cpu/`: `bridge.S`, `native_cpu.cpp` (enter/leave 16-bit PM, signals, virtual IF), `ldt.cpp`, `realmode.cpp` (Unicorn), `memory.cpp` (guest linear space)
-- `src/dpmi/`: `dpmi.cpp` (INT 31h 0000–000C, 0100–0102, 0200–0205, 0300–0305, 0400, 0500–0503, 0600–0703 no-ops, 0900–0902), `int2f.cpp` (1600h, 1680h, 1687h, 1689h, 168Ah → absent)
-- `src/dos/`: `dos.cpp` (INT 21h), `files.cpp` (host folder as C:, 8.3 names, case-insensitive), `process.cpp` (PSP, environment, DOS memory arena), `bios.cpp` (INT 11h/12h/1Ah)
+- `src/cpu/`: `bridge.S`, `native_cpu.cpp` (enter/leave 16-bit PM, signals, virtual IF), `ldt.cpp`, `memory.cpp` (guest linear space), `gate.cpp` (trap stubs and the dispatch to C++)
+- `src/kernel/`: `loader.cpp` (NE modules, imports, segments), `global_heap.cpp`, `local_heap.cpp`, `task.cpp` (tasks and the scheduler), `resource.cpp`, `profile.cpp` (.INI files), `atom.cpp`, `strings.cpp`, `entries.cpp` (ordinal to function)
+- `src/dos/`: `dos.cpp` (INT 21h for programs), `files.cpp` (host folder as C:, 8.3 names, case-insensitive; shared with KERNEL), `psp.cpp` (PSP and environment), `int2f.cpp` and `int31.cpp` (the few calls programs make)
 - `src/drivers/`: `display.cpp`, `raster.cpp` (ROP3, patterns, lines, text), `keyboard.cpp` (US layout), `mouse.cpp`, `system.cpp` (timers), `stubs.cpp` (SOUND, COMM: "not present")
 - `tools/make_ne_driver.py`: generates the stub DLLs from `drivers/*.def` plus an original's entry table and resources
 - `src/host/`: `main.cpp` (`neo3x --machine DIR [--headless --screenshot F --input-script F --trace]`), `window.cpp`, `loop.cpp`
 - `tests/`: nasm fixtures, `run_tests.py`, golden images
-- `docs/`: `ARCHITECTURE.md`, `BOOT.md`, `DRIVERS.md`
+- `docs/`: `ARCHITECTURE.md`, `INSTALLER.md`, `KERNEL.md` (what USER, GDI and the programs need of KERNEL), `DRIVERS.md`
 
 ## Milestones
 
@@ -110,16 +126,18 @@ neo3x host (C++, one process)      native 16-bit CPU | real-mode via Unicorn | D
    - Extract `C:\WINDOWS` into `<machine>/drive_c`. (Generating the neo3x drivers there and patching `SYSTEM.INI [boot]` moved to M4, when the drivers exist.)
    - Done: see docs/INSTALLER.md.
    - Keep the QEMU disk image as the **reference VM**: real Win3.1 under `WIN /S`, used to measure the answers neo3x must give.
-3. **M2 CPU and DPMI core:**
-   - Native 16-bit PM entry and exit, the signal path, the LDT, virtual IF, Unicorn real mode and the mode switch at INT 2Fh 1687h.
-   - Exit criterion: nasm fixtures pass. They start in real mode, switch modes, allocate descriptors and memory, raise #GP and #NP into a 0203h handler, and exit through INT 21h 4Ch.
-4. **M3 DOS and kernel boot:**
-   - INT 21h subset: files, find first/next, directories, IOCTL basics, memory 48h/49h/4Ah, PSP/environment, version, vectors, date/time, drive info, 4Ch. Plus INT 2Fh and the BIOS bits.
-   - Load KRNL386.EXE as a DOS program and run it.
-   - Exit criterion: the trace shows KERNEL opening `SYSTEM.INI` and `system.drv`.
-   - Measure the answers Standard mode (DOSX) gives in the reference VM, with fixture programs and `int_trace`.
+3. **M2 Native CPU core, and what the originals need of KERNEL:**
+   - Native 16-bit PM entry and exit, the signal path, the LDT, virtual IF, and the trap stubs with their dispatch to C++.
+   - In the reference VM, measure what USER and GDI take from KERNEL besides the functions they import: which of its tables they read or write, what they expect in registers and memory when they are started, and in which order modules are loaded. Published descriptions first, then behaviour in the VM, then disassembly of USER's and GDI's side for what is still open. docs/KERNEL.md has the method, the first survey and the open questions; complete it.
+   - Exit criterion: nasm fixtures pass. They run 16-bit code in several segments, call C++ through a stub and return, touch a not-present segment that the host then supplies, and raise a #GP that the host reports. docs/KERNEL.md lists the private interface.
+   - **Decision point:** if USER and GDI turn out to depend on KRNL386's internals too widely, stop and decide with the user before M3.
+4. **M3 KERNEL and DOS:**
+   - In this order: the loader; global and local memory; tasks; files, settings and resources; the small functions (atoms, strings, selectors); INT 21h for programs that call it directly.
+   - Test programs (NE files built from nasm sources) run both in the reference VM, on the original KRNL386, and in neo3x. Their results must be the same.
+   - Exit criterion: the test programs give the same results in both. They load a DLL, allocate, move and discard memory, switch between two tasks, and read and write files and .INI settings.
 5. **M4 Driver framework, SYSTEM, KEYBOARD and MOUSE:**
-   - The NE generator and the trap dispatch. The installer then generates the drivers into `drive_c` and patches `SYSTEM.INI [boot]` (display/keyboard/mouse/system/sound/comm.drv), keeping `SYSTEM.INI.ORIG` (moved here from M1).
+   - The NE generator for the driver files, on the trap stubs of M2. The installer then generates the drivers into `drive_c` and patches `SYSTEM.INI [boot]` (display/keyboard/mouse/system/sound/comm.drv), keeping `SYSTEM.INI.ORIG` (moved here from M1).
+   - To decide first: since neo3x now has its own loader, the drivers could be built-in modules like KERNEL. Then there would be no generated files and `SYSTEM.INI` would stay untouched.
    - Timers:
      - SYSTEM.DRV entry points: CreateSystemTimer/KillSystemTimer, Enable/DisableSystemTimers, GetSystemMsecCount, InquireSystem.
      - The guest-thread timer signal and the simulated interrupt frame (push the flags and return address, call the callback, return through a host gate, restore).
@@ -153,22 +171,23 @@ Rule for all of them: return **text** (OCR, logs, register bundles) rather than 
 4. **DOSBox-X MCP as a second reference.**
    - md0-code/DOSBoxXMCP is preferred: GPL-3.0, headless, guest memory and framebuffer, no desktop input. caiiiycuk/dosbox-x-mcp-server has no license file.
    - Install DOSBox-X and the server's companion hook; read the code first.
-   - Mount the installer's extracted `drive_c` as C: and run `WIN /S`, to cross-check M3's DOS/DPMI answers and to get framebuffer text and pixels for M5/M6 comparisons.
+   - Mount the installer's extracted `drive_c` as C: and run `WIN /S`, to cross-check M3's answers and to get framebuffer text and pixels for M5/M6 comparisons.
 
 Exit criterion for M0: `refvm.py launch` + `wait_for_text "Program Manager"` succeeds on the reference VM (after M1), and both third-party MCPs list their tools in `claude mcp list`.
 
 ## Risks to check first
 
 1. ~~**Win3.1 Setup under FreeDOS, including Setup's Standard-mode Windows phase.**~~ Works (M1): FreeDOS 1.4, Setup's own XMS manager, two questions answered from the screen (docs/INSTALLER.md).
-2. **Which kernel Standard mode loads on a 386** (expected: KRNL386), and what its bootstrap needs from DOSX. Trace this in the reference VM.
-3. **How Linux reports #NP and #SS** (SIGBUS?) and their error codes. Needed for discarded segments; check in M2.
-4. **PUSHF/POPF can't show the virtual IF.** Accepted, as in other DPMI hosts.
+2. **USER and GDI on another KERNEL.** They may depend on KRNL386's private tables, which their import lists don't show, and we found no project that has done this before. The first survey is encouraging (docs/KERNEL.md): neither module imports KERNEL's table of global variables, and the layout of the task database is published. Measured in M2, before KERNEL is written. Also check which kernel file Standard mode loads on a 386 (expected: KRNL386), so that the measurements look at the right one.
+3. **How Linux reports #NP and #SS** (SIGBUS?) and their error codes. Needed for segments that aren't loaded; check in M2.
+4. **PUSHF/POPF can't show the virtual IF.** Accepted, as DPMI hosts do.
 5. **Some Win3.1 code may assume ≤ 8 bpp.** Fallback: an 8-bit palette device.
 
 ## Verification
 
 - `make test`:
-  - nasm DPMI/DOS fixtures run natively;
+  - nasm CPU fixtures run natively;
+  - KERNEL and DOS test programs give the results recorded from the original KRNL386 in the reference VM;
   - NE generator round trip (re-parse the generated drivers, compare ordinals with the originals);
   - timer API fixture: a 16-bit test program creates a system timer, then spins on a flag that only its callback sets, making no calls; it must finish. A second fixture checks that a callback is held back while the virtual IF is 0;
   - rasterizer golden images (ROP3, patterns, lines, text).

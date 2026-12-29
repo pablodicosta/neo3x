@@ -24,7 +24,8 @@ folder (default `build/refvm`), which also keeps the snapshots.
     python3 -I tools/refvm.py quit
 
 `int-trace` lists the protected-mode software interrupts the guest makes, with
-their registers: what Windows asks of DOS and of the DPMI host. QEMU logs
+their registers: what the original KRNL386 and the programs ask of DOS and of
+the DPMI host. QEMU logs
 interrupts only in protected mode, and only the entry; the answers come from
 a breakpoint after the `INT` (kmcp, below) or from a fixture program.
 
@@ -64,8 +65,8 @@ memory with `process_vm_readv`, so it starts DOSBox-X itself (Yama
 DOSBox-X built with the patches in its `src/companion/`: built from the tag
 `dosbox-x-v2026.07.02` at `~/src/devtools/dosbox-x`.
 
-Use: mount the installer's `drive_c` as C:, run `WIN /S`, and compare DOS and
-DPMI answers, frames and pixels with neo3x.
+Use: mount the installer's `drive_c` as C:, run `WIN /S`, and compare KERNEL
+and DOS answers, frames and pixels with neo3x.
 
 ## Copied code: `tools/check_duplicates.py`
 
