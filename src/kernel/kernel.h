@@ -27,6 +27,8 @@ namespace neo3x
 
 class Settings;
 
+std::string Hex(unsigned value); // "0588h"
+
 class Kernel
 {
   public:
@@ -81,17 +83,30 @@ class Kernel
     uint16_t exit_code = 0;
     // Where a fault at this address goes on, from its module's `__GP`; or 0.
     uint16_t RecoveryOffset(uint16_t code_selector, uint16_t offset) const;
-    void Report(const std::string &text) const;
     uint16_t environment = 0; // the selector of the one all tasks share
     uint32_t file_change_function = 0;
     uint16_t file_change_task = 0; // who gave that function
     void TellFileChange(uint16_t dos_function, const std::string &path);
+
+    // --- messages for the user, on stderr (messages.cpp)
+
+    void Report(const std::string &text) const;
+    std::string ProgramName() const; // of the running task
+    // "TASKB.EXE, segment 1 at 0588h"
+    std::string PlaceOf(uint16_t code_selector, uint16_t offset) const;
+    // The running program, and the place in guest.cpu.registers
+    std::string CallerPlace() const;
+    void ReportMissingFunction(const std::string &function) const;
+    void ReportNotLoaded(const std::string &name) const;
+    // Why the last Load, Start or LoadSegment failed: "it needs ...", "there is no ..."
+    std::string load_failure;
 
     // --- modules (loader.cpp)
 
     std::vector<std::unique_ptr<Module>> modules; // in the order they were loaded; KERNEL first
     uint8_t *Table(const Module &module) const { return guest.memory.At(heap.Find(module.handle)->address); }
     uint8_t *SegmentEntry(const Module &module, unsigned number) const;
+    unsigned SegmentNumber(const Module &module, uint16_t selector) const; // 0: none of its
     Module *FindModule(std::string_view name) const;
     Module *FindFile(std::string_view name) const;
     // Of its handle, an instance, or any segment of it
@@ -115,6 +130,7 @@ class Kernel
     uint16_t NewInstance(Module &module);
     void CallExitFunction(Module &module, uint16_t reason, bool own_stack);
     std::string SearchFile(std::string_view name, DosError &error) const;
+    std::vector<std::string> SearchFolders() const; // where a name without a folder is looked for
 
     // --- tasks (task.cpp)
 
@@ -170,6 +186,15 @@ class Kernel
     bool Fault(const Event &event);
     bool SegmentMissing(uint16_t selector);
     void MirrorPlace() const;
+
+    void ReportFault(const Event &event) const;
+    std::string EveryTaskWaits() const;
+    std::string WhyNotFound(std::string_view name, DosError error) const;
+    std::string WhyLibraryMissing(const std::string &name) const;
+    std::string SearchedFolders() const;
+    // Keep the reason; return the error, or false.
+    uint16_t LoadFails(uint16_t error, std::string why);
+    bool SegmentFails(unsigned number, const std::string &why);
 
     Module *AddModule(const std::string &path, std::vector<uint8_t> file, uint16_t &error);
     uint16_t AddWithImports(const std::string &path, Module *&module, std::vector<Module *> &added);

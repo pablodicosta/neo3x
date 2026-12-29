@@ -26,6 +26,13 @@ void Usage(std::FILE *out)
                  "                  it can, to find code that keeps an old address\n");
 }
 
+int WrongUsage(const std::string &what)
+{
+    std::fprintf(stderr, "neo3x: %s\n\n", what.c_str());
+    Usage(stderr);
+    return 2;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -47,25 +54,24 @@ int main(int argc, char **argv)
         }
         if (option == "--move-memory")
             move_memory = true;
-        else if (i + 1 < argc && option == "--machine")
-            machine = argv[++i];
-        else if (i + 1 < argc && option == "--program")
-            program = argv[++i];
-        else
+        else if (option == "--machine" || option == "--program")
         {
-            Usage(stderr);
-            return 2;
+            if (i + 1 == argc)
+                return WrongUsage(option + " needs a value after it");
+            (option == "--machine" ? machine : program) = argv[++i];
         }
+        else
+            return WrongUsage("there is no option " + option);
     }
-    if (machine.empty() || program.empty())
-    {
-        Usage(stderr);
-        return 2;
-    }
+    if (machine.empty())
+        return WrongUsage("--machine DIR is missing: the machine to run");
+    if (program.empty())
+        return WrongUsage("--program PATH is missing: the desktop does not start yet, only single programs do");
     const std::filesystem::path drive_c = std::filesystem::path(machine) / "drive_c";
     if (!std::filesystem::is_directory(drive_c))
     {
-        std::fprintf(stderr, "neo3x: %s is not a machine: it has no drive_c\n", machine.c_str());
+        std::fprintf(stderr, "neo3x: %s is not a machine: %s. setup/neo3x_setup.py makes machines.\n", machine.c_str(),
+                     std::filesystem::exists(machine) ? "it has no folder drive_c" : "there is no such folder");
         return 2;
     }
     neo3x::Kernel kernel(drive_c);
@@ -74,6 +80,9 @@ int main(int argc, char **argv)
     if (!kernel.Run(program, error))
     {
         std::fprintf(stderr, "neo3x: %s\n", error.c_str());
+        // A shell removes the \ of a path that is not in quotes.
+        if (program.find('\\') == std::string::npos && program.find_first_of(":/") != std::string::npos)
+            std::fprintf(stderr, "       Write the path as Windows sees it, in single quotes, for example 'C:\\WINDOWS\\CALC.EXE'\n");
         return 1;
     }
     return 0;

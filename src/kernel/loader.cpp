@@ -18,9 +18,10 @@ namespace
 {
 
 constexpr uint16_t SmallestStack = 0x1400;
-constexpr unsigned ErrorsInFile = 0x2000; // of the module's flags
-constexpr uint32_t WholeSegment = 0x10000;                 // which a size of 0 stands for
-constexpr unsigned UndefinedFunction = 120;                // KERNEL's UndefDynlink
+constexpr unsigned ErrorsInFile = 0x2000;   // of the module's flags
+constexpr uint32_t WholeSegment = 0x10000;  // which a size of 0 stands for
+constexpr unsigned UndefinedFunction = 120; // KERNEL's UndefDynlink
+constexpr const char *NoMemory = "there is not enough memory";
 
 // Reads a file's tables; what lies outside the file is 0.
 class Reader
@@ -126,7 +127,49 @@ uint16_t CheckFile(const Reader &file)
     return 0;
 }
 
+// Why CheckFile refuses it
+std::string WhyRefused(const Reader &file)
+{
+    if (file.Word(0) != 0x5a4d)
+        return "it is not a Windows program";
+    switch (file.Word(0x18) < 0x40 ? 0 : file.Word(file.Header()))
+    {
+    case 0x454e:
+        return file.Word(file.Header() + table::Flags) & ErrorsInFile
+                   ? "it is marked as faulty by the linker that made it"
+                   : "it was made for a Windows older than neo3x supports";
+    case 0x4550:
+        return "it is a program for 32-bit Windows, not for Windows 3.1";
+    case 0x454c:
+    case 0x584c:
+        return "it is a virtual device driver or a program for OS/2, not for Windows 3.1";
+    default:
+        return "it is a DOS program, and neo3x runs only Windows programs";
+    }
+}
+
 } // namespace
+
+uint16_t Kernel::LoadFails(uint16_t error, std::string why)
+{
+    load_failure = std::move(why);
+    return error;
+}
+
+bool Kernel::SegmentFails(unsigned number, const std::string &why)
+{
+    load_failure = "its segment " + std::to_string(number) + " cannot be loaded: " + why;
+    return false;
+}
+
+unsigned Kernel::SegmentNumber(const Module &module, uint16_t selector) const
+{
+    const GlobalHeap::Block *block = heap.Find(selector);
+    for (unsigned number = 1; const uint8_t *entry = block ? SegmentEntry(module, number) : nullptr; ++number)
+        if (Load16(entry + table::Handle) == block->Handle())
+            return number;
+    return 0;
+}
 
 uint8_t *Kernel::SegmentEntry(const Module &module, unsigned number) const
 {
@@ -217,7 +260,10 @@ Module *Kernel::AddModule(const std::string &path, std::vector<uint8_t> bytes, u
     module->file = std::move(bytes);
     const Reader file(module->file);
     if ((error = CheckFile(file)))
+    {
+        load_failure = WhyRefused(file);
         return nullptr;
+    }
     const size_t header = file.Header();
     const auto offset = [&](unsigned field) { return file.Word(header + field); };
     const unsigned flags = offset(table::Flags), segments = offset(table::SegmentCount),
@@ -268,7 +314,7 @@ Module *Kernel::AddModule(const std::string &path, std::vector<uint8_t> bytes, u
     GlobalHeap::Block *block = memory.size() < WholeSegment ? heap.Allocate(uint32_t(memory.size()), 0, 0) : nullptr;
     if (!block)
     {
-        error = OutOfMemory;
+        error = LoadFails(OutOfMemory, memory.size() < WholeSegment ? NoMemory : "its tables are larger than 64 KB");
         return nullptr;
     }
     std::copy(memory.begin(), memory.end(), heap.Data(*block));
@@ -298,7 +344,7 @@ void Kernel::AllocateSegments(Module &module, uint16_t &error)
                                                          : heap.AllocateCode(0, memory, module.handle);
         if (!block)
         {
-            error = OutOfMemory;
+            error = LoadFails(OutOfMemory, NoMemory);
             return;
         }
         uint8_t *const entry = SegmentEntry(module, number);
@@ -317,8 +363,10 @@ bool Kernel::Relocate(Module &module, unsigned number, uint8_t *data, uint32_t s
     if (!sector)
         return true;
     const size_t from = FileOffset(file, sector);
-    if (from + length > module.file.size() || length > size)
-        return false;
+    if (from + length > module.file.size())
+        return SegmentFails(number, "the file ends before it does");
+    if (length > size)
+        return SegmentFails(number, "it is larger than its place in memory");
     std::copy_n(module.file.begin() + long(from), length, data);
     if (!(flags & table::HasRelocations))
         return true;
@@ -333,8 +381,9 @@ bool Kernel::Relocate(Module &module, unsigned number, uint8_t *data, uint32_t s
                        second = file.Word(record + 6);
         unsigned at = file.Word(record + 2);
         if (at + 2 > size)
-            return false;
+            return SegmentFails(number, "a relocation lies outside it");
         uint32_t value = 0;
+        std::string wanted;
         if ((target & KindMask) == FloatingPoint)
         {
             // FWAIT and an instruction of the coprocessor: there is one, so the
@@ -351,19 +400,20 @@ bool Kernel::Relocate(Module &module, unsigned number, uint8_t *data, uint32_t s
             value = (first & 0xff) == 0xff ? EntryPoint(module, second)
                     : segment              ? FarPointer(uint16_t(Load16(segment + table::Handle) | 1), second)
                                            : 0;
+            wanted = "its own segment " + std::to_string(first & 0xff) + " or function " + std::to_string(second);
         }
         else if (first && first <= module.imports.size())
         {
             const Module &from_module = *module.imports[first - 1];
             const size_t name = file.Header() + file.Word(file.Header() + table::ImportedNames) + second;
-            value = (target & KindMask) == ByOrdinal ? EntryPoint(from_module, second)
-                                                     : EntryPoint(from_module, file.Name(name));
+            const bool by_ordinal = (target & KindMask) == ByOrdinal;
+            value = by_ordinal ? EntryPoint(from_module, second) : EntryPoint(from_module, file.Name(name));
+            wanted = "the function " + (by_ordinal ? std::to_string(second) : file.Name(name)) + " of " + from_module.path;
         }
         if (!value)
         {
-            const bool imported = first && first <= module.imports.size() && (target & KindMask) != Internal;
-            Report(module.path + " needs " + (imported ? module.imports[first - 1]->name : module.name) + "." +
-                   std::to_string(second) + ", which is not there");
+            Report(module.path + " needs " + (wanted.empty() ? "a library that it does not name" : wanted) +
+                   ", which is not there; a program that calls it will be ended");
             value = EntryPoint(*modules.front(), UndefinedFunction);
         }
         const auto add = [&](unsigned place, unsigned word) {
@@ -379,7 +429,7 @@ bool Kernel::Relocate(Module &module, unsigned number, uint8_t *data, uint32_t s
             else if (address == Offset || address == Far)
                 add(at, value & 0xffff);
             else
-                return false;
+                return SegmentFails(number, "it has a relocation of an unknown kind");
             if (address == Far)
                 add(at + 2, value >> 16);
             if (target & Additive || next == 0xffff)
@@ -422,7 +472,7 @@ bool Kernel::LoadSegment(Module &module, unsigned number)
     const uint32_t bytes = std::max(size(Load16(entry + table::Room)),
                                     Load16(entry + table::Sector) ? size(Load16(entry + table::Length)) : 0);
     if (!block || !heap.Resize(*block, bytes, true))
-        return false;
+        return SegmentFails(number, NoMemory);
     uint8_t *const data = heap.Data(*block);
     if (!Relocate(module, number, data, block->size))
         return false;
@@ -450,7 +500,7 @@ uint16_t Kernel::NewInstance(Module &module)
                                              GlobalHeap::ZeroInit | (moveable ? unsigned(GlobalHeap::Moveable) : 0u),
                                              module.handle);
     if (!block)
-        return 0;
+        return LoadFails(0, NoMemory);
     block->kind = 4;
     uint8_t *const own = SegmentEntry(module, number);
     Store16(own + table::Handle, block->Handle());
@@ -471,12 +521,7 @@ std::string Kernel::SearchFile(std::string_view name, DosError &error) const
     error = exists(full);
     if (!error || name.find_first_of("\\/:") != std::string_view::npos)
         return error ? "" : full;
-    // Then Windows' directories and that of the program. (PATH has only
-    // C:\WINDOWS.)
-    std::vector<std::string> directories = {WindowsDirectory, SystemDirectory};
-    if (current)
-        directories.push_back(current->module->path.substr(0, current->module->path.rfind('\\')));
-    for (const std::string &directory : directories)
+    for (const std::string &directory : SearchFolders())
     {
         full = directory + full.substr(full.rfind('\\'));
         if (!exists(full))
@@ -487,6 +532,20 @@ std::string Kernel::SearchFile(std::string_view name, DosError &error) const
     }
     error = FileNotFound;
     return "";
+}
+
+// Windows' folders and that of the program. (PATH has only C:\WINDOWS.)
+std::vector<std::string> Kernel::SearchFolders() const
+{
+    std::vector<std::string> folders = {WindowsDirectory, SystemDirectory};
+    if (current)
+    {
+        const std::string &path = current->module->path;
+        const std::string own = path.substr(0, path.rfind('\\'));
+        if (std::find(folders.begin(), folders.end(), own) == folders.end())
+            folders.push_back(own);
+    }
+    return folders;
 }
 
 // A module and what it imports, not yet connected.
@@ -511,11 +570,10 @@ uint16_t Kernel::AddWithImports(const std::string &path, Module *&module, std::v
         {
             DosError missing;
             const std::string library = SearchFile(name + ".DLL", missing);
-            if (missing || AddWithImports(library, imported, added))
-            {
-                Report(module->path + " needs " + name + ".DLL, which cannot be loaded");
-                return FileNotFound;
-            }
+            if (missing)
+                return LoadFails(FileNotFound, WhyLibraryMissing(name));
+            if (AddWithImports(library, imported, added))
+                return LoadFails(FileNotFound, "it needs " + library + ", which cannot be loaded: " + load_failure);
         }
         module->imports.push_back(imported);
         Store16(Table(*module) + Load16(Table(*module) + table::Imports) + i * 2, imported->handle);
@@ -536,8 +594,10 @@ std::vector<Module *> Kernel::Closure(Module &module) const
 
 uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&module, std::vector<Module *> &to_start)
 {
+    static constexpr const char *a_program = "it is a program, not a library";
+    load_failure.clear();
     if (name.empty())
-        return FileNotFound;
+        return LoadFails(FileNotFound, "it has no name");
     module = FindFile(name);
     if (!module)
     {
@@ -551,19 +611,19 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
         DosError missing;
         const std::string path = SearchFile(name, missing);
         if (missing)
-            return missing;
+            return LoadFails(missing, WhyNotFound(name, missing));
         std::filesystem::path host;
         dos.files.Locate(path, host);
         const std::vector<uint8_t> bytes = ReadFile(host);
         const Reader file(bytes);
         if ((error = CheckFile(file)))
-            return error;
+            return LoadFails(error, WhyRefused(file));
         if (only_library && !(file.Word(file.Header() + table::Flags) & table::IsLibrary))
-            return IsProgram;
+            return LoadFails(IsProgram, a_program);
         error = AddWithImports(path, module, added);
     }
     else if (only_library && !module->library)
-        return IsProgram;
+        return LoadFails(IsProgram, a_program);
     for (Module *one : added)
     {
         if (error)
@@ -621,8 +681,12 @@ bool Kernel::Start(const std::vector<Module *> &to_start)
         Registers::Low(entry.edi, instance);
         Registers::Low(entry.esi, 0);
         const uint32_t start = FarPointer(uint16_t(Load16(segment + table::Handle) | 1), Load16(header + table::StartIp));
+        load_failure = module->path + " was ended while it started"; // if the call does not return
         if (!uint16_t(CallGuest(start, entry, {})))
+        {
+            load_failure = module->path + " refused to start";
             return false;
+        }
     }
     return true;
 }

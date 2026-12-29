@@ -14,7 +14,7 @@ ROOT = HERE.parent.parent
 PROGRAMS = ("start", "memory", "local", "strings", "files", "settings", "modules", "resource", "tasks", "errors",
             "small", "faults", "ending")
 LIBRARIES = ("libone", "libtwo", "libbad", "libmiss", "penwin")
-OTHER_PROGRAMS = ("taskb", "waits")
+OTHER_PROGRAMS = ("taskb", "waits", "broken")
 NEO3X = pathlib.Path(os.environ.get("NEO3X_BINARY") or ROOT / "build/neo3x")
 
 

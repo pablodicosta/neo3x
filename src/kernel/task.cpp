@@ -210,7 +210,10 @@ void Kernel::InitTask(Registers &r)
     std::vector<Module *> to_start;
     to_start.swap(current->to_start);
     if (!Start(to_start))
+    {
+        Report(ProgramName() + " was ended at its start: " + load_failure);
         Exit(0xf0);
+    }
     if (uint8_t *data = guest.At(FarPointer(r.ds, 0), 16))
     {
         const auto limit = uint16_t(r.sp() - r.bx() + StackReserve);
@@ -290,7 +293,7 @@ void Kernel::Yield(bool wait)
     if (!next)
     {
         // Until there are drivers, nothing can wake a task but another one.
-        failure = "every task waits for an event";
+        failure = EveryTaskWaits();
         ExitKernel(0);
     }
     if (next != current)
@@ -369,7 +372,7 @@ void Kernel::EndTask(Task &task, uint16_t exit_value)
     Task *next = NextTask();
     if (!next)
     {
-        failure = "every task waits for an event";
+        failure = EveryTaskWaits();
         ExitWindows();
     }
     current = &task; // whose context the switch leaves for good

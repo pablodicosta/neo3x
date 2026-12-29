@@ -70,7 +70,7 @@ void Kernel::EnterHandler(uint32_t handler)
     uint8_t *const stack = guest.At(FarPointer(r.ss, uint16_t(r.sp() - 6)), 6);
     if (!stack)
     {
-        Report("no stack for an interrupt");
+        Report(CallerPlace() + " was ended: its stack has no room for an interrupt");
         Exit(0xff);
     }
     Store16(stack, r.ip());
@@ -106,7 +106,7 @@ void Kernel::DefaultInterrupt(unsigned number, Registers &r)
             Registers::Low(r.ebx, 0);
         break;
     case 0x31: // no DPMI functions yet
-        Report("INT 31h function " + std::to_string(r.ax()) + " is missing");
+        ReportMissingFunction("INT 31h (DPMI) function " + Hex(r.ax()));
         Registers::Low(r.eax, 0x8001);
         r.eflags |= Registers::Carry;
         break;
@@ -162,11 +162,7 @@ void Kernel::DosCall(Registers &r, bool tell)
     const uint32_t name_at = FarPointer(r.ds, ax >> 8 == 0x6c ? uint16_t(r.esi) : r.dx());
     const Place place = dos.current->place;
     if (!dos.Interrupt(r))
-    {
-        char text[60];
-        std::snprintf(text, sizeof text, "INT 21h function %04X is missing", ax);
-        Report(text);
-    }
+        ReportMissingFunction("INT 21h (DOS) function " + Hex(ax));
     MirrorPlace();
     if (!tell || r.eflags & Registers::Carry || !guest.ReadString(name_at, changed))
         return;

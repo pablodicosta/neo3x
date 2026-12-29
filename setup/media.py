@@ -79,7 +79,7 @@ def _check_setup_inf(merged):
             disks.append((number.strip(), fields[1], fields[2]))
     missing = [f"{label} (no file {marker.upper()})" for _, label, marker in disks if find(merged, marker) is None]
     if missing:
-        raise MediaError("missing: " + "; ".join(missing))
+        raise MediaError("these Windows 3.1 disks are missing: " + "; ".join(missing))
     return version, len(disks)
 
 

@@ -79,7 +79,9 @@ bool Ldt::Set(unsigned slot, const Segment &segment, std::string &error)
     d.useable = 1;
     if (!Write(d))
     {
-        error = std::string("modify_ldt: ") + std::strerror(errno);
+        error = std::string("Linux refused a segment for 16-bit code (modify_ldt): ") + std::strerror(errno);
+        if (errno == ENOSYS)
+            error += "; this kernel was built without CONFIG_MODIFY_LDT_SYSCALL";
         return false;
     }
     slots[slot] = {true, segment};

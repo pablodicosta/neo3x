@@ -122,7 +122,8 @@ bool Cpu::Initialize(std::string &error)
     };
     if (!(getauxval(AT_HWCAP2) & HWCAP2_FSGSBASE))
     {
-        error = "this processor or kernel has no FSGSBASE instructions";
+        error = "neo3x needs a processor with the FSGSBASE instructions (Intel Ivy Bridge, AMD Zen, or newer) "
+                "and Linux 5.11 or newer";
         return false;
     }
     // One page whose address has zeros in bits 16 to 31: bridge.S.
@@ -135,15 +136,15 @@ bool Cpu::Initialize(std::string &error)
                           MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
     }
     if (entry_page != wanted)
-        return fail("cannot map the entry stack");
+        return fail("cannot map the stack for the way into 16-bit code");
     signal_stack = mmap(nullptr, SignalStackSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (signal_stack == MAP_FAILED)
-        return fail("cannot map the signal stack");
+        return fail("cannot map the stack for signals");
     stack_t stack = {};
     stack.ss_sp = signal_stack;
     stack.ss_size = SignalStackSize;
     if (sigaltstack(&stack, nullptr))
-        return fail("sigaltstack");
+        return fail("cannot give signals their own stack (sigaltstack)");
     neo3x_guest_thread = uint64_t(syscall(SYS_gettid));
     for (int signal : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGSYS, BreakSignal()})
     {
@@ -152,13 +153,14 @@ bool Cpu::Initialize(std::string &error)
         action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
         sigemptyset(&action.sa_mask);
         if (sigaction(signal, &action, &previous[signal]))
-            return fail("sigaction");
+            return fail("cannot handle the signals of 16-bit code (sigaction)");
     }
     // INT 80h is Linux's 32-bit system call. From guest addresses it raises
     // SIGSYS instead, so that Windows code cannot reach the kernel by accident.
     if (prctl(PR_SET_SYSCALL_USER_DISPATCH, PR_SYS_DISPATCH_ON, FourGigabytes,
               std::numeric_limits<unsigned long>::max() - FourGigabytes, nullptr))
-        return fail("prctl(PR_SET_SYSCALL_USER_DISPATCH)");
+        return fail("cannot keep 16-bit code from making Linux system calls, which needs Linux 5.11 or newer "
+                    "(PR_SET_SYSCALL_USER_DISPATCH)");
     fpu.cwd = 0x37f;
     fpu.mxcsr = 0x1f80;
     initialized = true;

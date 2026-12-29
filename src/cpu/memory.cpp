@@ -17,7 +17,7 @@ bool GuestMemory::Create(std::string &error)
                        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
     if (block != wanted)
     {
-        error = std::string("cannot reserve the guest's memory: ") + std::strerror(errno);
+        error = std::string("cannot reserve 64 MB of memory at address 10000000h, where Windows' code has to be: ") + std::strerror(errno);
         return false;
     }
     created = true;

@@ -60,7 +60,7 @@ void NoHookDosCall(Kernel &kernel) { kernel.DosCall(Caller(kernel), false); }
 
 void FatalExit(Kernel &kernel, uint16_t code)
 {
-    kernel.Report("FatalExit " + std::to_string(code));
+    kernel.Report(kernel.CallerPlace() + " ended itself: it called FatalExit with the code " + std::to_string(code));
     kernel.Exit(0xff);
 }
 
@@ -68,14 +68,14 @@ void FatalAppExit(Kernel &kernel, uint16_t, uint32_t text)
 {
     std::string message;
     kernel.guest.ReadString(text, message);
-    kernel.Report((kernel.current ? kernel.current->module->name : "") + ": " + message);
+    kernel.Report(kernel.ProgramName() + " ended itself with this message: " + message);
     kernel.Exit(0xff);
 }
 
 // Where imports of functions that do not exist lead
 void UndefinedFunction(Kernel &kernel)
 {
-    kernel.Report("a call to a function that is not there");
+    kernel.Report(kernel.CallerPlace() + " was ended: it called a function that was missing when it was loaded");
     kernel.Exit(0xff);
 }
 
@@ -83,7 +83,7 @@ void OutputDebugString(Kernel &kernel, uint32_t text)
 {
     std::string message;
     if (kernel.guest.ReadString(text, message))
-        kernel.Report(message);
+        kernel.Report(kernel.ProgramName() + " says: " + message);
 }
 
 // The debugging KERNEL shows these; ours, like the ordinary one, does nothing.

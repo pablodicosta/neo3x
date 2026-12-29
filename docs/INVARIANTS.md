@@ -85,3 +85,4 @@ cases of `tests/kernel/test_kernel.cpp` (ctest `kernel_tests`).
 | Under random use the local heap's lists stay whole and the contents intact, and it refuses when 64 KB are full | `local_heap_random` |
 | No DOS name leads out of drive_c; names are found whatever their case; names that DOS cannot have are not shown | `file_names`, `files_of_the_host` |
 | A program that cannot be started, or that waits for something that cannot come, ends neo3x with exit code 1 and a reason | `tests/kernel/test_kernel.py` |
+| Messages say in words what happened: which file is missing and where it was looked for (the path on Linux too), why a file is refused, which library or function is not there, and for a fault the program, the file and the place | `tests/kernel/test_kernel.py` |

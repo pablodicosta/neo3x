@@ -369,4 +369,4 @@ class Machine:
 def require_tools(names=("qemu-system-i386", "qemu-img", "tesseract")):
     missing = [name for name in names if shutil.which(name) is None]
     if missing:
-        raise QemuError("missing: " + ", ".join(missing))
+        raise QemuError(f"these programs are not installed, and neo3x needs them: {', '.join(missing)}")

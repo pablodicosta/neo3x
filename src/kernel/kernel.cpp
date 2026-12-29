@@ -38,7 +38,6 @@ uint16_t LocalNotifyDefault(Kernel &kernel, uint16_t message, uint16_t, uint16_t
 Kernel::Kernel(std::filesystem::path drive_c) : dos(guest, std::move(drive_c)), settings(new Settings(*this)) {}
 Kernel::~Kernel() = default;
 
-void Kernel::Report(const std::string &text) const { std::fprintf(stderr, "neo3x: %s\n", text.c_str()); }
 
 uint16_t Kernel::NewSelector(const Segment &segment)
 {
@@ -128,7 +127,7 @@ bool Kernel::AddKernelModule(std::string &error)
     Module *module = AddModule(KernelPath, built.File(), failed);
     if (!module || failed || !NewInstance(*module) || !LoadSegment(*module, BuiltInModule::CodeSegment))
     {
-        error = "no room for KERNEL";
+        error = "there is no memory for neo3x's own KERNEL";
         return false;
     }
     Store16(Table(*module) + table::Usage, 1);
@@ -202,12 +201,12 @@ bool Kernel::Run(const std::string &program, std::string &error)
     const uint16_t result = Load(program, false, module, to_start);
     if (result)
     {
-        error = "cannot load " + program + ": error " + std::to_string(result);
+        error = "cannot start " + program + ": " + load_failure + " (Windows error " + std::to_string(result) + ")";
         return false;
     }
     if (module->library)
     {
-        error = program + " is a library";
+        error = "cannot start " + program + ": it is a library, which only programs can use";
         return false;
     }
     bool started = false;
@@ -215,7 +214,7 @@ bool Kernel::Run(const std::string &program, std::string &error)
     Task *first = started ? AddTask(*module, InstanceOf(*module), ShellCommandLine, 1, 0) : nullptr;
     if (!first)
     {
-        error = "a library of " + program + " did not start";
+        error = "cannot start " + program + ": " + (started ? "there is not enough memory" : load_failure);
         return false;
     }
     SwitchTo(*first); // comes back when Windows ends
@@ -241,7 +240,8 @@ uint32_t Kernel::CallGuest(uint32_t function, Registers entry, std::initializer_
         return result;
     // Not served by the handlers above: the stack is gone, or the function
     // removed the wrong number of arguments.
-    Report("a function that KERNEL called did not come back: " + guest.Describe(failed));
+    Report("KERNEL called a function in " + PlaceOf(uint16_t(function >> 16), uint16_t(function)) +
+           ", which did not return as it has to; " + ProgramName() + " was ended\n       " + guest.Describe(failed));
     Exit(0xff);
 }
 
@@ -283,10 +283,9 @@ bool Kernel::SegmentMissing(uint16_t selector)
     Module *module = block ? ModuleOf(selector) : nullptr;
     if (!module)
         return false;
-    for (unsigned number = 1; const uint8_t *entry = SegmentEntry(*module, number); ++number)
-        if (Load16(entry + table::Handle) == block->Handle())
-            return LoadSegment(*module, number);
-    return false;
+    load_failure.clear();
+    const unsigned number = SegmentNumber(*module, selector);
+    return number && LoadSegment(*module, number);
 }
 
 // Some modules load pointers without a check and list, in `__GP`, the places
@@ -330,9 +329,7 @@ bool Kernel::Fault(const Event &event)
         EnterHandler(Vector(event.number));
         return true;
     }
-    const Module *module = ModuleOf(r.cs);
-    Report((current ? current->module->name : "KERNEL") + " in " +
-           (module ? std::string(module->FileName()) : "unknown code") + ": " + guest.Describe(event));
+    ReportFault(event);
     if (event.kind == Event::Exception && event.number == 0)
         Exit(0); // "Divide By Zero or Overflow Error"
     if (current)

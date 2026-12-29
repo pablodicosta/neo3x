@@ -38,9 +38,13 @@ uint16_t LoadLibraryNamed(Kernel &kernel, const std::string &name)
     Module *module = nullptr;
     std::vector<Module *> to_start;
     if (const uint16_t error = kernel.Load(name, true, module, to_start))
+    {
+        kernel.ReportNotLoaded(name);
         return error;
+    }
     if (!kernel.Start(to_start))
     {
+        kernel.ReportNotLoaded(name);
         kernel.Release(*module, false);
         return Kernel::DidNotStart;
     }
@@ -77,11 +81,15 @@ uint16_t StartProgram(Kernel &kernel, const std::string &name, const CommandLine
     Module *module = nullptr;
     std::vector<Module *> to_start;
     if (const uint16_t error = kernel.Load(name, false, module, to_start))
+    {
+        kernel.ReportNotLoaded(name);
         return error;
+    }
     if (module->library)
     {
         if (kernel.Start(to_start))
             return kernel.InstanceOf(*module);
+        kernel.ReportNotLoaded(name);
         kernel.Release(*module, false);
         return Kernel::DidNotStart;
     }
