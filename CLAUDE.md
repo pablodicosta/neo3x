@@ -15,6 +15,11 @@ user changes them.
   no test skipped. Commit only when it passes. The pre-commit hook in
   tools/hooks runs it (`git config core.hooksPath tools/hooks`); never bypass
   it.
+- Reuse before writing. Before adding a function, look for one that already
+  does the job, in neo3x (code-graph `semantic_code_search`, `similar`) and in
+  Neo98; reuse it, or move it to a shared place and call it from both, instead
+  of copying it. `make check` fails on copied blocks of 70 tokens or more
+  (tools/check_duplicates.py), names and constants included.
 - Never change, weaken, skip or delete a test or a guarantee to make a change
   pass. If one looks wrong, ask the user. Fixing a test's own mistake, with the
   guarantee unchanged, is allowed; say so in the commit.

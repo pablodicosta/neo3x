@@ -65,7 +65,25 @@ DOSBox-X built with the patches in its `src/companion/`: built from the tag
 Use: mount the installer's `drive_c` as C:, run `WIN /S`, and compare DOS and
 DPMI answers, frames and pixels with neo3x.
 
-## code-graph: searching Neo98 without reading it whole
+## Copied code: `tools/check_duplicates.py`
+
+Lists blocks of 70 tokens or more that appear twice in C/C++ and Python,
+even with names and constants changed, and fails if there are any; `make
+check` runs it as a test. It uses the duplicate detector of
+[lizard](https://github.com/terryyin/lizard) (MIT), read and used from a
+checkout at `~/src/devtools/lizard` (release 1.26.2) named by `NEO3X_LIZARD`
+in test.local.mk. Assembly files are not checked.
+
+    NEO3X_LIZARD=~/src/devtools/lizard python3 -I tools/check_duplicates.py
+
+## code-graph: searching code by meaning
+
+neo3x itself is indexed too (`.code-graph/`, not in git): before writing a
+function, `semantic_code_search` finds existing code that does the job and
+`similar` lists the functions closest to one. After larger changes:
+`code-graph-mcp incremental-index` in `~/src/neo3x`.
+
+### Neo98
 
 `~/src/neo98` is a full clone of Neo98 for reference (not built). It has a
 code-graph index (`.code-graph/`, excluded from git there); the code-graph

@@ -8,9 +8,10 @@
 # Paths to the media the VM tests use go in test.local.mk (not in git):
 #   NEO3X_DOS_FLOPPY := /path/to/a/dos-boot-floppy.img
 #   NEO3X_WIN31_MEDIA := /path/to/the/windows-3.1-disks
+#   NEO3X_LIZARD := /path/to/a/lizard-checkout   (the duplicate-code check)
 BUILD ?= build
 -include test.local.mk
-export NEO3X_DOS_FLOPPY NEO3X_WIN31_MEDIA
+export NEO3X_DOS_FLOPPY NEO3X_WIN31_MEDIA NEO3X_LIZARD
 
 .PHONY: all build test test-vm check clean
 

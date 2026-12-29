@@ -18,6 +18,7 @@ is finished. Only the user changes or removes a line, or weakens its test.
 | The reference VM boots a DOS floppy; reads a text-mode screen exactly, without OCR; presses keys, types and waits for text; saves, lists and restores snapshots; starts and stops interrupt tracing; reports status; quits | `tests/vmtest_refvm.py` |
 | The MCP server drives the same running VM (status, screen text) | `tests/vmtest_refvm.py` |
 | Neither the disk nor the floppy given to the reference VM is ever written | `tests/vmtest_refvm.py` |
+| No block of 70 tokens or more appears twice in src/, setup/, tools/ or tests/, even with other names or constants; the detector finds such copies across files | `tools/test_check_duplicates.py` |
 
 Still to add when M1 delivers the Windows 3.1 disk: the reference VM boots it
 and finds "Program Manager" on the screen.
