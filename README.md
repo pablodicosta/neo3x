@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 # neo3x
 
 Windows 3.1 on Linux x86-64 as an ordinary process.
@@ -21,6 +22,8 @@ installer needs Python 3, QEMU, mtools, nasm and tesseract.
 
     make          # build; the result is in dist/
     make test     # build and run the tests
+    make lint     # check the code (needs clang-tidy and ruff)
+    make fix      # correct the simple things that make lint finds
 
 ## Installing Windows 3.1
 

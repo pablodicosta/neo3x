@@ -2,10 +2,18 @@
 // KERNEL's functions for modules: loading, starting programs, finding modules
 // and their functions.
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
-
+#include <string>
+#include <utility>
+#include <vector>
 #include "cpu/bytes.h"
+#include "dos/files.h"
+#include "kernel/exports.h"
+#include "kernel/global_heap.h"
 #include "kernel/kernel.h"
+#include "kernel/module.h"
+#include "kernel/task.h"
 
 namespace neo3x
 {
@@ -100,7 +108,7 @@ uint16_t StartProgram(Kernel &kernel, const std::string &name, const CommandLine
         kernel.Release(*module);
         return Kernel::OutOfMemory;
     }
-    task->to_start = to_start;
+    task->to_start = std::move(to_start);
     kernel.YieldTask(); // it runs until it waits, yields or ends
     return instance;
 }

@@ -32,7 +32,9 @@
 //   X cs ip opcode int-number ax count     at the end: instructions outside
 //       KERNEL that neo3x has to serve (INT, IN, OUT, CLI, STI, HLT)
 #include <glib.h>
+#include <inttypes.h>
 #include <qemu-plugin.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 

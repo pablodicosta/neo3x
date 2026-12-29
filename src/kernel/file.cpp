@@ -2,10 +2,14 @@
 // KERNEL's functions for files. They ask DOS as a program would, so that the
 // function of FileCDR hears of the changes.
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <ctime>
-
+#include <string>
 #include "cpu/bytes.h"
+#include "cpu/native_cpu.h"
+#include "dos/files.h"
+#include "kernel/exports.h"
 #include "kernel/kernel.h"
 
 namespace neo3x

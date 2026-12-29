@@ -6,21 +6,26 @@
 //   test_cpu FIXTURES NAME     runs one, in this process (for a debugger)
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <random>
+#include <ratio>
 #include <signal.h>
+#include <stdlib.h>
 #include <string>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
-
 #include "check.h"
 #include "cpu/guest.h"
+#include "cpu/ldt.h"
+#include "cpu/native_cpu.h"
 
 using namespace neo3x;
 
@@ -570,7 +575,7 @@ void HostCrash()
         Events program(Flags);
         program.guest.on_interrupt = [](Guest &, unsigned) {
             int *volatile nowhere = nullptr;
-            *nowhere = 1;
+            *nowhere = 1; // NOLINT(clang-analyzer-core.NullDereference): the crash this test is about
             return true;
         };
         program.guest.Run();

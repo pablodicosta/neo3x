@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "drivers/input.h"
-
+#include <functional>
+#include <mutex>
 #include <utility>
 
 namespace neo3x

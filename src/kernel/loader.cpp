@@ -2,11 +2,21 @@
 // Programs and libraries: the NE file format, its module table in memory,
 // segments and their relocations, the start and the end of libraries.
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <functional>
-
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 #include "cpu/bytes.h"
+#include "cpu/native_cpu.h"
+#include "dos/files.h"
+#include "kernel/global_heap.h"
 #include "kernel/kernel.h"
+#include "kernel/module.h"
 #include "kernel/strings.h"
 
 namespace neo3x
@@ -445,7 +455,7 @@ void Kernel::PatchPrologues(const Module &module, unsigned number, uint8_t *data
         if (entry.segment != number || !(entry.flags & 1) || entry.offset + 3u > size)
             continue;
         uint8_t *const code = data + entry.offset;
-        if (std::memcmp(code, prologues[0], 3) && std::memcmp(code, prologues[1], 3))
+        if (std::memcmp(code, prologues[0], 3) != 0 && std::memcmp(code, prologues[1], 3) != 0)
             continue;
         if (module.library)
         {
@@ -514,9 +524,10 @@ std::string Kernel::SearchFile(std::string_view name, DosError &error) const
     error = exists(full);
     if (!error || name.find_first_of("\\/:") != std::string_view::npos)
         return error ? "" : full;
+    const std::string file = full.substr(full.rfind('\\'));
     for (const std::string &directory : SearchFolders())
     {
-        full = directory + full.substr(full.rfind('\\'));
+        full = directory + file;
         if (!exists(full))
         {
             error = NoError;

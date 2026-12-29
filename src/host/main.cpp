@@ -8,7 +8,6 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
-
 #include "host/input_script.h"
 #include "kernel/kernel.h"
 #include "version.h"

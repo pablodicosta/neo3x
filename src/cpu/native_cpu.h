@@ -5,10 +5,9 @@
 #pragma once
 #include <chrono>
 #include <cstdint>
-#include <ctime>
 #include <string>
 #include <sys/user.h>
-
+#include <time.h> // IWYU pragma: keep (timer_t)
 #include "cpu/ldt.h"
 
 namespace neo3x

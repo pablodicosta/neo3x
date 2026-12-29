@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // MOUSE: a mouse with two buttons that tells how far it moved.
+#include <cstdint>
+#include <iterator>
 #include "cpu/bytes.h"
+#include "cpu/native_cpu.h"
 #include "drivers/drivers.h"
+#include "drivers/input.h"
+#include "kernel/exports.h"
 #include "kernel/kernel.h"
 
 namespace neo3x

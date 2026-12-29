@@ -145,6 +145,46 @@ DOSBox-X built with the patches in its `src/companion/`: built from the tag
 Use: mount the installer's `drive_c` as C:, run `WIN /S`, and compare KERNEL
 and DOS answers, frames and pixels with neo3x.
 
+## Checking the code: `make lint`
+
+`make lint` builds with compiler warnings as errors and runs `tools/lint.py`;
+`make check`, and so every commit, starts with it. It needs clang-tidy (Arch: `clang`)
+and [ruff](https://docs.astral.sh/ruff/) (`ruff`), and takes about a minute on 16 threads.
+One check alone: `python3 -I tools/lint.py cpp` (after a build).
+
+`make fix` (about 15 seconds) corrects what needs no thought: missing and unused includes
+and their order, unused Python imports, redundant code. Look at `git diff` afterwards:
+where several headers provide a name (`std::size`), clang-tidy may accept or pick another
+than you would. Likely bugs, unused functions and variables stay for a person. `make lint`
+and `make check` only report; they never change a file.
+
+| Check | Finds | Settings |
+|---|---|---|
+| `cpp` | missing and unused includes, unused symbols, likely bugs (clang-tidy); C++ files that CMakeLists.txt does not name; includes out of order | `.clang-tidy` |
+| `uncalled` | C++ functions that nothing in neo3x calls | |
+| `python` | unused imports and names, likely bugs (ruff) | `ruff.toml` |
+| `rules` | files without an SPDX line or under another license; binary files (nothing of Microsoft's is text we would write) | |
+
+- **Every file includes what it uses,** and not through another header. Order: the
+  file's own header, system headers, neo3x's headers, each group by name.
+- `make fix` looks at every file first and applies clang-tidy's exported fixes itself:
+  `clang-tidy --fix` in parallel changes headers that other runs are reading, and
+  `clang-apply-replacements` refuses several insertions in one place, or loses some
+  removals with `--ignore-insert-conflict` (LLVM 23).
+- POSIX names come from the `.h` header (`<signal.h>` for `sigaction`), those of `std::`
+  from the C++ one. `siginfo_t` and `timer_t` are defined in glibc's private headers, so
+  clang-tidy takes their public header for unused; `// IWYU pragma: keep` says otherwise.
+- Headers are checked one by one as well, because clang-tidy looks at the includes of
+  the file it is given only.
+- `uncalled` builds neo3x once more in `build/lint`, without optimization and with a
+  section for each function (`-ffunction-sections`, `--gc-sections`): a function that the
+  linker drops is one that nothing calls. With optimization, functions that were inlined
+  would look the same.
+- A finding that is wrong gets `// NOLINT(check): reason` on its line, a check that is
+  mostly wrong here goes on the list in `.clang-tidy`.
+- Files that cannot hold a comment (JSON, the recorded output in `tests/kernel/expected/`)
+  need no SPDX line.
+
 ## Copied code: `tools/check_duplicates.py`
 
 Lists blocks of 70 tokens or more that appear twice in C/C++ and Python,

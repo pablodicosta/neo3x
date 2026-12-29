@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 
-#include "kernel/exports.h"
 
 namespace neo3x
 {

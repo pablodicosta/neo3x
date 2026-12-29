@@ -8,7 +8,6 @@
 #include <string_view>
 #include <vector>
 
-#include "kernel/global_heap.h"
 
 namespace neo3x
 {

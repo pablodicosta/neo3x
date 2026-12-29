@@ -1,14 +1,27 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "kernel/kernel.h"
-
 #include <algorithm>
-#include <cstdio>
+#include <cstdint>
 #include <cstring>
-
+#include <filesystem>
+#include <functional>
+#include <initializer_list>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <utility>
 #include "cpu/bytes.h"
+#include "cpu/guest.h"
+#include "cpu/ldt.h"
+#include "cpu/native_cpu.h"
+#include "drivers/drivers.h"
+#include "kernel/exports.h"
+#include "kernel/global_heap.h"
 #include "kernel/local_heap.h"
+#include "kernel/module.h"
 #include "kernel/ne_builder.h"
 #include "kernel/profile.h"
+#include "kernel/task.h"
 
 namespace neo3x
 {

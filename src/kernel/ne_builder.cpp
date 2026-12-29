@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "kernel/ne_builder.h"
-
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <map>
-
+#include <string>
+#include <vector>
 #include "cpu/bytes.h"
 #include "kernel/module.h"
 
@@ -115,7 +117,7 @@ std::vector<uint8_t> BuiltInModule::File() const
         file.insert(file.end(), resources.begin() + long(begin), resources.begin() + long(end));
     }
 
-    Store16(&file[0], 0x5a4d);
+    Store16(file.data(), 0x5a4d);
     Store16(&file[0x18], 0x40);
     Store32(&file[0x3c], Header);
     set(0, 0x454e);

@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "host/input_script.h"
-
+#include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <sstream>
+#include <string>
 #include <thread>
+#include <utility>
+#include <vector>
+#include "drivers/input.h"
 
 namespace neo3x
 {

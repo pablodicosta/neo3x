@@ -25,12 +25,12 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import fat  # noqa: E402
-import freedos  # noqa: E402
-import media  # noqa: E402
-import qemu  # noqa: E402
-import shh  # noqa: E402
-import toolkit  # noqa: E402
+import fat
+import freedos
+import media
+import qemu
+import shh
+import toolkit
 
 VERSION = "0.0.1"
 SETUP_DIR = "W31SETUP"

@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# What clang-tidy checks; `make lint` runs it on every C and C++ file (docs/DEVTOOLS.md).
+# Left out are checks that mostly report what neo3x does on purpose: 16-bit
+# arithmetic, guest addresses made from numbers, names without a zero at the
+# end, exceptions that end a task, tests with a fixed random seed.
+Checks: >
+  -*,
+  clang-diagnostic-*,
+  clang-analyzer-*,
+  -clang-analyzer-optin.core.FixedAddressDereference,
+  -clang-analyzer-optin.performance.Padding,
+  -clang-analyzer-security.MmapWriteExec,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  bugprone-*,
+  -bugprone-assignment-in-if-condition,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-empty-catch,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-narrowing-conversions,
+  -bugprone-not-null-terminated-result,
+  -bugprone-random-generator-seed,
+  -bugprone-signed-bitwise,
+  -bugprone-std-exception-baseclass,
+  -bugprone-switch-missing-default-case,
+  -bugprone-unchecked-string-to-number-conversion,
+  misc-include-cleaner,
+  misc-redundant-expression,
+  misc-unused-*,
+  modernize-use-nullptr,
+  modernize-use-override,
+  performance-*,
+  -performance-enum-size,
+  -performance-no-int-to-ptr,
+  readability-container-*,
+  readability-duplicate-include,
+  readability-misleading-indentation,
+  readability-non-const-parameter,
+  readability-redundant-*
+WarningsAsErrors: '*'
+HeaderFilterRegex: '/(src|tests)/'
+CheckOptions:
+  # Private parts of the C library's and GLib's headers: their public header
+  # is the one to include, which this check cannot tell.
+  misc-include-cleaner.IgnoreHeaders: 'bits/.*;sys/ucontext\.h;ucontext\.h;glib.*;linux/prctl\.h;sched\.h;elf\.h'

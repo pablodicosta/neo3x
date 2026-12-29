@@ -3,14 +3,17 @@
 // handles, the disk transfer area, the clock. What belongs to KERNEL (ending
 // a program, memory, interrupt vectors) KERNEL serves before it asks here.
 #pragma once
-#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
-
 #include "cpu/guest.h"
+#include "cpu/native_cpu.h"
 #include "dos/files.h"
 
 namespace neo3x

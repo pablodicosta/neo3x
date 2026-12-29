@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "drivers/drivers.h"
-
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <ctime>
-
+#include <string>
 #include "cpu/bytes.h"
+#include "cpu/native_cpu.h"
+#include "drivers/input.h"
+#include "kernel/exports.h"
 #include "kernel/kernel.h"
 #include "kernel/profile.h"
 #include "kernel/strings.h"

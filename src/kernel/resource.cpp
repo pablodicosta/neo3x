@@ -4,10 +4,15 @@
 // type's function, its handler, reads a resource into memory; USER replaces
 // the one for icons and cursors.
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
-
+#include <string>
+#include <vector>
 #include "cpu/bytes.h"
+#include "kernel/exports.h"
+#include "kernel/global_heap.h"
 #include "kernel/kernel.h"
+#include "kernel/module.h"
 #include "kernel/strings.h"
 
 namespace neo3x

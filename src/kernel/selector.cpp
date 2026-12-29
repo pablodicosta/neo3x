@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // KERNEL's functions for selectors.
+#include <cstdint>
+#include <string>
+#include "cpu/ldt.h"
+#include "kernel/exports.h"
+#include "kernel/global_heap.h"
 #include "kernel/kernel.h"
 
 namespace neo3x

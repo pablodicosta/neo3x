@@ -8,7 +8,6 @@
 #include <tuple>
 #include <type_traits>
 #include <vector>
-
 #include "cpu/guest.h"
 
 namespace neo3x

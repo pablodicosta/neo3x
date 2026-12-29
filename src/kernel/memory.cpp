@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // KERNEL's functions for the global heap, and for the local heap of the
 // caller's data segment.
-#include <algorithm>
-#include <cstring>
-
+#include <cstdint>
 #include "cpu/bytes.h"
+#include "cpu/native_cpu.h"
+#include "kernel/exports.h"
+#include "kernel/global_heap.h"
 #include "kernel/kernel.h"
 #include "kernel/local_heap.h"
+#include "kernel/module.h"
 
 namespace neo3x
 {

@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "dos/dos.h"
-
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <fcntl.h>
+#include <filesystem>
+#include <memory>
+#include <string_view>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <sys/types.h>
 #include <unistd.h>
-
+#include <utility>
 #include "cpu/bytes.h"
+#include "cpu/native_cpu.h"
+#include "dos/files.h"
 
 namespace neo3x
 {

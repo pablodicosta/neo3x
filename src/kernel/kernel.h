@@ -7,17 +7,22 @@
 // tables (exports.h). This class is what those files share.
 #pragma once
 #include <array>
+#include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <initializer_list>
 #include <list>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <sys/user.h>
 #include <vector>
-
 #include "cpu/bytes.h"
 #include "cpu/guest.h"
+#include "cpu/ldt.h"
+#include "cpu/native_cpu.h"
 #include "dos/dos.h"
+#include "dos/files.h"
 #include "drivers/drivers.h"
 #include "kernel/exports.h"
 #include "kernel/global_heap.h"

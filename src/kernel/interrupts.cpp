@@ -2,11 +2,14 @@
 // The interrupts 16-bit code calls: the vectors, INT 21h, and what KERNEL adds
 // to DOS (ending a task, the vectors of each task, news about changed files).
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
-#include <cstring>
-
+#include <iterator>
 #include "cpu/bytes.h"
+#include "cpu/native_cpu.h"
+#include "dos/dos.h"
 #include "kernel/kernel.h"
+#include "kernel/task.h"
 
 namespace neo3x
 {

@@ -37,9 +37,9 @@
 #define EVENT_BREAK 2         // Cpu::Break, before or while the guest ran
 #define EVENT_ENTRY_FAULT 3   // the processor refused to enter the guest
 #ifndef __ASSEMBLER__
-#include <csignal>
 #include <cstddef>
 #include <cstdint>
+#include <signal.h> // IWYU pragma: keep (siginfo_t)
 #include <sys/user.h>
 
 struct alignas(16) BridgeFrame

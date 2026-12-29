@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "drivers/keyboard_layout.h"
-
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <iterator>
+#include <string>
+#include <string_view>
 
 namespace neo3x::layout
 {
@@ -170,9 +173,9 @@ int KeyFor(uint8_t character)
     if (!character || character >= 0x80)
         return -1;
     for (const Characters &one : Others)
-        if (one.plain == character)
+        if (uint8_t(one.plain) == character)
             return one.key;
-        else if (one.shifted == character)
+        else if (uint8_t(one.shifted) == character)
             return one.key | WithShift;
     for (const ControlCharacter &one : WithControlKey)
         if (one.character == character)

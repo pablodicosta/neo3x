@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "cpu/guest.h"
-#include "cpu/bytes.h"
-
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
+#include <string>
+#include <string_view>
+#include "cpu/bytes.h"
+#include "cpu/ldt.h"
+#include "cpu/native_cpu.h"
 
 namespace neo3x
 {
@@ -196,7 +201,7 @@ std::string Guest::Describe(const Event &event) const
             add(", linear address %08X", event.address);
         break;
     case Event::Break:
-        add("break");
+        add("%s", "break");
         break;
     case Event::HostError:
         return "host error: " + cpu.Error();
@@ -204,7 +209,7 @@ std::string Guest::Describe(const Event &event) const
     add(" at %04X:%04X", r.cs, r.ip());
     if (event.kind != Event::Interrupt)
     {
-        add(", code");
+        add("%s", ", code");
         for (unsigned i = 0; i < 8; ++i)
             if (const uint8_t *byte = ldt.Pointer(r.cs, r.eip + i, 1))
                 add(" %02X", *byte);

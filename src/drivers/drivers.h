@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-
 #include "cpu/native_cpu.h"
 #include "drivers/input.h"
 #include "kernel/exports.h"

@@ -6,8 +6,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <iterator>
+#include <stdlib.h>
+#include <string.h>
 #include <string>
+#include <sys/types.h>
 #include <sys/wait.h>
 #include <type_traits>
 #include <unistd.h>

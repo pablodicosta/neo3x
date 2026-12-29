@@ -87,7 +87,7 @@ def input_events(line):
         return [{"type": "key", "data": {"down": not code & 0x80, "key": {
             "type": "number", "data": code & 0x7F | (0x80 if code >> 8 == 0xE0 else 0)}}} for code in codes]
     if kind == "mouse":
-        return [{"type": "rel", "data": {"axis": axis, "value": int(value)}} for axis, value in zip("xy", values)]
+        return [{"type": "rel", "data": {"axis": axis, "value": int(value)}} for axis, value in zip("xy", values, strict=True)]
     if kind == "buttons":
         held = int(values[0])
         return [{"type": "btn", "data": {"down": bool(held & bit), "button": name}}

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SYSTEM: the timers under all of Windows' own, and what drives there are.
 #include <algorithm>
-
+#include <cstdint>
+#include "cpu/native_cpu.h"
+#include "dos/files.h"
 #include "drivers/drivers.h"
+#include "kernel/exports.h"
 #include "kernel/kernel.h"
+#include "kernel/task.h"
 
 namespace neo3x
 {

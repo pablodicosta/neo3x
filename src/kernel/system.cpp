@@ -2,9 +2,16 @@
 // KERNEL's functions about the system: versions, directories, drives, errors,
 // and the way into DOS.
 #include <algorithm>
-
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
 #include "cpu/bytes.h"
+#include "cpu/native_cpu.h"
+#include "dos/files.h"
+#include "kernel/exports.h"
 #include "kernel/kernel.h"
+#include "kernel/task.h"
 
 namespace neo3x
 {

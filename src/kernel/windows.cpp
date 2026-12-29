@@ -2,11 +2,18 @@
 // The start of Windows on KERNEL and the drivers - its fonts, GDI, USER, and a
 // program as its shell - and what KERNEL tells and asks USER from then on.
 // docs/KERNEL.md, "What KERNEL calls in USER", has the measured order.
+#include <cstdint>
 #include <cstring>
-
+#include <initializer_list>
+#include <memory>
+#include <string>
+#include <vector>
 #include "cpu/bytes.h"
+#include "kernel/global_heap.h"
 #include "kernel/kernel.h"
+#include "kernel/module.h"
 #include "kernel/profile.h"
+#include "kernel/task.h"
 
 namespace neo3x
 {

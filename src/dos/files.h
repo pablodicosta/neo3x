@@ -3,9 +3,11 @@
 // case are the same. DOS (dos.h) and KERNEL's own file functions use it.
 #pragma once
 #include <cstdint>
+#include <ctime>
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace neo3x

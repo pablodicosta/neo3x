@@ -3,13 +3,13 @@
 // between 16-bit code and C++ in both directions.
 #pragma once
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <functional>
 #include <initializer_list>
 #include <string>
 #include <string_view>
-
 #include "cpu/ldt.h"
 #include "cpu/memory.h"
 #include "cpu/native_cpu.h"

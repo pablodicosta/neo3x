@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "cpu/ldt.h"
-
 #include <asm/ldt.h>
 #include <cerrno>
+#include <cstdint>
 #include <cstring>
+#include <string>
 #include <sys/syscall.h>
 #include <unistd.h>
-
 #include "cpu/memory.h"
 
 namespace neo3x

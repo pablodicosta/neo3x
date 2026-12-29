@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Tasks: how they begin, take turns and end. The rules are in docs/KERNEL.md,
 // "Which task runs next".
+#include "kernel/task.h"
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <sys/mman.h>
+#include <vector>
+#include "cpu/bytes.h"
+#include "cpu/ldt.h"
+#include "cpu/native_cpu.h"
+#include "kernel/exports.h"
+#include "kernel/global_heap.h"
+#include "kernel/kernel.h"
+#include "kernel/local_heap.h"
+#include "kernel/module.h"
 #ifdef __SANITIZE_ADDRESS__
 #include <sanitizer/common_interface_defs.h>
 #endif
-
-#include "cpu/bytes.h"
-#include "kernel/kernel.h"
-#include "kernel/local_heap.h"
 
 namespace neo3x
 {
@@ -708,7 +716,9 @@ void SwitchStackBack(Kernel &kernel)
 {
     Registers &r = Caller(kernel);
     uint8_t *const header = kernel.guest.At(FarPointer(r.ss, 0), 16);
-    const uint16_t sp = header ? Load16(header + SavedSp) : uint16_t(0), ss = header ? Load16(header + SavedSs) : uint16_t(0);
+    if (!header)
+        return;
+    const uint16_t sp = Load16(header + SavedSp), ss = Load16(header + SavedSs);
     const uint8_t *saved = kernel.guest.At(FarPointer(ss, sp), 2);
     if (!saved)
         return;

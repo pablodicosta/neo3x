@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // KEYBOARD: tells USER which keys are pressed, and what they mean.
 #include <algorithm>
-#include <vector>
-
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <string>
 #include "cpu/bytes.h"
+#include "cpu/native_cpu.h"
 #include "drivers/drivers.h"
+#include "drivers/input.h"
 #include "drivers/keyboard_layout.h"
+#include "kernel/exports.h"
 #include "kernel/kernel.h"
 
 namespace neo3x

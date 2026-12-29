@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Drivers for what neo3x does not have: SOUND and COMM say that there is no
 // such device, and DISPLAY that it is still to come.
+#include <cstdint>
+#include "cpu/native_cpu.h"
 #include "drivers/drivers.h"
+#include "kernel/exports.h"
 #include "kernel/kernel.h"
 
 namespace neo3x

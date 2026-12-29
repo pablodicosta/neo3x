@@ -7,7 +7,6 @@
 #include <sys/user.h>
 #include <ucontext.h>
 #include <vector>
-
 #include "cpu/native_cpu.h"
 
 namespace neo3x

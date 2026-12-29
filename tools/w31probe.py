@@ -303,10 +303,11 @@ def read_calls(log):
         if kind == "C":
             numbers = [int(value, 16) for value in fields[2:]]
             split = len(CALL_REGISTERS)
-            calls.append(Call(int(fields[0]), fields[1], dict(zip(CALL_REGISTERS, numbers)), numbers[split:], None))
+            registers = dict(zip(CALL_REGISTERS, numbers[:split], strict=True))
+            calls.append(Call(int(fields[0]), fields[1], registers, numbers[split:], None))
         elif kind == "R":
             results[int(fields[0])] = dict(zip(("ax", "bx", "cx", "dx", "ds", "es", "sp"),
-                                               (int(value, 16) for value in fields[1:])))
+                                               (int(value, 16) for value in fields[1:]), strict=True))
     return [call._replace(result=results.get(call.number)) for call in calls]
 
 
@@ -376,7 +377,7 @@ def summarize(log, maps):
              "S": "KERNEL's segment as the stack", "I": "the head of a data segment",
              "H": "a local heap's description", "E": "a local handle's entry", "A": "a local block's header"}
     touched = collections.defaultdict(lambda: [0, set()])
-    for cs, ip, selector, kind, mode, count, low, high in accesses:
+    for cs, ip, _selector, kind, mode, count, low, high in accesses:
         module, part = owner(cs)
         use = touched[(kinds[kind], module, "reads" if mode == "r" else "writes",
                        low if low == high else f"{low}-{high}")]

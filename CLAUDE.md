@@ -63,6 +63,8 @@ user changes them.
     make            build
     make test       fast tests
     make test-vm    tests that boot VMs (paths in test.local.mk, not in git)
+    make lint       checks the code: includes, unused code, likely bugs, these rules
+    make fix        corrects the simple things that make lint finds
     make check      everything, nothing skipped: before every commit
 
 Dev tools (reference VM, kmcp, DOSBox-X MCP, code-graph): docs/DEVTOOLS.md.

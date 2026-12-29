@@ -2,9 +2,17 @@
 // What neo3x says when something goes wrong: what happened in words, in which
 // file and where, and what is missing. Codes and registers come after that.
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
-
+#include <filesystem>
+#include <iterator>
+#include <string>
+#include <string_view>
 #include "cpu/bytes.h"
+#include "cpu/guest.h"
+#include "cpu/native_cpu.h"
+#include "dos/files.h"
+#include "kernel/exports.h"
 #include "kernel/kernel.h"
 
 namespace neo3x

@@ -3,6 +3,8 @@
 #   make             build, and put what people get into dist/
 #   make test        the fast tests
 #   make test-vm     the tests that boot virtual machines (QEMU)
+#   make lint        checks the code: leftovers, includes, likely bugs, the project's rules
+#   make fix         corrects the simple things that make lint finds; look at the changes
 #   make check       everything, and no test may be skipped: run before every commit
 #   make clean       removes what was compiled, and dist/
 # build/tmp/ has what the tools and tests leave behind (virtual machines, test
@@ -15,7 +17,7 @@ BUILD ?= build
 -include test.local.mk
 export NEO3X_DOS_FLOPPY NEO3X_WIN31_MEDIA NEO3X_LIZARD
 
-.PHONY: all build dist test test-vm check clean
+.PHONY: all build dist test test-vm lint fix check clean
 
 all: dist
 
@@ -37,8 +39,20 @@ test: build
 test-vm: build
 	python3 -I tests/run_tests.py --vm
 
-check: build
-	ctest --test-dir $(BUILD) --output-on-failure
+# From here on a compiler warning stops the build: $(BUILD) keeps the setting.
+lint: $(BUILD)/build.ninja
+	cmake -S . -B $(BUILD) -DCMAKE_COMPILE_WARNING_AS_ERROR=ON > $(BUILD)/configure.log || { cat $(BUILD)/configure.log; exit 1; }
+	cmake --build $(BUILD)
+	python3 -I tools/lint.py --build $(BUILD)
+
+# Without building: a missing include may be why it does not build.
+fix: $(BUILD)/build.ninja
+	python3 -I tools/lint.py --build $(BUILD) --fix
+
+# The Python tests run once, outside ctest, which would accept skipped ones.
+check: export NEO3X_BINARY = $(abspath $(BUILD))/neo3x
+check: lint
+	ctest --test-dir $(BUILD) --output-on-failure --exclude-regex '^python_tests$$'
 	python3 -I tests/run_tests.py --strict
 	python3 -I tests/run_tests.py --vm --strict
 

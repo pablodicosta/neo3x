@@ -4,9 +4,12 @@
 // first entry of each. An entry: the next one, how often it was added, the
 // length and the text.
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
-
+#include <string>
+#include <string_view>
 #include "cpu/bytes.h"
+#include "kernel/exports.h"
 #include "kernel/kernel.h"
 #include "kernel/local_heap.h"
 #include "kernel/strings.h"

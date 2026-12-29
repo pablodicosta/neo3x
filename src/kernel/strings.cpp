@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // KERNEL's functions for strings and memory.
 #include "kernel/strings.h"
-
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
-
+#include <string>
+#include <string_view>
+#include <vector>
 #include "cpu/bytes.h"
+#include "cpu/ldt.h"
+#include "kernel/exports.h"
 #include "kernel/kernel.h"
 
 namespace neo3x

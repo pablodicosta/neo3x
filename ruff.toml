@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# What ruff checks; `make lint` runs it on every Python file (docs/DEVTOOLS.md).
+# Mistakes and leftovers only, not the layout.
+target-version = "py311"
+
+[lint]
+select = [
+    "F",      # unused imports, variables and names that do not exist
+    "E4", "E7", "E9", # imports, statements, syntax
+    "W6",     # escapes that are none
+    "B",      # likely bugs
+    "PLE",    # errors pylint finds
+    "RUF100", # `noqa` comments that are not needed
+]

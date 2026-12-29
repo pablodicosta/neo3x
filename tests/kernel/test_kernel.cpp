@@ -4,13 +4,22 @@
 // test_kernel.py runs.
 #include <algorithm>
 #include <cstdint>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <ios>
+#include <iterator>
 #include <map>
 #include <random>
+#include <stdlib.h>
+#include <string>
 #include <vector>
-
 #include "check.h"
+#include "cpu/bytes.h"
+#include "cpu/guest.h"
+#include "cpu/memory.h"
+#include "dos/files.h"
+#include "kernel/global_heap.h"
 #include "kernel/kernel.h"
 #include "kernel/local_heap.h"
 
@@ -132,7 +141,7 @@ void UseGlobalHeap(bool move_always)
             GlobalHeap::Block *made = heap.Allocate(size, flags, uint16_t(1 + below(3)), below(30) == 0);
             if (!made)
                 break;
-            CHECK(made->size >= size && !held.count(made->Handle()));
+            CHECK(made->size >= size && !held.contains(made->Handle()));
             fill(*made, held[made->Handle()]);
             break;
         }
@@ -291,7 +300,7 @@ void LocalHeapRandom()
             refused += !handle;
             if (!handle)
                 break;
-            CHECK(heap.Size(handle) >= size && !held.count(handle));
+            CHECK(heap.Size(handle) >= size && !held.contains(handle));
             fill(handle, held[handle]);
             break;
         }

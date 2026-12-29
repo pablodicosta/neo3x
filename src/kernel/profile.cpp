@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "kernel/profile.h"
-
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <fcntl.h>
+#include <filesystem>
 #include <fstream>
+#include <ios>
 #include <iterator>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <sys/types.h>
 #include <unistd.h>
-
-#include "cpu/bytes.h"
+#include <vector>
+#include "dos/files.h"
+#include "kernel/exports.h"
 #include "kernel/kernel.h"
 #include "kernel/strings.h"
 
@@ -282,7 +289,7 @@ uint16_t GetString(Kernel &kernel, uint32_t section_at, uint32_t key_at, uint32_
     bool bad = path.empty();
     const auto section = TextAt(kernel, section_at, bad, true), key = TextAt(kernel, key_at, bad),
                otherwise = TextAt(kernel, default_at, bad);
-    if (bad)
+    if (bad || !section)
         return kernel.guest.WriteString(buffer, "", room);
     if (!key)
     {
@@ -299,7 +306,7 @@ uint16_t Number(std::string_view text)
 {
     size_t at = std::min(text.find_first_not_of(Blanks), text.size());
     const auto next_is = [&](char c) {
-        const bool is = at < text.size() && LowerLetter(uint8_t(text[at])) == c;
+        const bool is = at < text.size() && LowerLetter(uint8_t(text[at])) == uint8_t(c);
         at += is;
         return is;
     };
@@ -325,7 +332,7 @@ uint16_t GetInt(Kernel &kernel, uint32_t section_at, uint32_t key_at, uint16_t o
 {
     bool bad = path.empty();
     const auto section = TextAt(kernel, section_at, bad, true), key = TextAt(kernel, key_at, bad, true);
-    if (bad)
+    if (bad || !section || !key)
         return 0;
     const auto value = kernel.settings->Value(path, *section, *key);
     return value ? Number(*value) : otherwise;

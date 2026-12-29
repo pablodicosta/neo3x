@@ -9,7 +9,6 @@
 #include <functional>
 #include <map>
 #include <memory>
-
 #include "cpu/guest.h"
 
 namespace neo3x
