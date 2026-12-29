@@ -16,6 +16,7 @@ The disk is never written: launch puts a qcow2 layer over it in the run
 folder (default build/refvm), which also holds the snapshots.
 """
 import argparse
+import os
 import pathlib
 import re
 import subprocess
@@ -27,7 +28,7 @@ sys.path.insert(0, str(ROOT / "setup"))
 
 import qemu  # noqa: E402
 
-DEFAULT_RUN = ROOT / "build" / "refvm"
+DEFAULT_RUN = pathlib.Path(os.environ.get("NEO3X_REFVM_RUN", ROOT / "build" / "refvm"))
 
 
 def machine(args):
@@ -125,7 +126,7 @@ def quit_command(args):
 
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--run", default=str(DEFAULT_RUN), help="run folder (default build/refvm)")
+    parser.add_argument("--run", default=str(DEFAULT_RUN), help="run folder (default $NEO3X_REFVM_RUN or build/refvm)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("launch")

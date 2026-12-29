@@ -6,3 +6,4 @@ __pycache__/
 *.ima
 *.qcow2
 /tests/out/
+/test.local.mk
