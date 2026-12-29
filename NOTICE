@@ -7,7 +7,9 @@ Parts of neo3x are adapted from Neo98, https://github.com/horvath456/neo98,
 copyright Andreas Horvath, GPL-2.0-or-later. Every adapted file keeps its
 SPDX line and names the Neo98 file it comes from at its top. The files:
 
-(none yet)
+- setup/qemu.py follows the design of Neo98's tools/setup_win98.py
+  (QEMU without a display, serial milestones, screen text through a
+  screendump and tesseract); the code is new and speaks QMP.
 
 Windows 3.1
 -----------
