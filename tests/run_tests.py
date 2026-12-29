@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Runs the Python tests of neo3x.
 
-    run_tests.py        the fast tests: every test_*.py in tests/, setup/, tools/
+    run_tests.py        the fast tests: every test_*.py under tests/
     run_tests.py --vm   the tests that boot virtual machines: vmtest_*.py
+
+tests/setup and tests/tools hold the unit tests of setup/ and tools/; the
+modules under test are importable by name.
     --strict            a skipped test fails the run (used before commits)
 
 Tests that need software or files that are not present (QEMU, a Windows 3.1
@@ -20,10 +23,9 @@ def main():
     pattern = "vmtest_*.py" if vm else "test_*.py"
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    for folder in ("tests", "setup", "tools"):
-        directory = ROOT / folder
-        if directory.is_dir():
-            suite.addTests(loader.discover(str(directory), pattern=pattern, top_level_dir=str(directory)))
+    tests = ROOT / "tests"
+    for directory in [tests] + sorted(p for p in tests.iterdir() if p.is_dir() and p.name != "__pycache__"):
+        suite.addTests(loader.discover(str(directory), pattern=pattern, top_level_dir=str(directory)))
     result = unittest.TextTestRunner(verbosity=2 if vm else 1).run(suite)
     for test, reason in result.skipped:
         print(f"SKIPPED {test.id()}: {reason}", file=sys.stderr)
