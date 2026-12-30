@@ -55,6 +55,9 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
 
 ## Phase 3: for everyone
 
+M16 to M20 and the menu bar of M15 were added by the user, 2026-12-30. M16 to M20 each begin with a trial, a measurement or a decision,
+because they touch what neo3x is built on.
+
 13. **M13 Research: where neo3x still differs from the original:**
     - All functions that KRNL386 exports and what the SDK, the DDK and the books say about them, against neo3x's.
     - The same calls with random arguments on the original in the reference VM and on neo3x; every difference is a finding.
@@ -62,20 +65,78 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
     - Not: leaked source code of Windows (CLAUDE.md).
     - Result: a list of the gaps with their weight, and which are fixed when.
 14. **M14 AppImage:** one file that runs on common Linux distributions, with an entry for the application menu, made for each release.
-15. **M15 A window for the settings:**
-    - an assistant for the first start: choose the disks or an installed folder, watch Setup, start Windows;
-    - a menu in the window: drives and CDs, size and kind of the screen, full screen, sound, network, end Windows;
-    - the machines: make, choose, remove.
+15. **M15 A menu bar, and a window for the settings:**
+    - An assistant for the first start: choose the disks or an installed folder, watch Setup, start Windows.
+    - The machines: make, choose, remove.
+    - A menu bar in neo3x's window, after the example of Neo98's. In full screen it is hidden, and a key shows it.
+      - File: open a program, settings, quit.
+      - Edit: cut, copy, paste (with M16).
+      - Machine: pause, also when the window is not in front; restart Windows; send Ctrl+Alt+Del; release the mouse; write a report of an
+        error.
+      - View: full screen, the picture at 1x or 2x, size and colours of the screen, seamless (with M16).
+      - Drives: a disk image or folder as the floppy drive, a CD image or folder as the CD-ROM drive, a folder as another drive, eject.
+      - Sound and Network: on or off.
+      - Window: the windows that are open in Windows.
+      - Help: about neo3x.
+    - What Neo98 has for Windows 98 or the Mac only is left out: safe mode, taskbar, Dock, Wi-Fi. So are its game machines and saved states.
+    - Exit criterion: everything that `--help` offers a user can be chosen without a terminal, and each entry of the menu has a test.
+16. **M16 Seamless mode and the clipboard:**
+    - The clipboard first, in the normal window too: text and pictures, from Linux to Windows and back.
+    - Seamless mode: the desktop of Windows steps aside, and each program has a window of its own on the Linux desktop, with its title and
+      icon in the task bar. It is moved, resized, minimized and closed from either side.
+    - USER stays the original, and is asked for the windows, their places and their order. Neo98's code for the windows on X11 and Wayland can
+      be adapted. A short trial first, of two ways to get the picture of a window:
+      - What is visible of it on Windows' one screen, as Neo98 does it. What another window of Windows covers is not drawn, and comes when the
+        window is brought to the front.
+      - All of it, always. USER has no picture of a whole window: it draws on the screen, and only what is visible. But the screen is neo3x's
+        own, so it can be much larger than what anyone sees, with the windows beside each other, where none covers another. To find out: what
+        programs do on such a screen (maximize, menus, dialog boxes in the middle, dragging from one window to another), and what it costs.
+    - Also in the trial: whether USER can be asked often enough, while a menu is open or a window is moved.
+    - Exit criterion: the essential tools can be used in windows of their own, menus and dialog boxes included, and text and pictures are
+      copied both ways between them and a Linux program.
+17. **M17 Printing, to PDF:**
+    - A printer that is always there and makes a PDF file in a folder of the user's. WIN.INI stays as it is: neo3x answers as if the printer
+      were in it, as for sound in M9.
+    - A trial decides between the PostScript driver on the user's own disks, whose output is converted, and a printer driver of neo3x's own.
+      Text has to stay text in the PDF.
+    - Exit criterion: Write, Notepad, Paintbrush and Cardfile print, with Print Manager on and off; pages, text and pictures are compared
+      with what the original prints to a file.
+18. **M18 MS-DOS programs, in DOSBox:**
+    - The MS-DOS Prompt, DOS programs and .PIF files start DOSBox, with the same drives as Windows, in a window of its own. When the program
+      ends, Windows is told, as WINOLDAP does it.
+    - DOS programs need real mode, which neo3x does not have. So they are emulated, by DOSBox; Windows and its programs still run
+      directly on the processor.
+    - To decide: the DOSBox that is installed, or one that comes with neo3x. Text can be copied from and to the DOS window.
+    - Exit criterion: the MS-DOS Prompt opens from Program Manager, a DOS program changes a file that a program of Windows then opens, and a
+      DOS game runs.
+19. **M19 Windows 3.11:**
+    - The small update of 3.1 from the end of 1993: corrected versions of a few files, USER and KRNL386 among them, and no new features. It still
+      has Standard mode. The installer refuses it so far.
+    - First what its USER and GDI use of KERNEL that those of 3.1 do not, measured in the reference VM.
+    - The File Manager of Windows for Workgroups 3.11, with its toolbar, takes the place of 3.11's own (decided by the user, 2026-12-30). neo3x
+      does not ship it: the installer copies it from the user's disks of Windows for Workgroups while it makes the machine. Without them, 3.11
+      keeps its own.
+    - Tried on neo3x with 3.1 (2026-12-30): it starts, shows its toolbar and makes a folder. It needs its COMMCTRL.DLL and SCONFIG.DLL, and
+      COMMCTRL imports a function that neo3x does not have, KERNEL 328. NETAPI.DLL is missing then, and it does without the network.
+    - Exit criterion: 3.11 is installed from its own disks, and the sessions of phase 1 show and save the same as on its original; the File
+      Manager with the toolbar copies, moves, renames and deletes files, and its toolbar can be changed.
+20. **M20 32-bit programs:**
+    - The programs that run on Windows 3.1 with Win32s. A decision comes first: Microsoft's Win32s from the user's own files, with neo3x in the
+      place of its driver for Enhanced mode, or functions of neo3x's own.
+    - 32-bit code can run directly on the processor, as the 16-bit code does.
+    - Programs for Windows 95 and later are not meant.
+    - Exit criterion: test programs give the same results as with Win32s on the original, and a small list of programs, fixed before the
+      milestone starts, works.
 
 ## Without a phase yet
 
-- Printing.
-- The Linux clipboard and file associations.
-- Windows for Workgroups 3.11, whose File Manager has a toolbar.
-- 32-bit programs (Win32s).
-- DOS programs and the MS-DOS Prompt; serial ports and Terminal.
-- Each program in its own Linux window.
+- File associations: a file opened on the Linux desktop starts its program in Windows.
+- Serial ports and Terminal; printers other than the one of M17.
 - Closing the window could ask Windows to exit in order, so that programs can save.
+
+Not planned: Windows for Workgroups 3.11 (decided by the user, 2026-12-30). What it adds is mostly networking between computers and faster
+access to files, which neo3x leaves to Linux anyway; to look at, there is little more than File Manager's toolbar, which comes with M19. It has
+no Standard mode.
 
 ## Phase 1: the desktop (done, 2026-12-30)
 
@@ -92,7 +153,7 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
 - COMM, Terminal and networking;
 - printing;
 - 386 Enhanced mode and WfW 3.11;
-- seamless mode (each program in its own Linux window), which would mean rewriting USER too;
+- seamless mode (each program in its own Linux window);
 - host clipboard and file associations;
 - Mac.
 
