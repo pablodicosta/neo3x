@@ -13,11 +13,13 @@
 #include <random>
 #include <stdlib.h>
 #include <string>
+#include <time.h>
 #include <vector>
 #include "check.h"
 #include "cpu/bytes.h"
 #include "cpu/guest.h"
 #include "cpu/memory.h"
+#include "cpu/native_cpu.h"
 #include "dos/files.h"
 #include "kernel/global_heap.h"
 #include "kernel/kernel.h"
@@ -430,6 +432,42 @@ void Times()
     EQUAL(DosTime::From(0).date, 0x21); // before DOS's first day
 }
 
+// The host's clock goes on by this without a tick (gettimeofday, at the end of this file).
+long host_ahead = 0;
+
+unsigned SecondsOf(Kernel &kernel)
+{
+    Registers r = {};
+    r.eax = 0x2c00;
+    CHECK(kernel.dos.Interrupt(r));
+    return (r.ecx >> 8 & 0xff) * 3600 + (r.ecx & 0xff) * 60 + (r.edx >> 8 & 0xff);
+}
+
+// As on DOS, the time is what the BIOS's ticks say once a program sets them, also
+// when the host was too busy for the ticks and its clock is far ahead of them.
+void TimeFromTicks()
+{
+    Folder folder;
+    Kernel kernel(folder.path);
+    Create(kernel.guest);
+    kernel.dos.current = &kernel.dos.AddProcess(1, nullptr);
+    const auto set = [&](unsigned seconds) {
+        Store32(kernel.guest.memory.At(Dos::BiosTicks), uint32_t((seconds + 0.2) * Dos::TicksOfDay / 86400));
+    };
+    kernel.dos.SetTicks();
+    for (const unsigned time : {0u, 36665u, 86390u})
+        for (const long busy : {0L, 3L, 3000L})
+        {
+            set(time);
+            EQUAL(SecondsOf(kernel), time);
+            host_ahead += busy;
+            EQUAL(SecondsOf(kernel) / 10, (time + unsigned(busy)) % 86400 / 10); // it goes on by itself
+            set(time + 1);
+            EQUAL(SecondsOf(kernel), time + 1);
+        }
+    host_ahead = 0;
+}
+
 const Test tests[] = {
     {"global_heap_random", GlobalHeapRandom},
     {"global_heap_moving", GlobalHeapMoving},
@@ -438,8 +476,18 @@ const Test tests[] = {
     {"file_names", FileNames},
     {"files_of_the_host", FilesOfTheHost},
     {"times", Times},
+    {"time_from_ticks", TimeFromTicks},
 };
 
 } // namespace
+
+// In place of the C library's
+int gettimeofday(timeval *now, void *) noexcept
+{
+    timespec real;
+    clock_gettime(CLOCK_REALTIME, &real);
+    *now = {real.tv_sec + host_ahead, real.tv_nsec / 1000};
+    return 0;
+}
 
 int main(int argc, char **argv) { return RunTests(tests, argc > 1 ? argv[1] : nullptr); }

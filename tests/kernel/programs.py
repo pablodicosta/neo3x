@@ -15,7 +15,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "resource", "handler", "tasks", "errors",
             "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn",
-            "colors", "blits", "lines", "letters", "dibs")
+            "colors", "blits", "lines", "letters", "dibs", "drive")
 LIBRARIES = ("libone", "libtwo", "libbad", "libmiss", "penwin")
 OTHER_PROGRAMS = ("taskb", "waits", "waitkey", "askdisp", "broken")
 # These need the original USER and GDI and ask for pictures: only tests/vmtest_setup.py runs them.

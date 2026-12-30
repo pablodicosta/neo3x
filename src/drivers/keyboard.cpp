@@ -7,6 +7,7 @@
 #include <string>
 #include "cpu/bytes.h"
 #include "cpu/native_cpu.h"
+#include "dos/dos.h"
 #include "drivers/drivers.h"
 #include "drivers/input.h"
 #include "drivers/keyboard_layout.h"
@@ -140,7 +141,6 @@ namespace
 {
 
 constexpr uint16_t KeyboardType = 4, FunctionKeys = 12; // 101 or 102 keys
-constexpr uint16_t CodePage = 437;
 constexpr uint8_t DoubleByteRanges[] = {0xff, 0xfe, 0xff, 0xfe}; // none
 constexpr unsigned InformationSize = 6;
 constexpr uint8_t IsDown = 0x80, IsLocked = 1; // in a table of key states
@@ -168,7 +168,7 @@ uint16_t GetKeyboardType(Kernel &, uint16_t question)
 {
     return question == 0 ? KeyboardType : question == 2 ? FunctionKeys : uint16_t(0);
 }
-uint16_t GetKbCodePage(Kernel &) { return CodePage; }
+uint16_t GetKbCodePage(Kernel &) { return Dos::CodePage; }
 
 uint16_t MapVirtualKey(Kernel &, uint16_t code, uint16_t question)
 {

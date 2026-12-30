@@ -3,8 +3,10 @@
 // handles, the disk transfer area, the clock. What belongs to KERNEL (ending
 // a program, memory, interrupt vectors) KERNEL serves before it asks here.
 #pragma once
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -30,7 +32,7 @@ class Dos
         ~OpenFile();
         int descriptor = -1;
         std::string path;
-        bool readable = true, writable = true, device = false, written = false, time_set = false;
+        bool readable = true, writable = true, device = false, created = false, written = false, time_set = false;
     };
 
     // What DOS keeps for each program, by its PSP.
@@ -63,6 +65,11 @@ class Dos
     DosError Write(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t &done);
     DosError Seek(uint16_t handle, int32_t distance, unsigned origin, uint32_t &position);
     OpenFile *File(uint16_t handle) const;
+    static constexpr uint16_t CodePage = 437; // DOS's character set
+    // The BIOS counts the ticks since midnight, there.
+    static constexpr uint32_t BiosTicks = 0x46c, TicksOfDay = 0x1800b0;
+    void SetTicks();
+    void CountTick();
     std::string FullPathOf(std::string_view name, DosError &error) const;
 
     Guest &guest;
@@ -81,10 +88,23 @@ class Dos
     DosError FindNext();
     DosError ExtendedOpen(Registers &r);
     DosError DeviceControl(Registers &r, bool &known);
+    // As programs give it: 1 is A:, 0 the current one
+    unsigned DriveOf(uint8_t number) const { return number ? number - 1u : current->place.drive; }
+    DosError DiskParameters(const Registers &r, unsigned drive) const;
+    uint32_t DiskBlock();
     DosError FileTime(Registers &r);
+    DosError FindByBlock(Registers &r, bool &known);
+    timeval Now();
+    timeval Clock() const;
+    void FollowTicks();
+    bool SetClock(const Registers &r, bool date);
     template <typename Copy>
     DosError Transfer(uint32_t pointer, uint32_t count, uint32_t &done, Copy copy) const;
 
+    // How far the guest's clock, which a program may set, is ahead of the host's
+    std::chrono::microseconds clock_ahead{0};
+    uint32_t ticks = 0; // as they should be in the BIOS data
+    uint16_t disk_selector = 0; // of the block that DOS keeps for drive C:
     std::map<uint16_t, Process> processes;
     std::map<uint32_t, Search> searches;
     uint32_t next_search = 1;

@@ -3,9 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <ctime>
 #include <string>
-#include "cpu/bytes.h"
 #include "cpu/native_cpu.h"
 #include "drivers/input.h"
 #include "kernel/exports.h"
@@ -24,18 +22,7 @@ using namespace std::chrono_literals;
 constexpr std::chrono::nanoseconds Tick = std::chrono::microseconds(Timers::TickMicroseconds);
 constexpr auto LeastPause = 1ms;   // between two ticks when the first came late
 constexpr auto MostToMakeUp = 1s;  // the ticks of a longer time are lost, as on a PC
-constexpr uint32_t BiosTicks = 0x46c;
-constexpr uint32_t TicksOfDay = 0x1800b0;
 constexpr uint32_t DirectionFlag = 0x400;
-
-// The ticks since midnight
-uint32_t TicksNow()
-{
-    const std::time_t now = std::time(nullptr);
-    std::tm local = {};
-    localtime_r(&now, &local);
-    return uint32_t(uint64_t(local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec) * TicksOfDay / 86400);
-}
 
 void Interrupting(Kernel &kernel, uint32_t function, Registers registers, Kernel::InterruptLevel level)
 {
@@ -81,7 +68,7 @@ bool Drivers::Start(std::string &error)
     }
     // MMSYSTEM loads this one.
     kernel.ReplaceFile("TIMER", path_of("drivers", "timer", "TIMER.DRV"), AddTimerDriver);
-    Store32(kernel.guest.memory.At(BiosTicks), TicksNow());
+    kernel.dos.SetTicks();
     next_tick = Clock::now() + Tick;
     kernel.guest.cpu.BreakIn(Tick);
     input->Notify([this] { kernel.guest.cpu.Break(); });
@@ -104,8 +91,7 @@ void Drivers::Interrupt()
 {
     if (TickIsDue())
     {
-        uint8_t *const count = kernel.guest.memory.At(BiosTicks);
-        Store32(count, (Load32(count) + 1) % TicksOfDay);
+        kernel.dos.CountTick();
         timers.Tick(*this);
     }
     if (serving_input)

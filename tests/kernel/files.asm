@@ -193,6 +193,20 @@ start:
     logm "attributes", ds, word transfer + 0x15, 1
     logm "time, date, size", ds, word transfer + 0x16, 8
     logs "name", ds, word transfer + 0x1e
+    ; What is left in AX
+    mov ax, 0x4e77
+    int 0x21
+    log "AX after a find", ax
+    mov cx, 0x10
+    dos "find all", 0x4e00, '*.*'
+    mov ax, 0x4f77
+    int 0x21
+    log "AX after the next find", ax
+    mov dl, 0
+    mov si, buffer
+    mov ax, 0x4777
+    int 0x21
+    log "AX after get directory", ax
     dos "remove directory", 0x3a00, 'SUB\DEEPER'
     dos "remove directory", 0x3a00, 'SUB'
     push ds
@@ -344,6 +358,22 @@ start:
     mov ah, 0
     log "sector of drive Z: failed", ax
     log " bytes left on the stack", word [sum]
+    ; What Windows Setup asks for
+    mov bx, 0x1234
+    mov dx, 0x1234
+    dos "code page", 0x6601
+    log "active", bx
+    log "the system's", dx
+    mov bx, 437
+    mov dx, 437
+    dos "set the same code page", 0x6602
+    push ds
+    pop es
+    mov si, buffer
+    mov di, reopen
+    xor bx, bx
+    xor cx, cx
+    dos "first drive of a network", 0x5f02
     note "end"
     mov ax, 0x4c00
     int 0x21

@@ -135,3 +135,11 @@ Programs are in `tests/kernel`, as for M3 and M4. Tests without a file name are 
 | DISPLAY's functions are neo3x's own, and its resources those of the file that `display.drv=` names | `tests/kernel/test_kernel.py` |
 | The screen has the size of `--size`, 1024x768 without it; other sizes than 640x480 to 4096x4096 are refused with the reason | `tests/kernel/test_kernel.py` |
 | An input script can wait until Windows rests, write a picture of the screen and end neo3x; a picture that cannot be written is reported | `tests/kernel/test_kernel.py` |
+
+## M6: the desktop and its programs
+
+| Guarantee | Test |
+|---|---|
+| DOS: the code page and the drives of a network, for Windows Setup | program `files` |
+| DOS: the disk's label and parameters, a clock that programs can set, also through the BIOS's ticks, without changing the host's; what is left in AX | programs `drive` and `files` |
+| Once a program sets the BIOS's ticks, the time is what they say, also when the host was too busy for ticks before | `tests/kernel/test_kernel.cpp` (`time_from_ticks`) |

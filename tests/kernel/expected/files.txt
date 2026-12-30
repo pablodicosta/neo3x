@@ -87,10 +87,14 @@ find two.dat works
 attributes=20
 time, date, size=0060C5180A000000
 name=TWO.DAT
+AX after a find=0000
+find all works
+AX after the next find=0000
+AX after get directory=0100
 remove directory works
 remove directory works
 full name error=0002
-name=files
+name=FTEST
 extended open works
 action=0002
 extended open works
@@ -170,4 +174,9 @@ FileCDR=0001
 delete works
 sector of drive Z: failed=0001
  bytes left on the stack=0002
+code page works
+active=01B5
+the system's=01B5
+set the same code page error=0002
+first drive of a network error=0001
 end

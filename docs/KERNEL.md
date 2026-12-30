@@ -522,6 +522,30 @@ KERNEL serves INT 3Dh until WIN87EM sets it.
   remembers. If the clock goes on to the next two seconds while it writes, that happens without any other change. Blanks before a
   value, which it wrote itself, are gone then: a test must not depend on them.
 
+### DOS, as the programs of Windows use it
+
+Programs `drive`, `files` and `clock`. The reference VM's DOS is FreeDOS.
+
+- **What is left in AX after success counts.** 47h (current directory) leaves 0100h: Write looks for the end of the path with
+  AL = 0, and says "Not enough memory" otherwise. 4Eh and 4Fh leave 0, and 4400h the same as in DX.
+- **11h and 12h with an extended FCB** (FFh, attribute 8) find the label of the disk, which File Manager shows. The result at the
+  DTA: FFh, five zeros, 08h, the drive, and the 32 bytes of the directory entry. AL = FFh if there is none.
+- **440Dh with CX = 0860h** gives the parameters of the disk: type 5, attributes 1, sectors of 512 bytes, 2 FATs, medium F8h. A
+  drive that is not there: error 0Fh.
+- **32h** gives the drive's parameter block in DS:BX, through a selector. COMMDLG reads the number of FATs in it (at 8): 1 would
+  be a RAM disk, and without an answer the icon of the drive is black. 1Fh, the same for the current drive, gives a segment of real
+  mode in DS on the original, which no program can use; neo3x does not have it.
+- **2Bh and 2Dh** set the clock, for Control Panel, and AL says if the time exists. 2Dh sets the BIOS's ticks too. Files get the
+  time of this clock. neo3x remembers the distance to the host's clock, which it never changes, until it ends.
+- **6601h and 5F02h**, for Windows Setup: the code page is 437, in BX and DX, and 6602h cannot change it (error 2, as without the
+  file COUNTRY.SYS). 5F02h (drives of a network) gives error 1, as there is none.
+- DOS counts the time in ticks of 55 ms, so it can give a second that is just over.
+- The time comes from the BIOS's ticks: a program that writes to 0040:006C changes what 2Ch answers *(tested, `drive`)*.
+  Otherwise neo3x takes it from the host's clock, which does not lose time when ticks are lost because the host is busy.
+- Known differences that no program of phase 1 asks for: 4406h and 4407h at the end of an empty file (original: 0), AX after 4409h
+  (0300h), 440Ah (0) and 4301h (= CX), 33h with an unknown AL (AL = FFh), the number of drives after 0Eh (5; neo3x: 26), and 1Bh, 1Ch, 37h,
+  38h, 58h, 5D06h, 65h.
+
 ### Entries that hardly do anything
 
 All keep BX, CX and DX unless the table says so.

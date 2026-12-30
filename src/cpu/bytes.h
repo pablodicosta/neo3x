@@ -25,5 +25,6 @@ inline void Store32(uint8_t *at, uint32_t value) { std::memcpy(at, &value, sizeo
 
 // selector:offset as one number, as 16-bit code pushes it.
 constexpr uint32_t FarPointer(uint16_t selector, unsigned offset) { return uint32_t(selector) << 16 | (offset & 0xffff); }
+constexpr uint16_t Selector(uint32_t pointer) { return uint16_t(pointer >> 16); }
 
 } // namespace neo3x

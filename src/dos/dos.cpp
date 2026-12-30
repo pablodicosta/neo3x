@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "dos/dos.h"
 #include <algorithm>
+#include <bit>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -14,7 +16,9 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <utility>
+#include <vector>
 #include "cpu/bytes.h"
+#include "cpu/ldt.h"
 #include "cpu/native_cpu.h"
 #include "dos/files.h"
 
@@ -28,8 +32,10 @@ constexpr uint16_t Version = 0x0005; // 5.00, of Windows 3.1's time
 constexpr unsigned SearchLimit = 64; // unfinished searches that are remembered
 constexpr unsigned SetTime = 0x4000, NotWritten = 0x40, IsDevice = 0x80, IsNull = 4;
 constexpr uint32_t TransferSize = 44;
+// The disk that C: seems to be: FAT16, with clusters as large as that has at most
+constexpr unsigned SectorSize = 512, ClusterSectors = 32, ReservedSectors = 1, FatCopies = 2, FatSectors = 256,
+                   RootEntries = 512, HardDiskMedium = 0xf8;
 
-uint16_t Selector(uint32_t pointer) { return uint16_t(pointer >> 16); }
 
 } // namespace
 
@@ -123,6 +129,7 @@ DosError Dos::CreatePath(const std::string &full, unsigned attributes, bool only
         return OpenPath(full, 2, handle);
     auto file = std::make_shared<OpenFile>();
     file->path = full;
+    file->created = true;
     if (const DosError error = files.Create(full, attributes, only_new, file->descriptor))
         return error;
     return AddHandle(std::move(file), handle);
@@ -130,8 +137,14 @@ DosError Dos::CreatePath(const std::string &full, unsigned attributes, bool only
 
 DosError Dos::Close(uint16_t handle)
 {
-    if (!File(handle))
+    const OpenFile *const file = File(handle);
+    if (!file)
         return BadHandle;
+    if (clock_ahead.count() && !file->time_set && (file->created || file->written))
+    {
+        const timespec now[] = {{Now().tv_sec, 0}, {Now().tv_sec, 0}};
+        futimens(file->descriptor, now);
+    }
     current->handles[handle].reset();
     return NoError;
 }
@@ -259,7 +272,7 @@ DosError Dos::ExtendedOpen(Registers &r)
 DosError Dos::DeviceControl(Registers &r, bool &known)
 {
     const uint8_t function = uint8_t(r.eax);
-    const unsigned drive = uint8_t(r.ebx) ? uint8_t(r.ebx) - 1u : current->place.drive;
+    const unsigned drive = DriveOf(uint8_t(r.ebx));
     const OpenFile *file = File(r.bx());
     switch (function)
     {
@@ -269,6 +282,7 @@ DosError Dos::DeviceControl(Registers &r, bool &known)
         Registers::Low(r.edx, uint16_t(file->device ? IsDevice | (file->path == "CON" ? 0x53 : IsNull)
                                                     : Files::DriveC | (file->written ? 0 : NotWritten) |
                                                           (file->time_set ? SetTime : 0)));
+        Registers::Low(r.eax, r.dx());
         return NoError;
     case 0x01:
         return file ? NoError : BadHandle;
@@ -295,10 +309,207 @@ DosError Dos::DeviceControl(Registers &r, bool &known)
     case 0x0f:
         r.eax &= ~0xffu;
         return drive == Files::DriveC ? NoError : BadDrive;
+    case 0x0d: // for drives, by a second number: only 0860h, what kind of disk it is
+        known = r.cx() == 0x0860;
+        return known ? DiskParameters(r, drive) : BadFunction;
     default:
         known = false;
         return BadFunction;
     }
+}
+
+// A structure that begins with a request: bit 0 asks for the disk as it is.
+DosError Dos::DiskParameters(const Registers &r, unsigned drive) const
+{
+    constexpr uint8_t HardDisk = 5, CannotBeTakenOut = 1;
+    constexpr unsigned Heads = 16, TrackSectors = 63;
+    uint8_t *const at = guest.At(FarPointer(r.ds, r.dx()), 38);
+    if (drive != Files::DriveC || !at)
+        return BadDrive;
+    uint64_t total = 0, free = 0;
+    files.Space(total, free);
+    constexpr uint64_t Most = uint64_t(0xfff0) * ClusterSectors;
+    const auto sectors = uint32_t(std::min(total / SectorSize, Most));
+    at[1] = HardDisk;
+    Store16(at + 2, CannotBeTakenOut);
+    Store16(at + 4, sectors / (Heads * TrackSectors)); // cylinders
+    at[6] = 0;
+    // The parameters in its first sector
+    std::memset(at + 7, 0, 31);
+    Store16(at + 7, SectorSize);
+    at[9] = ClusterSectors;
+    Store16(at + 10, ReservedSectors);
+    at[12] = FatCopies;
+    Store16(at + 13, RootEntries);
+    at[17] = HardDiskMedium;
+    Store16(at + 18, FatSectors);
+    Store16(at + 20, TrackSectors);
+    Store16(at + 22, Heads);
+    Store32(at + 24, TrackSectors); // in front of it
+    Store32(at + 28, sectors);
+    return NoError;
+}
+
+// The block in which DOS itself keeps what it knows of a disk (docs/KERNEL.md).
+// Zero when there is no selector for it.
+uint32_t Dos::DiskBlock()
+{
+    constexpr uint32_t Place = 0x700, Size = 33; // in the memory below 1 MB that DOS has on a PC
+    constexpr unsigned EntrySize = 32, DriveC = Files::DriveC, None = 0xffff;
+    if (!disk_selector)
+    {
+        const unsigned slot = guest.ldt.Allocate();
+        std::string error;
+        if (!slot || !guest.ldt.Set(slot, {Place, Size - 1}, error))
+        {
+            guest.ldt.Clear(slot);
+            return 0;
+        }
+        disk_selector = Ldt::Selector(slot);
+    }
+    uint64_t total = 0, free = 0;
+    files.Space(total, free);
+    constexpr unsigned MostClusters = 0xfff0, Root = ReservedSectors + FatCopies * FatSectors;
+    const auto clusters = unsigned(std::min<uint64_t>(total / SectorSize / ClusterSectors, MostClusters));
+    uint8_t *const at = guest.memory.At(Place);
+    std::memset(at, 0, Size);
+    at[0] = at[1] = DriveC;
+    Store16(at + 2, SectorSize);
+    at[4] = ClusterSectors - 1;
+    at[5] = uint8_t(std::countr_zero(ClusterSectors));
+    Store16(at + 6, ReservedSectors);
+    at[8] = FatCopies;
+    Store16(at + 9, RootEntries);
+    Store16(at + 0x0b, Root + RootEntries * EntrySize / SectorSize); // where the files begin
+    Store16(at + 0x0d, clusters + 1);                                // the last one's number: they begin with 2
+    Store16(at + 0x0f, FatSectors);
+    Store16(at + 0x11, Root);
+    at[0x17] = HardDiskMedium;
+    Store32(at + 0x19, 0xffffffff); // no other disk
+    Store16(at + 0x1f, None);       // the free clusters are not known
+    return FarPointer(disk_selector, 0);
+}
+
+// Finds a file by a file control block, as programs for DOS 1 did. Only the
+// disk's label is still asked for in this way.
+DosError Dos::FindByBlock(Registers &r, bool &known)
+{
+    constexpr unsigned ExtendedSize = 7, EntrySize = 32, NameSize = 11;
+    const uint8_t *const block = guest.At(FarPointer(r.ds, r.dx()), ExtendedSize + 1);
+    known = block && block[0] == 0xff && block[6] == VolumeLabel;
+    if (!known)
+        return BadFunction;
+    const unsigned drive = DriveOf(block[ExtendedSize]);
+    std::vector<FileInfo> found;
+    const bool first = uint8_t(r.eax >> 8) == 0x11;
+    uint8_t *const area = guest.At(current->transfer_area, ExtendedSize + 1 + EntrySize);
+    r.eax |= 0xff;
+    if (!first || drive != Files::DriveC || !area || files.List("C:\\*.*", VolumeLabel, found))
+        return NoError; // but with FFh
+    std::memset(area, 0, ExtendedSize + 1 + EntrySize);
+    area[0] = 0xff;
+    area[6] = VolumeLabel;
+    area[ExtendedSize] = uint8_t(drive + 1);
+    uint8_t *const entry = area + ExtendedSize + 1;
+    std::memset(entry, ' ', NameSize);
+    std::copy_n(found[0].name.begin(), std::min<size_t>(found[0].name.size(), NameSize), entry);
+    entry[NameSize] = VolumeLabel;
+    r.eax &= ~0xffu;
+    return NoError;
+}
+
+namespace
+{
+
+constexpr std::chrono::microseconds Day = std::chrono::hours(24);
+
+std::chrono::microseconds SinceMidnight(const timeval &time)
+{
+    std::tm local = {};
+    localtime_r(&time.tv_sec, &local);
+    return std::chrono::hours(local.tm_hour) + std::chrono::minutes(local.tm_min) + std::chrono::seconds(local.tm_sec) +
+           std::chrono::microseconds(time.tv_usec);
+}
+
+std::chrono::microseconds TimeOf(uint32_t ticks) { return int64_t(ticks) * Day / Dos::TicksOfDay; }
+
+} // namespace
+
+timeval Dos::Now()
+{
+    FollowTicks();
+    return Clock();
+}
+
+timeval Dos::Clock() const
+{
+    timeval now;
+    gettimeofday(&now, nullptr);
+    const auto all = std::chrono::seconds(now.tv_sec) + std::chrono::microseconds(now.tv_usec) + clock_ahead;
+    const auto whole = std::chrono::floor<std::chrono::seconds>(all);
+    return {whole.count(), (all - whole).count()};
+}
+
+// DOS has its time from the BIOS's ticks: when a program changes them, it
+// changes the time. Not by the difference, but to what they say: when the host
+// was busy, the ticks are behind the clock.
+void Dos::FollowTicks()
+{
+    const uint32_t found = Load32(guest.memory.At(BiosTicks));
+    if (found == ticks)
+        return;
+    std::chrono::microseconds behind = SinceMidnight(Clock()) - TimeOf(ticks);
+    if (behind < -Day / 2) // midnight is between them
+        behind += Day;
+    clock_ahead += TimeOf(found) - TimeOf(ticks) - behind;
+    ticks = found;
+}
+
+void Dos::CountTick()
+{
+    FollowTicks();
+    ticks = (ticks + 1) % TicksOfDay;
+    Store32(guest.memory.At(BiosTicks), ticks);
+}
+
+void Dos::SetTicks()
+{
+    ticks = uint32_t(SinceMidnight(Now()) * TicksOfDay / Day);
+    Store32(guest.memory.At(BiosTicks), ticks);
+}
+
+// Only the guest's clock, until neo3x ends. False if there is no such date or time.
+bool Dos::SetClock(const Registers &r, bool date)
+{
+    const timeval now = Now();
+    std::tm wanted = {};
+    localtime_r(&now.tv_sec, &wanted);
+    const int high = uint8_t(r.edx >> 8), low = uint8_t(r.edx);
+    if (date)
+    {
+        wanted.tm_year = r.cx() - 1900;
+        wanted.tm_mon = high - 1;
+        wanted.tm_mday = low;
+    }
+    else
+    {
+        wanted.tm_hour = uint8_t(r.ecx >> 8);
+        wanted.tm_min = uint8_t(r.ecx);
+        wanted.tm_sec = high;
+    }
+    wanted.tm_isdst = -1;
+    std::tm same = wanted;
+    const std::time_t then = std::mktime(&same); // which makes 1 March out of 30 February
+    if (r.cx() < 1980 && date)
+        return false;
+    if (date ? same.tm_mon != wanted.tm_mon || same.tm_mday != wanted.tm_mday || same.tm_year != wanted.tm_year || r.cx() > 2099
+             : wanted.tm_hour > 23 || wanted.tm_min > 59 || wanted.tm_sec > 59 || low > 99)
+        return false;
+    clock_ahead += std::chrono::seconds(then - now.tv_sec);
+    if (!date)
+        clock_ahead += std::chrono::milliseconds(low * 10) - std::chrono::microseconds(now.tv_usec);
+    SetTicks();
+    return true;
 }
 
 DosError Dos::FileTime(Registers &r)
@@ -336,6 +547,9 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x0d: // write everything out; the host does
     case 0x2e: // verify
         return NoError;
+    case 0x11: // and the next one
+    case 0x12:
+        return FindByBlock(r, known);
     case 0x0e: // select a drive; the number of drives
         if ((r.dx() & 0xff) == Files::DriveC)
             current->place.drive = Files::DriveC;
@@ -347,6 +561,18 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x1a:
         current->transfer_area = FarPointer(r.ds, r.dx());
         return NoError;
+    case 0x32: // the block of a drive
+    {
+        const unsigned drive = DriveOf(uint8_t(r.edx));
+        const uint32_t block = drive == Files::DriveC ? DiskBlock() : 0;
+        set_low(block ? 0 : 0xff);
+        if (block)
+        {
+            r.ds = Selector(block);
+            Registers::Low(r.ebx, uint16_t(block));
+        }
+        return NoError;
+    }
     case 0x2f:
         r.es = Selector(current->transfer_area);
         Registers::Low(r.ebx, uint16_t(current->transfer_area));
@@ -354,8 +580,7 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x2a: // the date
     case 0x2c: // the time
     {
-        timeval now;
-        gettimeofday(&now, nullptr);
+        const timeval now = Now();
         std::tm t;
         localtime_r(&now.tv_sec, &t);
         if (function == 0x2a)
@@ -371,9 +596,9 @@ DosError Dos::Serve(Registers &r, bool &known)
         }
         return NoError;
     }
-    case 0x2b: // the host's clock is not the guest's to set
+    case 0x2b:
     case 0x2d:
-        set_low(0xff);
+        set_low(SetClock(r, function == 0x2b) ? 0 : 0xff);
         return NoError;
     case 0x30:
         Registers::Low(r.eax, Version);
@@ -388,18 +613,18 @@ DosError Dos::Serve(Registers &r, bool &known)
         return NoError;
     case 0x36: // free space, in clusters that a FAT16 disk can have
     {
-        const unsigned drive = r.dx() & 0xff ? (r.dx() & 0xff) - 1u : current->place.drive;
+        const unsigned drive = DriveOf(uint8_t(r.edx));
         if (drive != Files::DriveC)
         {
             Registers::Low(r.eax, 0xffff);
             return NoError;
         }
-        constexpr uint64_t Sectors = 32, Cluster = Sectors * 512, Most = 0xfff0;
+        constexpr uint64_t Cluster = uint64_t(ClusterSectors) * SectorSize, Most = 0xfff0;
         uint64_t total = 0, free = 0;
         files.Space(total, free);
-        Registers::Low(r.eax, Sectors);
+        Registers::Low(r.eax, ClusterSectors);
         Registers::Low(r.ebx, uint16_t(std::min(free / Cluster, Most)));
-        Registers::Low(r.ecx, 512);
+        Registers::Low(r.ecx, SectorSize);
         Registers::Low(r.edx, uint16_t(std::min(total / Cluster, Most)));
         return NoError;
     }
@@ -483,12 +708,13 @@ DosError Dos::Serve(Registers &r, bool &known)
         return NoError;
     case 0x47:
     {
-        const unsigned drive = r.dx() & 0xff ? (r.dx() & 0xff) - 1u : current->place.drive;
+        const unsigned drive = DriveOf(uint8_t(r.edx));
         const std::string &directory = current->place.directory;
         uint8_t *at = guest.ldt.Pointer(r.ds, uint16_t(r.esi), uint32_t(directory.size()) + 1);
         if (drive != Files::DriveC || !at)
             return BadDrive;
         std::memcpy(at, directory.c_str(), directory.size() + 1);
+        Registers::Low(r.eax, 0x100); // Write looks for the end of the text with AL
         return NoError;
     }
     case 0x4e:
@@ -507,9 +733,11 @@ DosError Dos::Serve(Registers &r, bool &known)
         area[0] = Files::DriveC + 1;
         Store32(area + 1, next_search);
         searches[next_search++] = std::move(search);
+        Registers::Low(r.eax, 0);
         return FindNext();
     }
     case 0x4f:
+        Registers::Low(r.eax, 0);
         return FindNext();
     case 0x54:
         set_low(0);
@@ -561,8 +789,18 @@ DosError Dos::Serve(Registers &r, bool &known)
     }
     case 0x5c: // locking a part of a file: there is nobody else
         return File(r.bx()) ? NoError : BadHandle;
+    case 0x5f: // drives of a network, which there is not; known, but the same answer
+        known = low == 2;
+        return BadFunction;
     case 0x60: // The full name of a file: never works in Standard mode.
         return FileNotFound;
+    case 0x66: // the code page; it cannot be changed without the file COUNTRY.SYS
+        known = low == 1 || low == 2;
+        if (low != 1)
+            return known ? FileNotFound : BadFunction;
+        Registers::Low(r.ebx, CodePage);
+        Registers::Low(r.edx, CodePage);
+        return NoError;
     case 0x67:
         if (r.bx() > current->handles.size())
             current->handles.resize(r.bx());
