@@ -240,6 +240,10 @@ published layout all the same, because the 16-bit OLE 2 libraries read it (Wine)
   (116,461 times in the session; it always answered 1). It answers 0 while a mouse button
   is down, and starts the screen saver (WI ch. 6). Then KERNEL calls INT 28h and INT 2Fh
   1689h.
+- **Some programs never let Windows idle.** Write waits for input while it is empty. Once
+  something is typed, it asks DOS for the time and calls PeekMessage without end: 8,010 times in
+  3 seconds on the original, traced in the reference VM. On neo3x one core of the processor is
+  busy then. That is the original's behaviour and stays so (decided by the user, 2026-12-30).
 
 ### Which task runs next
 
@@ -460,14 +464,15 @@ has what one needs to know to read them, and what the books have otherwise or no
 - Registers: the table under "Starting modules". The stack is at least 1400h bytes. The rights of DS are
   F3h and of CS FBh (`LAR`).
 - InitTask returns in CX the lowest address the stack may use, SP - stack size + 96h (a reserve for interrupts),
-  and writes it to 0Ah of the data segment; 0Ch and 0Eh get SP. BX is behind the blanks of the command line: 85h for a line of four.
+  and writes it to 0Ah of the data segment; 0Ch and 0Eh get SP. BX is behind the blanks and tabs of the command line: 85h for a line of four. If its
+  length, at 80h, is 0, BX is 80h. Otherwise the first 0Dh becomes a 0, wherever it is, also behind another 0; the length is not used for that (program `tail`).
 - The PSP begins with `CD 20`. 32h holds 14h (the number of file handles), 5Ch the words 2 and how to show the
   window, 6Ch `00 20 20 20`. The first handle a program gets is 5.
 - The environment has the strings, then the word 1, then the program's path. For the shell that path is
   KRNL386's.
 - GetVersion gives 0A03h, GetWinFlags 0419h. `__0040H` is at 400h with the limit FFFFh.
-- LoadModule copies 80h bytes of the command line as they are, and ends it with a 0. WinExec leaves
-  out one blank after the program's name, and adds .EXE.
+- LoadModule copies 80h bytes of the command line as they are, and does not look at the length that they begin with (program `tail`): OLECLI
+  has a blank there. WinExec leaves out one blank after the program's name, and adds .EXE.
 - A new task has error mode 0, whatever its parent has.
 - LoadModule and LoadLibrary give 2 for a file that is not there (also for a missing library of it), 3 for a
   directory that is not there, 5 for a program loaded as a library, 14h for a file that is not a program, and 0 if

@@ -178,7 +178,6 @@ Task *Kernel::AddTask(Module &module, uint16_t instance, const CommandLine &tail
     Store16(prefix + psp::ShowCommand, show);
     std::memset(prefix + psp::SecondName + 1, ' ', 11);
     std::copy(tail.begin(), tail.end(), prefix + psp::CommandLine);
-    prefix[psp::CommandLine + 1 + std::min<size_t>(tail[0], tail.size() - 2)] = 0;
 
     // The registers a program starts with
     const uint8_t *start = SegmentEntry(module, Load16(header + table::StartSegment));
@@ -235,10 +234,17 @@ void Kernel::InitTask(Registers &r)
             LocalHeap(*this, r.ds).Init(0, r.cx());
         Registers::Low(r.ecx, limit);
     }
-    const uint8_t *prefix = Prefix(*current);
-    unsigned at = psp::CommandLine + 1;
-    while (at < psp::Size - 1 && (prefix[at] == ' ' || prefix[at] == '\t'))
+    uint8_t *prefix = Prefix(*current);
+    unsigned at = psp::CommandLine;
+    if (prefix[at]) // otherwise the line is empty, whatever comes after the length
+    {
         ++at;
+        while (at < psp::Size - 1 && (prefix[at] == ' ' || prefix[at] == '\t'))
+            ++at;
+        uint8_t *const end = std::find(prefix + at, prefix + psp::Size, '\r');
+        if (end != prefix + psp::Size)
+            *end = 0;
+    }
     r.es = current->psp;
     Registers::Low(r.eax, current->psp);
     Registers::Low(r.ebx, uint16_t(at));

@@ -75,6 +75,13 @@ SEGMENT_AGAIN 1
     AWAIT_ANSWERS next_message
     PAUSE 8
 %endmacro
+%macro DOUBLE_CLICK 2
+    user SetCursorPos, %1, %2
+    ASK '@click'
+    ASK '@click'
+    AWAIT_ANSWERS next_message
+    PAUSE 8
+%endmacro
 %macro DRAG 4                   ; from, to
     user SetCursorPos, %1, %2
     %assign right %3 - %1

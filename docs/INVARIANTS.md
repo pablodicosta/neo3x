@@ -205,7 +205,8 @@ with neo3x's own.
 | A program gets the faults of all programs, on their stack and with their registers, but none that Windows expects; it can go on elsewhere, pass them on or end the program | program `catches` |
 | Window classes, and the kinds of objects in GDI's heap | program `classes` |
 | Dr. Watson: his boxes, his questions, and his log of a fault | session `watson` |
-| Object Packager: a file becomes a package in Write, and opens from there | session `packages` |
+| Object Packager: a file becomes a package in Write, and opens from there, by the menu and by a double click | sessions `packages`, `unpack` |
+| A program finds its command line as the one that started it wrote it, whatever length that says; InitTask ends it at the line's end | program `tail` |
 | What a program puts on the clipboard stays when the program ends | session `packages`; program `blocks` |
 | Data that a program made code in place stays code, and runs, when its block moves or gets another size | program `turned` |
 | INT 31h: selectors, memory, vectors, and interrupts of real mode that neo3x can answer in its place | program `dpmi` |

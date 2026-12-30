@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import w31run  # noqa: E402
 
-PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "folded", "turned", "resource", "handler", "tasks", "errors",
+PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "folded", "turned", "tail", "resource", "handler", "tasks", "errors",
             "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
             "insides", "stacks", "notices", "catches",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
@@ -33,6 +33,8 @@ WITH_WINDOWS = {"draws": ("shapes", "bitmaps", "text", "regions"),
 # areas (left, top, right, bottom) that cannot be the same:
 PALETTE = (408, 366, 610, 397)  # Paintbrush's colours that the original's 16 have to be mixed for
 HIGHER_PALETTE = (398, 346, 594, 375)  # when the window is as large as the picture it opened
+LOWER_PALETTE = (366, 306, 546, 331)  # when a program opens it with a picture
+SELECTED_TOOL = (36, 46, 51, 53)  # its yellow is inverted, and a VGA does that in another way (docs/DRIVERS.md)
 BLINKING = (348, 356, 356, 372)  # the caret that shows its speed in Control Panel,
 CARET = (86, 91, 92, 107)  # and the one in a dialog after that
 DRIVES = (9, 66, 326, 86)  # File Manager's: the reference VM has a drive A:,
@@ -40,7 +42,7 @@ TREE = (9, 86, 200, 440)  # and other folders on C:,
 FREE_SPACE = (9, 455, 240, 475)  # and less space on it;
 STATUS = (9, 455, 500, 475)  # and C:\WINDOWS holds other test files
 PACKAGE = (24, 46, 64, 94)  # Object Packager's icon in Write has a red of 1, which is black on a VGA
-TEMPORARY = (176, 6, 384, 22)  # the name of the file that it makes for Notepad is a random one
+TEMPORARY = (176, 6, 384, 22)  # the name of the file that it makes for another program is a random one
 SESSIONS = {
     "writing": dict.fromkeys(("notepad", "saveas", "saved", "write", "reopened", "cardfile", "calendar", "month", "again"), ()),
     "painting": {"paint": (PALETTE,), "types": (PALETTE,), "loaded": (HIGHER_PALETTE,)},
@@ -52,6 +54,7 @@ SESSIONS = {
                 **dict.fromkeys(("progman", "new", "group", "item", "made", "closed", "again", "notes"), ())},
     "packages": {**dict.fromkeys(("packager", "imported"), ()), **dict.fromkeys(("pasted", "selected", "menu", "closed"), (PACKAGE,)),
                  "opened": (PACKAGE, TEMPORARY)},
+    "unpack": {"painted": (TEMPORARY, LOWER_PALETTE, SELECTED_TOOL)},
     "watson": dict.fromkeys(("watson", "choice", "fault", "clues", "after"), ()),
     "trouble": dict.fromkeys(("choice", "fault", "before", "stack", "stack2", "exit", "instruction", "division", "missing",
                               "after"), ()),
