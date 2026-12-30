@@ -556,6 +556,11 @@ KERNEL serves INT 3Dh until WIN87EM sets it.
 - **Not copied:** 3.1 cuts the blanks behind a value out of its own copy of the file when it is read, so
   that a later write changes that line too; and it ends the program when WritePrivateProfileString gets a section of 0.
   neo3x gives 0.
+- **Windows never waits for the disk here.** With a busy disk, Linux held up single calls for 5 to 40 s *(measured on ext4: opening
+  a file and emptying it, setting its size)*. So neo3x writes a file only when its text changes, and in a thread of its own
+  (`src/dos/late_writer.h`). A program that opens or lists the file before that waits, and neo3x ends only when all is written. What
+  programs write themselves, such as documents, is written at once and may wait.
+- When a program itself writes, makes, removes or renames the file, the next use reads it again *(tested, also for WIN.INI)*.
 - 3.1 keeps a copy of the file it used last, and reads the file again when its time is another than the one it
   remembers. If the clock goes on to the next two seconds while it writes, that happens without any other change. Blanks before a
   value, which it wrote itself, are gone then: a test must not depend on them.

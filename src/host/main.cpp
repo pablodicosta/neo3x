@@ -169,6 +169,9 @@ int main(int argc, char **argv)
         return 1;
     }
     if (closed) // like a PC that is switched off: Windows still runs in its thread
+    {
+        kernel.dos.files.EndWriting();
         std::_Exit(0);
+    }
     return exit_code;
 }

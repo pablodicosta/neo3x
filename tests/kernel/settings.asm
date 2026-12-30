@@ -179,6 +179,47 @@ start:
     log "GetPrivateProfileInt without a file", ax
     kernel WritePrivateProfileString, ds, si, ds, di, ds, si, dword 0
     log "writing without a file", ax
+
+    ; A program changes the files itself, as Notepad does, after KERNEL has read
+    ; them. Their time is another one then.
+    call make_file
+    WRITE_KEY 'Text', 'plain', 'by KERNEL'
+    call make_file
+    mov dx, ini
+    call set_time
+    READ 'Text', 'plain', 'default'
+    WRITE_KEY 'Added', 'key', 'value'
+    call show_file
+    TEXT 'C:\WINDOWS\WIN.INI'
+    mov dx, last_text
+    mov ax, 0x3d02
+    int 0x21
+    mov bx, ax
+    mov ax, 0x4202
+    xor cx, cx
+    xor dx, dx
+    int 0x21
+    mov dx, addition
+    mov cx, addition.end - addition
+    mov ah, 0x40
+    int 0x21
+    mov ah, 0x3e
+    int 0x21
+    TEXT 'C:\WINDOWS\WIN.INI'
+    mov dx, last_text
+    call set_time
+    TEXT 'Neo3xAddition'
+    mov si, last_text
+    TEXT 'key'
+    mov di, last_text
+    kernel GetProfileString, ds, si, ds, di, ds, word none, ds, word buffer, 100
+    logs "a section added to WIN.INI", ds, word buffer
+    kernel WriteProfileString, dword 0, dword 0, dword 0
+    kernel GetProfileString, ds, si, ds, di, ds, word none, ds, word buffer, 100
+    logs "after the copy is dropped", ds, word buffer
+    kernel WriteProfileString, ds, si, dword 0, dword 0
+    log "delete it", ax
+
     mov dx, ini
     mov ah, 0x41
     int 0x21
@@ -195,6 +236,18 @@ make_file:
     mov dx, text
     mov cx, text.end - text
     mov ah, 0x40
+    int 0x21
+    mov ah, 0x3e
+    int 0x21
+    ret
+
+set_time:                       ; of the file DX: 1 January 1995, 12:00
+    mov ax, 0x3d02
+    int 0x21
+    mov bx, ax
+    mov ax, 0x5701
+    mov cx, 12 << 11
+    mov dx, (1995 - 1980) << 9 | 1 << 5 | 1
     int 0x21
     mov ah, 0x3e
     int 0x21
@@ -241,6 +294,8 @@ show_other:
 
 SEGMENT_AGAIN 2
 ini: db 'C:\TEST.INI', 0
+addition: db 13, 10, '[Neo3xAddition]', 13, 10, 'key=by hand', 13, 10
+.end:
 none: db 'none', 0
 %define NL 13, 10
 text:

@@ -3,16 +3,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <fcntl.h>
-#include <filesystem>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <sys/types.h>
-#include <unistd.h>
+#include <utility>
 #include <vector>
 #include "dos/files.h"
 #include "kernel/exports.h"
@@ -126,15 +120,15 @@ void Settings::Forget(const std::string &path)
 Settings::Copy &Settings::Open(const std::string &path)
 {
     Copy &copy = path == WinIni ? windows : last;
-    std::filesystem::path host;
-    const bool exists = !path.empty() && kernel.dos.files.Locate(path, host) == NoError;
+    const bool exists = !path.empty() && kernel.dos.files.Exists(path);
     if (copy.path == path && copy.exists == exists)
         return copy;
-    copy = {path, exists, {}};
+    copy = {path, exists, {}, {}};
     if (!exists)
         return copy;
-    std::ifstream stream(host, std::ios::binary);
-    std::string text(std::istreambuf_iterator<char>(stream), {});
+    const std::vector<uint8_t> contents = kernel.dos.files.Contents(path);
+    std::string text(contents.begin(), contents.end());
+    copy.on_disk = text;
     if (!text.empty() && text.back() == EndOfFile)
         text.pop_back();
     for (size_t at = 0; at < text.size();)
@@ -151,19 +145,18 @@ Settings::Copy &Settings::Open(const std::string &path)
 
 bool Settings::Save(Copy &copy) const
 {
-    int descriptor = -1;
-    if (kernel.dos.files.Open(copy.path, O_WRONLY | O_TRUNC, descriptor) &&
-        kernel.dos.files.Create(copy.path, 0, false, descriptor))
-        return false;
     std::string text;
     for (const std::string &line : copy.lines)
         text += line;
-    const bool written = write(descriptor, text.data(), text.size()) == ssize_t(text.size());
-    close(descriptor);
+    if (copy.exists && text == copy.on_disk)
+        return true;
+    if (kernel.dos.files.WriteLater(copy.path, text))
+        return false;
     if (!copy.exists)
         kernel.TellFileChange(0x3c00, copy.path);
     copy.exists = true;
-    return written;
+    copy.on_disk = std::move(text);
+    return true;
 }
 
 std::optional<std::string> Settings::Value(const std::string &path, std::string_view section, std::string_view key)
@@ -195,6 +188,7 @@ bool Settings::Write(const std::string &path, std::string_view section, const st
 {
     Copy &copy = Open(path);
     std::vector<std::string> &lines = copy.lines;
+    const std::vector<std::string> before = lines;
     section = TrimEnd(section);
     const Range range = FindSection(lines, section);
     if (!key)
@@ -230,7 +224,7 @@ bool Settings::Write(const std::string &path, std::string_view section, const st
             }
         }
     }
-    if (Save(copy))
+    if ((copy.exists && lines == before) || Save(copy))
         return true;
     copy = {};
     return false;

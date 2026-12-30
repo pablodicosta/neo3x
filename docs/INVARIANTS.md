@@ -155,6 +155,9 @@ and free space of the disk, and a blinking caret (`SESSIONS` in `programs.py`).
 | neo3x doesn't use the processor while a system modal box is open, such as one for an error, though USER asks for input without end then | `tests/vmtest_setup.py` |
 | Which instructions "Ignore" can skip, and how long they are | program `ignore`; `tests/cpu/test_cpu.cpp` (`skippable_instructions`) |
 | Exit Windows in Program Manager ends neo3x with exit code 0, and what was changed there is on the disk for the next start | `tests/vmtest_setup.py` |
+| An .INI file whose text stays the same is not written | `tests/vmtest_setup.py` |
+| Changing a setting does not wait for the disk; whoever uses the file waits until it is complete, and so does the end of neo3x | `tests/kernel/test_kernel.cpp` (`writing_later`) |
+| What a program writes into an .INI file itself is not lost: KERNEL reads the file again | program `settings` |
 | DOS: the code page and the drives of a network, for Windows Setup | program `files` |
 | DOS: the disk's label and parameters, a clock that programs can set, also through the BIOS's ticks, without changing the host's; what is left in AX | programs `drive` and `files` |
 | Once a program sets the BIOS's ticks, the time is what they say, also when the host was too busy for ticks before | `tests/kernel/test_kernel.cpp` (`time_from_ticks`) |

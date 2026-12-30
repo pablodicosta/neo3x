@@ -132,6 +132,7 @@ DosError Dos::CreatePath(const std::string &full, unsigned attributes, bool only
     file->created = true;
     if (const DosError error = files.Create(full, attributes, only_new, file->descriptor))
         return error;
+    on_change(full);
     return AddHandle(std::move(file), handle);
 }
 
@@ -192,6 +193,7 @@ DosError Dos::Write(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t 
     if (!file->writable)
         return AccessDenied;
     file->written = true;
+    on_change(file->path);
     // Writing nothing ends the file here.
     if (!count)
         return file->device || !ftruncate(file->descriptor, lseek(file->descriptor, 0, SEEK_CUR)) ? NoError : AccessDenied;
@@ -673,6 +675,7 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x41:
         if (const DosError error = PathAt(r.ds, r.dx(), full))
             return error;
+        on_change(full);
         return files.Remove(full);
     case 0x42:
         if (const DosError error = Seek(r.bx(), int32_t(uint32_t(r.cx()) << 16 | r.dx()), low, done))
@@ -749,6 +752,8 @@ DosError Dos::Serve(Registers &r, bool &known)
             return error;
         if (const DosError error = PathAt(r.es, uint16_t(r.edi), to))
             return error;
+        on_change(full);
+        on_change(to);
         return files.Rename(full, to);
     }
     case 0x57:

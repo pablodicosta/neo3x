@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <ctime>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -74,6 +75,8 @@ class Dos
 
     Guest &guest;
     Files files;
+    // Is told which file a program has written, made, removed or renamed.
+    std::function<void(const std::string &)> on_change = [](const std::string &) {};
 
   private:
     struct Search

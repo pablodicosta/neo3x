@@ -9,6 +9,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "dos/late_writer.h"
 
 namespace neo3x
 {
@@ -76,6 +77,7 @@ class Files
     // The host's file for a full path. FileNotFound: only the last part is
     // missing, and `host` is what it would be called.
     DosError Locate(const std::string &full, std::filesystem::path &host) const;
+    bool Exists(const std::string &full) const;
     bool IsDirectory(const std::string &full) const;
     // All of a file; nothing if it cannot be read
     std::vector<uint8_t> Contents(const std::string &full) const;
@@ -85,6 +87,11 @@ class Files
     // flags are those of open(2).
     DosError Open(const std::string &full, int flags, int &descriptor) const;
     DosError Create(const std::string &full, unsigned attributes, bool only_new, int &descriptor) const;
+    // The whole text of a file, old or new, without waiting for the disk. Whoever
+    // uses the file before it is written waits.
+    DosError WriteLater(const std::string &full, std::string text) const;
+    // Waits until all is written. Then nothing more is.
+    void EndWriting() const { writer.End(); }
     DosError Remove(const std::string &full) const;
     DosError Rename(const std::string &from, const std::string &to) const;
     DosError MakeDirectory(const std::string &full) const;
@@ -99,7 +106,11 @@ class Files
     static bool IsDevice(std::string_view full);
 
   private:
+    // Locate, for a file that may not be written yet
+    DosError Find(const std::string &full, std::filesystem::path &host) const;
+
     std::filesystem::path root;
+    mutable LateWriter writer;
 };
 
 } // namespace neo3x

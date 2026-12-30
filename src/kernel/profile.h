@@ -39,6 +39,7 @@ class Settings
         std::string path; // empty: nothing is in it
         bool exists = false;
         std::vector<std::string> lines; // with their ends
+        std::string on_disk;            // the whole text; the lines may have lost blanks
     };
     Copy &Open(const std::string &path);
     bool Save(Copy &copy) const;

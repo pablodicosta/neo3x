@@ -229,9 +229,12 @@ class InstallFromDisks(unittest.TestCase):
         """A new group in Program Manager, Exit Windows, and the next start: it looks the same."""
         machine = self.copy("exit")
         new_group = ("@press alt-f n alt-g enter", "@type Mine", "@press enter")
+        settings, written = machine / "drive_c/WINDOWS/PROGMAN.INI", []
         for start, wishes in enumerate((new_group, ())):
             self.assertEqual(self.at_the_desktop(machine, *wishes, f"@picture {start}"), "")
-        self.assertIn("MINE.GRP", (machine / "drive_c/WINDOWS/PROGMAN.INI").read_text(encoding="cp437"))
+            written.append(settings.stat().st_mtime_ns)
+        self.assertIn("MINE.GRP", settings.read_text(encoding="cp437"))
+        self.assertEqual(*written, "Program Manager sets the same values again: no reason to wait for the disk")
         self.assertEqual(pictures.difference(machine / "0.ppm", machine / "1.ppm"), "")
 
     def test_arguments_that_user_and_gdi_refuse_are_named(self):

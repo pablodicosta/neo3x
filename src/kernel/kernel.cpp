@@ -53,6 +53,7 @@ void FaultReturn(Kernel &kernel) { kernel.ReturnFromFault(); }
 Kernel::Kernel(std::filesystem::path drive_c)
     : dos(guest, std::move(drive_c)), drivers(new Drivers(*this)), settings(new Settings(*this))
 {
+    dos.on_change = [this](const std::string &path) { settings->Forget(path); };
 }
 Kernel::~Kernel() = default;
 

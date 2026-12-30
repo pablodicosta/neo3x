@@ -205,6 +205,20 @@ DosError Files::FullPath(const Place &place, std::string_view name, std::string 
 
 DosError Files::Locate(const std::string &full, fs::path &host) const
 {
+    const DosError error = Find(full, host);
+    if (!error)
+        writer.Await(host);
+    return error;
+}
+
+bool Files::Exists(const std::string &full) const
+{
+    fs::path host;
+    return Find(full, host) == NoError;
+}
+
+DosError Files::Find(const std::string &full, fs::path &host) const
+{
     if (full.size() < 3 || full[0] != 'C')
         return PathNotFound;
     host = root;
@@ -321,6 +335,22 @@ DosError Files::Create(const std::string &full, unsigned attributes, bool only_n
     return NoError;
 }
 
+DosError Files::WriteLater(const std::string &full, std::string text) const
+{
+    fs::path host;
+    int descriptor = -1;
+    const DosError error = Find(full, host);
+    if (error == FileNotFound)
+    {
+        if (const DosError failed = Create(full, 0, false, descriptor))
+            return failed;
+    }
+    else if (error || (descriptor = open(host.c_str(), O_WRONLY | O_CLOEXEC)) < 0)
+        return error ? error : FromErrno();
+    writer.Write(host, descriptor, std::move(text));
+    return NoError;
+}
+
 DosError Files::Remove(const std::string &full) const
 {
     unsigned attributes;
@@ -374,7 +404,10 @@ DosError Files::List(const std::string &pattern, unsigned attributes, std::vecto
     const bool is_root = directory.size() == 3;
     const auto add = [&](const std::string &name, const fs::path &file) {
         struct stat status;
-        if (!Matches(expanded, name) || stat(file.c_str(), &status))
+        if (!Matches(expanded, name))
+            return;
+        writer.Await(file);
+        if (stat(file.c_str(), &status))
             return;
         const unsigned has = AttributesOf(file, status);
         if ((has & (Hidden | System | Directory)) & ~attributes)

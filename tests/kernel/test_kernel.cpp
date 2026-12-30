@@ -3,17 +3,25 @@
 // files of drive C:. What programs see is tested by the programs here, which
 // test_kernel.py runs.
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <random>
 #include <stdlib.h>
 #include <string>
+#include <sys/types.h>
+#include <thread>
 #include <time.h>
+#include <unistd.h>
 #include <vector>
 #include "check.h"
 #include "cpu/bytes.h"
@@ -425,6 +433,66 @@ void FilesOfTheHost()
     EQUAL(files.RemoveDirectory("C:\\"), AccessDenied);
 }
 
+std::string ReadFile(const fs::path &path)
+{
+    std::ifstream stream(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(stream), {});
+}
+
+// While the disk is busy, writing waits (pwrite, at the end of this file).
+struct
+{
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool busy = false;
+    unsigned writes = 0;
+
+    void SetBusy(bool now)
+    {
+        const std::lock_guard lock(mutex);
+        busy = now;
+        changed.notify_all();
+    }
+    void Wait()
+    {
+        std::unique_lock lock(mutex);
+        changed.wait(lock, [this] { return !busy; });
+        ++writes;
+    }
+} disk;
+
+void WritingLater()
+{
+    Folder folder;
+    const Files files(folder.path);
+    const fs::path host = folder.path / "A.INI";
+    WriteFile(host, "the old and longer text");
+    disk.SetBusy(true);
+    for (const char *text : {"first", "second", "the last"}) // nobody waits
+        EQUAL(files.WriteLater("C:\\A.INI", text), NoError);
+    CHECK(files.Exists("C:\\A.INI"));
+    EQUAL(ReadFile(host), "the old and longer text");
+
+    // Whoever uses the file does wait.
+    std::thread later([] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        disk.SetBusy(false);
+    });
+    std::vector<FileInfo> found;
+    EQUAL(files.List("C:\\*.INI", 0, found), NoError);
+    EQUAL(found[0].size, 8u);
+    EQUAL(ReadFile(host), "the last");
+    CHECK(disk.writes <= 2); // what came while the first one waited is one write
+    later.join();
+
+    EQUAL(files.WriteLater("C:\\NEW.INI", "new"), NoError);
+    EQUAL(files.WriteLater("C:\\NONE\\NEW.INI", "new"), PathNotFound);
+    files.EndWriting();
+    EQUAL(ReadFile(folder.path / "NEW.INI"), "new");
+    EQUAL(files.WriteLater("C:\\NEW.INI", "too late"), NoError);
+    EQUAL(ReadFile(folder.path / "NEW.INI"), "new");
+}
+
 void Times()
 {
     for (const std::time_t seconds : {std::time_t(946684800), std::time_t(1767000000)})
@@ -475,6 +543,7 @@ const Test tests[] = {
     {"local_heap_random", LocalHeapRandom},
     {"file_names", FileNames},
     {"files_of_the_host", FilesOfTheHost},
+    {"writing_later", WritingLater},
     {"times", Times},
     {"time_from_ticks", TimeFromTicks},
 };
@@ -482,6 +551,12 @@ const Test tests[] = {
 } // namespace
 
 // In place of the C library's
+ssize_t pwrite(int descriptor, const void *data, size_t size, off_t at)
+{
+    disk.Wait();
+    return lseek(descriptor, at, SEEK_SET) < 0 ? -1 : write(descriptor, data, size);
+}
+
 int gettimeofday(timeval *now, void *) noexcept
 {
     timespec real;
