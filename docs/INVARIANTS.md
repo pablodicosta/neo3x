@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 # Guarantees
 
-What neo3x must always do. Each line names the test that guards it; `make
-check` runs them all before every commit. A milestone adds its lines when it
-is finished. Only the user changes or removes a line, or weakens its test.
+What neo3x must always do. Each line names the test that guards it. `make
+check` runs the fast ones before every commit, `make milestone` all of them,
+also those in virtual machines (`vmtest_*.py`), at the end of a milestone. A
+milestone adds its lines when it is finished. Only the user changes or removes
+a line, or weakens its test.
 
 ## M0: repository and dev tooling
 
@@ -12,7 +14,7 @@ is finished. Only the user changes or removes a line, or weakens its test.
 | `make` builds `neo3x` on Linux x86-64; `neo3x --version` prints `neo3x <version>` | ctest `neo3x_version` |
 | `dist/` has the program, the installer and the licenses, both work from there, and nothing else is in it | `tests/tools/test_dist.py` |
 | `make clean` removes what was compiled and `dist/`, and keeps `build/tmp/` | `tests/tools/test_dist.py` |
-| `make test` runs every `test_*.py` under tests/; `make check` also runs every `vmtest_*.py`, and fails if any test is skipped | `make check` itself |
+| `make test` runs every `test_*.py` under tests/; `make milestone` also runs every `vmtest_*.py`; it and `make check` fail if any test is skipped | `make milestone` itself |
 | QEMU's interrupt log becomes a list of INT calls with their registers: only the vectors asked for, software interrupts unless told otherwise | `tests/setup/test_qemu.py` IntLog |
 | Characters and key combinations become QEMU key names; characters with no key are refused | `tests/setup/test_qemu.py` Keys |
 | Text-mode screens decode as code page 437 | `tests/setup/test_qemu.py` TextMode |

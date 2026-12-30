@@ -6,7 +6,7 @@
 
 tests/setup and tests/tools hold the unit tests of setup/ and tools/; the
 modules under test are importable by name.
-    --strict            a skipped test fails the run (used before commits)
+    --strict            a skipped test fails the run (make check, make milestone)
 
 Tests that need software or files that are not present (QEMU, a Windows 3.1
 installation, ...) skip themselves with a reason, and the reasons are listed."""

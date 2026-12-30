@@ -8,13 +8,13 @@ user changes them.
 
 - Work one milestone of docs/ARCHITECTURE.md at a time. Stop after each one,
   report, and wait for the user before starting the next.
-- A milestone is finished only when tests cover what it delivered and its
+- A milestone is finished only when tests cover what it delivered, its
   guarantees are listed in docs/INVARIANTS.md, each with the test that
-  guards it.
-- Before every commit, run `make check`: the fast tests and the VM tests, with
-  no test skipped. Commit only when it passes. The pre-commit hook in
-  tools/hooks runs it (`git config core.hooksPath tools/hooks`); never bypass
-  it.
+  guards it, and `make milestone` passes: everything, also the VM tests, with
+  no test skipped. The VM tests are run only then, not before other commits.
+- Before every commit, run `make check`: the lint and the fast tests, with no
+  test skipped. Commit only when it passes. The pre-commit hook in tools/hooks
+  runs it (`git config core.hooksPath tools/hooks`); never bypass it.
 - Reuse before writing. Before adding a function, look for one that already
   does the job, in neo3x (code-graph `semantic_code_search`, `similar`); reuse it, or
   move it to a shared place and call it from both callers, instead of copying
@@ -65,6 +65,7 @@ user changes them.
     make test-vm    tests that boot VMs (paths in test.local.mk, not in git)
     make lint       checks the code: includes, unused code, likely bugs, these rules
     make fix        corrects the simple things that make lint finds
-    make check      everything, nothing skipped: before every commit
+    make check      lint and the fast tests, nothing skipped: before every commit
+    make milestone  everything, also the VM tests: at the end of a milestone
 
 Dev tools (reference VM, kmcp, DOSBox-X MCP, code-graph): docs/DEVTOOLS.md.

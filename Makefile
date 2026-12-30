@@ -5,7 +5,8 @@
 #   make test-vm     the tests that boot virtual machines (QEMU)
 #   make lint        checks the code: leftovers, includes, likely bugs, the project's rules
 #   make fix         corrects the simple things that make lint finds; look at the changes
-#   make check       everything, and no test may be skipped: run before every commit
+#   make check       lint and the fast tests, none skipped: run before every commit
+#   make milestone   everything, also the VM tests, none skipped: at the end of a milestone
 #   make clean       removes what was compiled, and dist/
 # build/tmp/ has what the tools and tests leave behind (virtual machines, test
 # machines, logs); make clean keeps it.
@@ -17,7 +18,7 @@ BUILD ?= build
 -include test.local.mk
 export NEO3X_DOS_FLOPPY NEO3X_WIN31_MEDIA NEO3X_LIZARD
 
-.PHONY: all build dist test test-vm lint fix check clean
+.PHONY: all build dist test test-vm lint fix check milestone clean
 
 all: dist
 
@@ -50,10 +51,12 @@ fix: $(BUILD)/build.ninja
 	python3 -I tools/lint.py --build $(BUILD) --fix
 
 # The Python tests run once, outside ctest, which would accept skipped ones.
-check: export NEO3X_BINARY = $(abspath $(BUILD))/neo3x
+check milestone: export NEO3X_BINARY = $(abspath $(BUILD))/neo3x
 check: lint
 	ctest --test-dir $(BUILD) --output-on-failure --exclude-regex '^python_tests$$'
 	python3 -I tests/run_tests.py --strict
+
+milestone: check
 	python3 -I tests/run_tests.py --vm --strict
 
 clean:
