@@ -202,6 +202,8 @@ class InstallFromDisks(unittest.TestCase):
                 self.assertEqual(written.splitlines(), expected[name].result().splitlines())
                 if name == "trouble":
                     self.assertRegex(said, r"FAULTY goes on after its mistake in FAULTY\.EXE, segment 1 at [0-9A-F]{4}h")
+                elif name == "watson":
+                    self.assertRegex(said, r"neo3x: FAULTY was ended: .*\n +in FAULTY\.EXE, segment 1 at [0-9A-F]{4}h")
                 else:
                     self.assertEqual(said, "exit code 0\n")
             for picture, areas in programs.SESSIONS[name].items():

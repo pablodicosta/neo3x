@@ -48,6 +48,9 @@ start:
     mov ax, sp
     sub ax, [saved + 14]
     log "InitTask SP", ax
+    mov ax, bp
+    sub ax, sp
+    log "InitTask BP less SP", ax
     pop ax
     log "InitTask leaves", ax
     push ax

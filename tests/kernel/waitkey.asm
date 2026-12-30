@@ -18,6 +18,15 @@ start:
     mov [task], ax
     kernel WriteProfileString, ds, section_name, ds, setting, ds, value
     note "it waits"
+%ifdef LATE                     ; ticks of the clock before it takes keys
+    MOV_IMPORT ax, KERNEL, KERNEL_CONST_0040H
+    mov es, ax
+    mov bx, [es:0x6c]
+    add bx, LATE
+.early:
+    cmp [es:0x6c], bx
+    jne .early
+%endif
     MOV_SEGMENT ax, 1
     keyboard Enable, ax, word key_event, ds, word state
     xor si, si

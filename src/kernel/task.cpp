@@ -247,6 +247,7 @@ void Kernel::InitTask(Registers &r)
     if (uint8_t *stack = guest.At(FarPointer(r.ss, uint16_t(r.sp() - 2)), 2))
         Store16(stack, 0);
     Registers::Low(r.esp, uint16_t(r.sp() - 2));
+    Registers::Low(r.ebp, r.sp()); // the last frame for a stack trace
 }
 
 // The task that shall run next, or null if none has an event.

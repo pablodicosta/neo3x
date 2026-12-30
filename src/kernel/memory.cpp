@@ -46,6 +46,10 @@ uint16_t GlobalReAlloc(Kernel &kernel, uint16_t handle, uint32_t size, uint16_t 
         return 0;
     if (flags & GlobalHeap::Modify)
     {
+        // USER takes over what a program puts on the clipboard: it stays when
+        // the program ends.
+        if (flags & GlobalHeap::Share)
+            block->owner = NewOwner(kernel, flags);
         if (block->moveable)
             block->discardable = flags & GlobalHeap::Discardable;
         return handle;

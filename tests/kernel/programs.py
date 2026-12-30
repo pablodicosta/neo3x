@@ -23,7 +23,7 @@ PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings
             "insides", "stacks", "notices", "catches",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libexp", "libbad", "libmiss", "penwin")
-OTHER_PROGRAMS = ("taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "damages", "unseen")
+OTHER_PROGRAMS = ("taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "damages", "unseen", "whole")
 # These need the original USER and GDI and ask for pictures: only tests/vmtest_setup.py runs them.
 WITH_WINDOWS = {"draws": ("shapes", "bitmaps", "text", "regions"),
                 "trails": (),
@@ -39,6 +39,8 @@ DRIVES = (9, 66, 326, 86)  # File Manager's: the reference VM has a drive A:,
 TREE = (9, 86, 200, 440)  # and other folders on C:,
 FREE_SPACE = (9, 455, 240, 475)  # and less space on it;
 STATUS = (9, 455, 500, 475)  # and C:\WINDOWS holds other test files
+PACKAGE = (24, 46, 64, 94)  # Object Packager's icon in Write has a red of 1, which is black on a VGA
+TEMPORARY = (176, 6, 384, 22)  # the name of the file that it makes for Notepad is a random one
 SESSIONS = {
     "writing": dict.fromkeys(("notepad", "saveas", "saved", "write", "reopened", "cardfile", "calendar", "month", "again"), ()),
     "painting": {"paint": (PALETTE,), "types": (PALETTE,), "loaded": (HIGHER_PALETTE,)},
@@ -48,10 +50,13 @@ SESSIONS = {
     "folders": {**dict.fromkeys(("newdir", "copy"), (DRIVES, TREE, STATUS)), "copied": (DRIVES, TREE, FREE_SPACE),
                 **dict.fromkeys(("details", "rename", "renamed", "delete", "sure", "deleted"), (DRIVES,)),
                 **dict.fromkeys(("progman", "new", "group", "item", "made", "closed", "again", "notes"), ())},
+    "packages": {**dict.fromkeys(("packager", "imported"), ()), **dict.fromkeys(("pasted", "selected", "menu", "closed"), (PACKAGE,)),
+                 "opened": (PACKAGE, TEMPORARY)},
+    "watson": dict.fromkeys(("watson", "choice", "fault", "clues", "after"), ()),
     "trouble": dict.fromkeys(("choice", "fault", "before", "stack", "stack2", "exit", "instruction", "division", "missing",
                               "after"), ()),
 }
-SESSION_FILES = {"trouble": ("faulty", "misses")}  # other programs that a session starts
+SESSION_FILES = {"trouble": ("faulty", "misses"), "watson": ("faulty",)}  # other programs that a session starts
 USER_AND_GDI = ("gdi", "user")
 IN_PLACE_OF_WINDOWS = dict.fromkeys(("boot", "boxes", "ignore"), USER_AND_GDI)  # files that replace those of Windows for this program
 FONTS = {"fonts.fon": "FONTS", "oemfonts.fon": "OEMFONTS"}  # lines of SYSTEM.INI, and the modules in those files

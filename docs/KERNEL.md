@@ -307,6 +307,8 @@ returns at once for others.
 
 - **neo3x adds one box:** a program that ends while it is starting has no queue yet, so USER answers 0 and shows nothing. The program
   that started it, mostly Program Manager, then shows "NAME ended while it was starting." and the text.
+- **While a module named DRWATSON is loaded, the first of these boxes, with "Ignore", does not come.** Dr. Watson shows one like it himself, before
+  KERNEL hears of the fault. Any program with that name has this effect.
 - SSSS is the number of the segment. Fault 12 is "a Stack Fault", 6 "an Illegal Instruction". The name for a segment that cannot be loaded, "a
   Segment Load Failure", comes from the books; it was not measured.
 - WinExec of a program that is not there shows nothing: the caller does that.
@@ -507,6 +509,8 @@ modules it imports, by handle.
 - A block of more than 64 KB has a selector for every 64 KB, 8 apart. Each reaches to the block's end.
   GlobalSize knows only the first.
 - A discarded block keeps its selector, not present: rights 73h (code 7Bh), flags 4100h (code 4900h).
+- GlobalReAlloc(h, 0, GMEM_MODIFY | GMEM_SHARE) makes the module that calls it the owner. USER does that with what a program puts on
+  the clipboard, so that it stays when the program ends (program `blocks`).
 - GlobalReAlloc(h, 0, GMEM_MOVEABLE), which is GlobalDiscard, gives 0 if the block is locked, not discardable,
   or its owner's function answers 0.
 - GlobalCompact(-1) throws out all discardable data, but no code.
@@ -602,6 +606,7 @@ time (program `handler`).
 ### The start and the end of a program
 
 - InitTask fills in the first 16 bytes of the data segment: what a program has there is lost.
+- It leaves a word of 0 on the stack, and BP pointing there: the last frame of a stack trace (program `start`).
 - A program's own module is removed last: the WEPs of its libraries run while it is still the running task.
 - A WEP that returns without removing its argument is accepted. Paintbrush's PBRUSH.DLL has such a one (library `LIBTWO` of
   the program `modules`).

@@ -53,11 +53,11 @@ PC off: what programs have not saved is lost.
 
 **What works:** Program Manager, File Manager, Notepad, Write, Paintbrush,
 Calculator, Clock, Cardfile, Calendar, Character Map, Control Panel, Solitaire,
-Minesweeper and Help.
+Minesweeper, Object Packager, Dr. Watson and Help. Some programs that were
+installed on Windows 3.1 run, too.
 
 **What does not, yet:** sound, printing, floppy drives, serial ports and
-networks, and the MS-DOS Prompt with DOS programs. Object Packager and
-Dr. Watson do not start.
+networks, and the MS-DOS Prompt with DOS programs.
 
 If a program fails, the terminal says more than its box: which program, where,
 and what it did before. With `--trace` it shows every call.

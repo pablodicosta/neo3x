@@ -188,3 +188,29 @@ counts as the same when each shows what its own way of inverting gives (`INVERTE
 | When something fails, neo3x says what, in which program and where, who called, and the last calls before it | `tests/kernel/test_kernel.py` |
 | An argument that USER or GDI refuses is reported with the function, the value and the caller | `tests/kernel/test_kernel.py`, `tests/vmtest_setup.py` |
 | `--trace` also shows calls between modules, and INT 21h with registers and file names | `tests/kernel/test_kernel.py` |
+
+## M7: TOOLHELP, and the rest of KERNEL
+
+Programs and sessions are in `tests/kernel`, as before. Those of TOOLHELP run on the original with the original's TOOLHELP.DLL, and on neo3x
+with neo3x's own.
+
+| Guarantee | Test |
+|---|---|
+| neo3x's own TOOLHELP.DLL has every function of the original's, and takes its place in whatever folder a program finds it | `tests/kernel/test_kernel.py` |
+| Modules and tasks, one by one and as lists | program `lookups` |
+| Blocks of global memory: whose they are, what is in them, their list, and the general numbers | program `blocks` |
+| The blocks of a local heap; reading and writing any segment, never outside it | program `insides` |
+| Who called whom; a waiting task goes on where TaskSetCSIP or TaskSwitch says | program `stacks` |
+| What is told of segments, libraries and tasks, in which order and as which task | program `notices` |
+| A program gets the faults of all programs, on their stack and with their registers, but none that Windows expects; it can go on elsewhere, pass them on or end the program | program `catches` |
+| Window classes, and the kinds of objects in GDI's heap | program `classes` |
+| Dr. Watson: his boxes, his questions, and his log of a fault | session `watson` |
+| Object Packager: a file becomes a package in Write, and opens from there | session `packages` |
+| What a program puts on the clipboard stays when the program ends | session `packages`; program `blocks` |
+| INT 31h: selectors, memory, vectors, and interrupts of real mode that neo3x can answer in its place | program `dpmi` |
+| A segment that a program makes itself ends with the guest's memory at the latest, also when its limit counts pages | program `dpmi`; `tests/cpu/test_cpu.cpp` (`segments_stay_inside`) |
+| Programs that load themselves: their loader is called as on the original, for the start, for each segment and for a second instance; an error of it is reported | program `selves` |
+| DebugBreak, SwapRecording, NetBIOSCall, and a program's own function for INT 3 | program `small` |
+| The beginning of exported functions gets the data segment that the export asks for; PatchCodeHandle | program `exported` |
+| Data that is stored in short form is unfolded | program `folded` |
+| Keys and mouse movements that come before Windows takes them wait for it | `tests/kernel/test_kernel.py` |

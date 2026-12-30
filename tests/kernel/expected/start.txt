@@ -10,6 +10,7 @@ DS less SS=0000
 ES:0=CD20
 start of the data segment=00000000000000000000000000000000
 InitTask SP=FFFE
+InitTask BP less SP=0000
 InitTask leaves=0000
 InitTask AX less PSP=0000
 InitTask BX=0085

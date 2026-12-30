@@ -12,31 +12,9 @@ SEGMENT_AGAIN 1
 %include "log.inc"
 
 %macro SHOW_BLOCK 1             ; a handle or a selector: what KERNEL says of it
-    mov ax, %1
-    mov [asked], ax
-    kernel GlobalHandle, [asked]
-    SAME "  the handle is KERNEL's", word [block + 0x0c], ax
-    kernel GlobalSize, [asked]
-    mov bx, [block + 8]
-    SAME "  and the size", ax, bx
-    kernel GetSelectorBase, [asked]
-    SAME "  and the address", ax, word [block + 4]
-    cmp word [block + 0x18], 6  ; KRNL386's module table is larger than the published part
-    je %%module
-    log "  size", word [block + 8]
-%%module:
-    cmp word [block + 0x18], 4  ; for the task the original gives some number
-    je %%task
-    log "  locks", word [block + 0x0e]
-    log "  page locks", word [block + 0x10]
-%%task:
-    log "  flags", word [block + 0x12]
-    log "  local heap", word [block + 0x14]
-    SAME "  the owner is our module", word [block + 0x16], word [own_module]
-    SAME "  or our PSP", word [block + 0x16], word [own_psp]
-    SAME "  or our task", word [block + 0x16], word [own_task]
-    log "  type", word [block + 0x18]
-    log "  data", word [block + 0x1a]
+    push word %1
+    pop word [asked]
+    call show_block
 %endmacro
 %macro FIND_BLOCK 2             ; title, a handle or a selector
     push word %2
@@ -82,6 +60,21 @@ start:
     FIND_BLOCK "discardable memory", [memory]
     kernel GlobalReAlloc, [memory], dword 0, 2
     FIND_BLOCK "the same, thrown out", [memory]
+    kernel GlobalFree, [memory]
+    ; Who owns it: USER takes over what is put on the clipboard with 2080h.
+    kernel GlobalAlloc, 2, dword 100
+    mov [memory], ax
+    kernel GlobalReAlloc, [memory], dword 0, 0x2080
+    SAME "GlobalReAlloc with 2080h gives the handle", ax, word [memory]
+    FIND_BLOCK "memory that is shared from now on", [memory]
+    kernel GlobalReAlloc, [memory], dword 0, 0x80
+    FIND_BLOCK "with 80h", [memory]
+    kernel GlobalReAlloc, [memory], dword 0, 0x180
+    kernel GlobalFlags, [memory]
+    log "GlobalFlags after 180h", ax
+    kernel GlobalReAlloc, [memory], dword 0, 0x2080
+    kernel GlobalFlags, [memory]
+    log "GlobalFlags after 2080h", ax
     kernel GlobalFree, [memory]
     FIND_BLOCK "the task", [own_task]
     FIND_BLOCK "the module", [own_module]
@@ -169,6 +162,32 @@ start:
     note "end"
     mov ax, 0x4c00
     int 0x21
+
+show_block:                     ; [asked]: what KERNEL says of it
+    kernel GlobalHandle, [asked]
+    SAME "  the handle is KERNEL's", word [block + 0x0c], ax
+    kernel GlobalSize, [asked]
+    mov bx, [block + 8]
+    SAME "  and the size", ax, bx
+    kernel GetSelectorBase, [asked]
+    SAME "  and the address", ax, word [block + 4]
+    cmp word [block + 0x18], 6  ; KRNL386's module table is larger than the published part
+    je .module
+    log "  size", word [block + 8]
+.module:
+    cmp word [block + 0x18], 4  ; for the task the original gives some number
+    je .task
+    log "  locks", word [block + 0x0e]
+    log "  page locks", word [block + 0x10]
+.task:
+    log "  flags", word [block + 0x12]
+    log "  local heap", word [block + 0x14]
+    SAME "  the owner is our module", word [block + 0x16], word [own_module]
+    SAME "  or our PSP", word [block + 0x16], word [own_psp]
+    SAME "  or our task", word [block + 0x16], word [own_task]
+    log "  type", word [block + 0x18]
+    log "  data", word [block + 0x1a]
+    ret
 
 SEGMENT_BEGIN 3, CODE | MOVEABLE | DISCARDABLE
 on_demand:

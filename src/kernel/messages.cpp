@@ -303,7 +303,9 @@ bool Kernel::ShowFault(const Event &event)
     Registers entry = r;
     UseFaultStack(entry);
     const bool of_memory = event.kind == Event::Exception && (event.number == StackFault || event.number == GeneralProtection);
-    if (const unsigned length = of_memory && user ? SkippableLength(code) : 0)
+    // Dr. Watson asks this himself; KRNL386 knows him by his name too.
+    const bool may_ask = of_memory && user && !FindModule("DRWATSON");
+    if (const unsigned length = may_ask ? SkippableLength(code) : 0)
     {
         ReportWithCalls(program + " made a mistake: " + what);
         if (ShowErrorBox(entry,

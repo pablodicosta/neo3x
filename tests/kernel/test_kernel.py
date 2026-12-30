@@ -229,6 +229,24 @@ class ProgramsOnNeo3x(unittest.TestCase):
         self.assertIn("every task waits for an event (WAITKEY), and nothing can send one: no timer runs, "
                       "and there is no more input from the keyboard and the mouse", done.stderr)
 
+    def test_keys_wait_for_a_program_that_takes_them_late(self):
+        machine = self.machine("start")
+        late = programs.assemble_one(self.folder / "late", "waitkey", options=("-DLATE=5",))
+        shutil.copy(late, machine / "drive_c/WINDOWS")
+        script = machine / "keys.txt"
+        script.write_text("keys 1E 9E\n")
+        self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", str(script))
+        self.assertEqual((machine / "drive_c/RESULT.TXT").read_text(), "it waits\na key=0041\na key=8041\n")
+
+    def test_toolhelp_is_neo3xs_own_and_whole(self):
+        """The file is none that could be loaded, and in a folder of the program's."""
+        machine = self.machine("start")
+        own = machine / "drive_c/OWN"
+        own.mkdir()
+        (own / "TOOLHELP.DLL").write_text("not a library")
+        written, said = programs.run(machine, machine / "drive_c/WINDOWS/WHOLE.EXE")
+        self.assertEqual(written, "loaded=0001\nfunctions=0022\none by its name=0001\nend\n", said)
+
     def test_lines_of_the_input_script_that_say_nothing_known(self):
         machine = self.machine("start")
         script = machine / "input.txt"
