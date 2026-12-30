@@ -4,16 +4,69 @@
 What neo3x is to do, and in which order. How it is built is in docs/ARCHITECTURE.md, what it must always do in
 docs/INVARIANTS.md. Work goes one milestone at a time (CLAUDE.md).
 
-## Phase 2
+## Phase 2: other people's programs
 
-Decided so far (by the user, 2026-12-30):
+Windows' own programs work; now those that people installed on it (decided by the user, 2026-12-30). What they need was
+counted in a collection of programs for Windows 3.x, in the 355 whose own files could be read: palettes 62 %, wave sound 51 %,
+MCI 36 %, TOOLHELP 21 %, MIDI 20 %, a KERNEL function that neo3x does not have 14 %. That is what they import; none of
+them has been run on neo3x yet.
 
-- **TOOLHELP:** neo3x's own TOOLHELP.DLL, so that Object Packager and Dr. Watson work. The original reads KRNL386's
-  private tables (docs/KERNEL.md, "TOOLHELP").
+7. **M7 TOOLHELP, and the rest of KERNEL:**
+   - neo3x's own TOOLHELP.DLL (34 functions besides its WEP). The original reads KRNL386's private tables (docs/KERNEL.md, "TOOLHELP").
+   - The functions of KERNEL that programs import and neo3x does not have, first DebugBreak (203) and 204.
+   - Exit criterion: Object Packager and Dr. Watson work as on the original; test programs for TOOLHELP give the same results; Advanced Task Manager
+     (from another maker, uses 5 of TOOLHELP's functions) works.
+8. **M8 256 colours:**
+   - A second kind of screen with a palette, chosen when neo3x starts: palettes of programs, the system colours, palette animation.
+   - Exit criterion: the drawing tests give what an original driver for 256 colours gives; the desktop works in both kinds.
+9. **M9 Sound:**
+   - Wave output first, then MIDI, wave input and the joystick, as drivers for the original MMSYSTEM; sounds for events.
+   - Exit criterion: Sound Recorder and Media Player play .WAV and .MID files; what reaches the host is compared as data, not by ear.
+10. **M10 Drives:**
+    - Folders and images of the host as more drives: a floppy drive whose disk can be changed while Windows runs, a CD-ROM drive (also its
+      audio tracks, for MCI), and what programs ask to find them.
+    - Exit criterion: Paint Shop Pro 3 and Photoshop 2.5.1 are installed from the images of their floppies, and Encarta 94 runs from the image of its CD.
+11. **M11 Networking:**
+    - neo3x's own WINSOCK.DLL (Windows Sockets 1.1, a published specification) on the host's sockets. Windows 3.1 had none itself; it came with
+      products for TCP/IP. No access to the network without the user's choice when neo3x starts.
+    - Exit criterion: a test program resolves a name, connects, sends and receives, also with WSAAsyncSelect; Netscape 4.08 shows a page from a
+      server on the same computer.
+12. **M12 Real programs:**
+    - A small list, fixed before the milestone starts: Word 6, Lotus 1-2-3 5, Corel Photo-Paint 5 and about ten games. Each gets a script that
+      starts and uses it; what breaks is fixed, and becomes a test of its cause.
+    - The programs come from the user's own media and are not in the repository.
+    - Exit criterion: all of the list work.
 
-Wanted, without a phase yet: Windows for Workgroups 3.11, whose File Manager has a toolbar.
+## Phase 3: for everyone
 
-The rest of what phase 1 left out ("Out of scope" below) waits for a decision.
+13. **M13 Research: where neo3x still differs from the original:**
+    - All functions that KRNL386 exports and what the SDK, the DDK and the books say about them, against neo3x's.
+    - The same calls with random arguments on the original in the reference VM and on neo3x; every difference is a finding.
+    - Low memory and full disks, which phase 1 did not compare.
+    - Open projects that do the same work (Wine's 16-bit modules, w16), read for facts under their licenses.
+    - Not: leaked source code of Windows (CLAUDE.md).
+    - Result: a list of the gaps with their weight, and which are fixed when.
+14. **M14 Broad test:** a large collection of programs, about a thousand.
+    - A script starts each one: does it start, what does neo3x say about it, does it hang or keep the processor busy, what does it show (a
+      picture after some seconds, and after a key or two)? It sorts them into "does not start", "neo3x complains" and "looks right", puts the
+      pictures on one page, and tells what is worse than the last time.
+    - To find out first: how the script knows which file starts a program.
+    - The first two groups are fixed by cause. A person tries a selection of the third: sound, speed, mouse, saving and loading.
+15. **M15 AppImage:** one file that runs on common Linux distributions, with an entry for the application menu, made for each release.
+16. **M16 A window for the settings**, with what Neo98's has where it makes sense for Windows 3.1:
+    - an assistant for the first start: choose the disks or an installed folder, watch Setup, start Windows;
+    - a menu in the window: drives and CDs, size and kind of the screen, full screen, sound, network, end Windows;
+    - the machines: make, choose, remove.
+
+## Without a phase yet
+
+- Printing.
+- The Linux clipboard and file associations.
+- Windows for Workgroups 3.11, whose File Manager has a toolbar.
+- 32-bit programs (Win32s), which 17 % of the programs counted above have.
+- DOS programs and the MS-DOS Prompt; serial ports and Terminal.
+- Each program in its own Linux window.
+- Closing the window could ask Windows to exit in order, so that programs can save.
 
 ## Phase 1: the desktop (done, 2026-12-30)
 
