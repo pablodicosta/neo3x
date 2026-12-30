@@ -11,15 +11,17 @@ and neo3x does not have: palettes, sound, more drives, TOOLHELP, DPMI calls, and
 
 7. **M7 TOOLHELP, and the rest of KERNEL:**
    - neo3x's own TOOLHELP.DLL (34 functions besides its WEP). The original reads KRNL386's private tables (docs/KERNEL.md, "TOOLHELP").
-   - ClassFirst and ClassNext list the window classes, which USER keeps in its own memory. Where and how: published descriptions first,
-     checked in the reference VM; if they do not say enough, disassembly of how TOOLHELP and USER handle that list, and only that (decided by
-     the user, 2026-12-30; it goes beyond the rule in CLAUDE.md).
+   - Its list of window classes comes from USER's own memory. The published descriptions say where it is, and the original agrees
+     (docs/KERNEL.md), so nothing has to be disassembled for it.
    - The functions of KERNEL that programs import and neo3x does not have: DebugBreak (203), SwapRecording (204), NetBIOSCall (103) and
      PatchCodeHandle (110).
+   - Programs that load themselves, as many multimedia programs of the time do: their first segment has a loader of their own, which KERNEL calls.
+     Microsoft described it (docs/KERNEL.md).
    - The INT 31h (DPMI) calls that programs make themselves: selectors and memory. Those for real mode, which neo3x does not have, only
      where it can answer in its place.
-   - Exit criterion: Object Packager and Dr. Watson work as on the original; test programs for TOOLHELP and INT 31h give the same results as
-     on the original. Only the list of the global heap differs, because the heap is neo3x's own: it has to agree with that heap.
+   - Exit criterion: Object Packager and Dr. Watson work as on the original; test programs for TOOLHELP, INT 31h and a loader of their own
+     give the same results as on the original. Only the list of the global heap differs, because the heap is neo3x's own: it has to agree
+     with that heap.
 8. **M8 256 colours:**
    - A second kind of screen with a palette, chosen when neo3x starts: palettes of programs, the system colours, palette animation.
    - What to compare with: an S3 driver for 256 colours in DOSBox-X, because QEMU has none of the cards that the 256-colour drivers on
