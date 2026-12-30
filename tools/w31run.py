@@ -43,6 +43,7 @@ import qemu  # noqa: E402
 
 DONE = "NEO3X_RESULTS_COMPLETE"
 RESULT = "C:\\RESULT.TXT"
+SAID = "(said)"  # in place of a program's name: what came while it ran, such as OutputDebugString's texts
 ESCAPE = "@press esc"
 # The keys of a US keyboard by QMP's names, in the order of their scan codes
 KEYS = ("esc 1 2 3 4 5 6 7 8 9 0 minus equal backspace tab q w e r t y u i o p bracket_left bracket_right ret ctrl "
@@ -71,7 +72,8 @@ def autoexec(programs, system=None):
         lines += [f"COPY A:\\INI\\{number}.INI C:\\WINDOWS\\SYSTEM.INI >NUL",
                   *(f"COPY C:\\WINDOWS\\SYSTEM\\{name} C:\\SAVED >NUL" for name in replaced),
                   *(f"COPY A:\\SYS{number}\\{name} C:\\WINDOWS\\SYSTEM >NUL" for name in replaced),
-                  "CD \\WINDOWS", "WIN /S", f"ECHO == {program}>COM1",
+                  # What is said may lack the end of its line.
+                  f"ECHO == {SAID}>COM1", "CD \\WINDOWS", "WIN /S", "ECHO.>COM1", f"ECHO == {program}>COM1",
                   f"IF EXIST {RESULT} TYPE {RESULT} >COM1", f"IF EXIST {RESULT} DEL {RESULT}",
                   *(f"COPY C:\\SAVED\\{name} C:\\WINDOWS\\SYSTEM >NUL" for name in replaced)]
     return "\n".join(lines + [f"ECHO {DONE}>COM1"]) + "\n"
@@ -156,12 +158,13 @@ def serve(qmp, line, pictures, folder):
 
 
 def split_results(text):
-    """{program: its result} from the serial port's text, without what the programs asked for."""
+    """{program: its result} from the serial port's text, without what the programs asked for or said."""
     results = {}
     text = re.sub(r"(?m)^@.*\r?\n", "", text)
     for part in re.split(r"(?m)^== ", text.replace("\r\n", "\n"))[1:]:
         name, _, result = part.partition("\n")
         results[name.strip()] = result.replace(DONE + "\n", "")
+    results.pop(SAID, None)
     return results
 
 

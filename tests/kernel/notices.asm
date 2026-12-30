@@ -263,7 +263,7 @@ function: dd 0
 library_name: db 'LIBONE.DLL', 0
 program: db 'NOTICES.EXE', 0
 fatal_program: db 'NOTICES.EXE f', 0
-text: db 'a text', 13, 10, 0      ; the original writes it to the serial port as well
+text: db 'a text', 0
 notes: dw 0
 first_note: times NOTE_SIZE * MOST_NOTES db 0
 MODULE_END

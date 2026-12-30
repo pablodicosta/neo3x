@@ -28,6 +28,14 @@ class W31Run(unittest.TestCase):
                 f"== C.EXE\r\nthree\r\n{w31run.DONE}\r\n")
         self.assertEqual(w31run.split_results(text), {"A.EXE": "one\n = two\n", "B.EXE": "", "C.EXE": "three\n"})
 
+    def test_what_a_program_says_is_not_the_result_of_another(self):
+        said = f"== {w31run.SAID}\r\n"
+        text = f"{said}\r\n== A.EXE\r\none\r\n{said}a text\r\nwithout an end\r\n== B.EXE\r\ntwo\r\n{w31run.DONE}\r\n"
+        self.assertEqual(w31run.split_results(text), {"A.EXE": "one\n", "B.EXE": "two\n"})
+        lines = w31run.autoexec(["A.EXE"]).splitlines()
+        self.assertEqual([line for line in lines if line.startswith("ECHO")], [
+            f"ECHO == {w31run.SAID}>COM1", "ECHO.>COM1", "ECHO == A.EXE>COM1", f"ECHO {w31run.DONE}>COM1"])
+
     def test_each_program_gets_its_own_session(self):
         lines = w31run.autoexec(["A.EXE", "B.EXE"]).splitlines()
         self.assertEqual(lines.count("WIN /S"), 2)
