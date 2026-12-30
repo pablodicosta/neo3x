@@ -2,6 +2,20 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # The lint and every fast test must pass, none skipped, before a commit; the VM
 # tests run at the end of a milestone, with `make milestone` (see CLAUDE.md).
+# A commit that changes only the files below needs no check: no test uses them.
+# Not every .txt is one of them: tests/kernel/expected has what the tests compare with.
 # Enabled with: git config core.hooksPath tools/hooks
 cd "$(git rev-parse --show-toplevel)" || exit 1
-exec make check
+changed=$(git diff --cached --name-only --no-renames) || exit 1
+check=no
+while IFS= read -r name; do
+    case $name in
+        docs/* | *.md | .gitignore | .mcp.json) ;;
+        COPYING | NOTICE) [ -f "$name" ] || check=yes ;; # a test wants them in dist/
+        *) check=yes ;; # also for no file at all
+    esac
+done <<END
+$changed
+END
+[ $check = no ] || exec make check
+echo "no test uses these files: no checks"

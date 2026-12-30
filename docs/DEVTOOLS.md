@@ -157,7 +157,7 @@ and DOS answers, frames and pixels with neo3x.
 ## Checking the code: `make lint`
 
 `make lint` builds with compiler warnings as errors and runs `tools/lint.py`;
-`make check`, and so every commit, starts with it. It needs clang-tidy (Arch: `clang`)
+`make check`, and so every commit that changes more than documents, starts with it. It needs clang-tidy (Arch: `clang`)
 and [ruff](https://docs.astral.sh/ruff/) (`ruff`), and takes about a minute on 16 threads.
 One check alone: `python3 -I tools/lint.py cpp` (after a build).
 

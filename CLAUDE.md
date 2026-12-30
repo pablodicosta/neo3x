@@ -14,7 +14,9 @@ user changes them.
   no test skipped. The VM tests are run only then, not before other commits.
 - Before every commit, run `make check`: the lint and the fast tests, with no
   test skipped. Commit only when it passes. The pre-commit hook in tools/hooks
-  runs it (`git config core.hooksPath tools/hooks`); never bypass it.
+  runs it (`git config core.hooksPath tools/hooks`); never bypass it. A
+  commit that changes only documents, or other files that no test uses, needs no
+  check: the hook has the list and sees it itself.
 - Reuse before writing. Before adding a function, look for one that already
   does the job, in neo3x (code-graph `semantic_code_search`, `similar`); reuse it, or
   move it to a shared place and call it from both callers, instead of copying
