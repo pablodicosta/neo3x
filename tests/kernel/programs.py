@@ -20,12 +20,14 @@ import w31run  # noqa: E402
 
 PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "resource", "handler", "tasks", "errors",
             "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
+            "insides", "stacks",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libexp", "libbad", "libmiss", "penwin")
 OTHER_PROGRAMS = ("taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "damages", "unseen")
 # These need the original USER and GDI and ask for pictures: only tests/vmtest_setup.py runs them.
 WITH_WINDOWS = {"draws": ("shapes", "bitmaps", "text", "regions"),
                 "trails": (),
+                "classes": (),
                 "desktop": ("progman", "menu", "groups", "calc", "control", "charmap", "winmine")}
 # What a user does with the programs of Windows, as the ones above. Each picture has
 # areas (left, top, right, bottom) that cannot be the same:

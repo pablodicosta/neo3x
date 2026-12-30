@@ -407,7 +407,8 @@ chapter 10 of UW says where the original takes each value from. Nothing had to b
 - **MemManInfo** is INT 31h 0500h, with the page size always 1000h. In Standard mode only the largest free block means anything (UW 630, PR 3).
 - **StackTraceFirst** finds a waiting task's registers behind the SS:SP of its task database: BP at 10h, IP at 12h, CS at 14h (UW 635).
 
-**What the original answers** (programs `lookups` and `blocks`), and neo3x's own (`src/kernel/toolhelp.cpp`) too:
+**What the original answers** (programs `lookups`, `blocks`, `insides`, `stacks` and `classes`), and neo3x's own (`src/kernel/toolhelp*.cpp`)
+too:
 
 - ModuleFindName tells small letters from capitals. ModuleFindHandle wants the module's own handle, not that of an instance.
 - For the running task, SS and SP are those of its last switch, or of its start.
@@ -418,13 +419,23 @@ chapter 10 of UW says where the original takes each value from. Nothing had to b
   than the list of all has, and one less than the list of the free ones.
 - MemManInfo tells the numbers of INT 31h 0500h. TimerCount gives the same time twice in Standard mode.
 - neo3x's list has its own blocks, at its own addresses, so only its rules are the same.
+- **Local heaps:** LocalInfo gives 1 for any memory, with 0 blocks where there is no heap; it counts the last block, which only marks the
+  end. The heap has the type 1 if it is USER's and 2 if it is GDI's. In GDI's a block has the type of its object, by the mark in it: 1 pen
+  (4F47h), 2 brush, 3 font, 4 palette, 5 bitmap, 6 region, 7 device context. 0FFh is a free one, and all others are 0.
+- **MemoryRead and MemoryWrite** take a handle or a selector, and stop at the segment's end; the result is how many bytes there were.
+  They read and write code as well, and a block of more than 64 KB as a whole.
+- **StackTraceNext** ends at a frame whose BP is 0 or not above the one before. An odd BP says that the call was a far one (flag 0). With an even one,
+  it was far if there is a code selector in the place for CS, otherwise near (flag 1).
+- **TaskSetCSIP** makes a waiting task go on elsewhere, with its stack as it was. A task that waits is somewhere in KERNEL on the original. On
+  neo3x TaskGetCSIP and StackTraceFirst tell the place in the program where it goes on. For the running task they give 0. A task that does not
+  exist ends the program on the original, and gives 0 on neo3x.
 - A program may bring its own copy of the file: wherever a TOOLHELP.DLL is, neo3x's is loaded in its place.
 
 **Window classes.** USER keeps them in a list in its own data segment. TOOLHELP gets the first with USER's
 UserSeeUserDo.216 (5, 0, 0, 0), which UW and WI both describe; it returns the address in AX. Of the structure (UW 403, WI 302), ClassFirst and
 ClassNext give 00h, the next one, 0 at the end; 04h, the name, as an atom of USER's; and 14h, the module that registered it. At 02h are the
-letters `NK`. The newest class comes first. The program `classes` finds all of that on the original, for each of the 14 classes that are
-there when a program is the shell.
+letters `NK`. The newest class comes first. The program `classes` finds all of that on the original, and on neo3x, for each of the 14
+classes that are there when a program is the shell.
 
 ## What KRNL386 answers, measured
 

@@ -3,6 +3,7 @@
 // modules, tasks, blocks of global memory, and general numbers. The structures
 // are those of the SDK (Programmer's Reference, volume 3), and docs/KERNEL.md,
 // "TOOLHELP", says what the original answers.
+#include "kernel/toolhelp.h"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -26,20 +27,6 @@ namespace neo3x
 
 namespace
 {
-
-// A program's structure. Each begins with its size; null if that is another one.
-uint8_t *Structure(const Kernel &kernel, uint32_t pointer, uint32_t size)
-{
-    uint8_t *const at = kernel.guest.At(pointer, size);
-    return at && Load32(at) == size ? at : nullptr;
-}
-
-void StoreName(uint8_t *at, std::string_view name, size_t room)
-{
-    const size_t length = std::min(name.size(), room - 1);
-    std::copy_n(name.begin(), length, at);
-    at[length] = 0;
-}
 
 uint16_t GlobalHandleToSel(Kernel &, uint16_t handle) { return handle | 1; }
 
@@ -69,12 +56,12 @@ uint16_t TellModule(const Kernel &kernel, uint8_t *entry, uint16_t handle)
 
 uint16_t ModuleFirst(Kernel &kernel, uint32_t pointer)
 {
-    return TellModule(kernel, Structure(kernel, pointer, module_entry::Size), kernel.modules.front()->handle) != 0;
+    return TellModule(kernel, ToolhelpStructure(kernel, pointer, module_entry::Size), kernel.modules.front()->handle) != 0;
 }
 
 uint16_t ModuleNext(Kernel &kernel, uint32_t pointer)
 {
-    uint8_t *const entry = Structure(kernel, pointer, module_entry::Size);
+    uint8_t *const entry = ToolhelpStructure(kernel, pointer, module_entry::Size);
     return entry && TellModule(kernel, entry, Load16(entry + module_entry::Next)) != 0;
 }
 
@@ -85,13 +72,13 @@ uint16_t ModuleFindName(Kernel &kernel, uint32_t pointer, uint32_t name)
         return 0;
     for (const auto &module : kernel.modules)
         if (module->name == wanted) // small letters are others
-            return TellModule(kernel, Structure(kernel, pointer, module_entry::Size), module->handle);
+            return TellModule(kernel, ToolhelpStructure(kernel, pointer, module_entry::Size), module->handle);
     return 0;
 }
 
 uint16_t ModuleFindHandle(Kernel &kernel, uint32_t pointer, uint16_t handle)
 {
-    return TellModule(kernel, Structure(kernel, pointer, module_entry::Size), handle);
+    return TellModule(kernel, ToolhelpStructure(kernel, pointer, module_entry::Size), handle);
 }
 
 // --- Tasks
@@ -128,18 +115,18 @@ uint16_t TellTask(const Kernel &kernel, uint8_t *entry, uint16_t handle)
 
 uint16_t TaskFirst(Kernel &kernel, uint32_t pointer)
 {
-    return TellTask(kernel, Structure(kernel, pointer, task_entry::Size), kernel.tasks.empty() ? uint16_t(0) : kernel.tasks.front()->handle);
+    return TellTask(kernel, ToolhelpStructure(kernel, pointer, task_entry::Size), kernel.tasks.empty() ? uint16_t(0) : kernel.tasks.front()->handle);
 }
 
 uint16_t TaskNext(Kernel &kernel, uint32_t pointer)
 {
-    uint8_t *const entry = Structure(kernel, pointer, task_entry::Size);
+    uint8_t *const entry = ToolhelpStructure(kernel, pointer, task_entry::Size);
     return entry ? TellTask(kernel, entry, Load16(entry + task_entry::Next)) : uint16_t(0);
 }
 
 uint16_t TaskFindHandle(Kernel &kernel, uint32_t pointer, uint16_t handle)
 {
-    return TellTask(kernel, Structure(kernel, pointer, task_entry::Size), handle);
+    return TellTask(kernel, ToolhelpStructure(kernel, pointer, task_entry::Size), handle);
 }
 
 // --- Blocks of global memory
@@ -219,7 +206,7 @@ void TellPiece(const Kernel &kernel, uint8_t *entry, const Piece &piece)
 
 uint16_t TellBlock(const Kernel &kernel, uint32_t pointer, const GlobalHeap::Block *block)
 {
-    uint8_t *const entry = Structure(kernel, pointer, global_entry::Size);
+    uint8_t *const entry = ToolhelpStructure(kernel, pointer, global_entry::Size);
     if (!entry || !block || !block->size)
         return 0;
     TellPiece(kernel, entry, {block->address, block->size, block});
@@ -269,14 +256,14 @@ uint16_t TellPieceAt(const Kernel &kernel, uint8_t *entry, const std::vector<Pie
 
 uint16_t GlobalFirst(Kernel &kernel, uint32_t pointer, uint16_t kind)
 {
-    uint8_t *const entry = Structure(kernel, pointer, global_entry::Size);
+    uint8_t *const entry = ToolhelpStructure(kernel, pointer, global_entry::Size);
     const std::vector<Piece> pieces = Pieces(kernel, kind);
     return entry ? TellPieceAt(kernel, entry, pieces, pieces.begin(), kind) : uint16_t(0);
 }
 
 uint16_t GlobalNext(Kernel &kernel, uint32_t pointer, uint16_t kind)
 {
-    uint8_t *const entry = Structure(kernel, pointer, global_entry::Size);
+    uint8_t *const entry = ToolhelpStructure(kernel, pointer, global_entry::Size);
     const uint32_t address = entry ? Load32(entry + (kind == All ? global_entry::Next : global_entry::NextOfKind)) : 0;
     if (!address)
         return 0;
@@ -287,7 +274,7 @@ uint16_t GlobalNext(Kernel &kernel, uint32_t pointer, uint16_t kind)
 uint16_t GlobalInfo(Kernel &kernel, uint32_t pointer)
 {
     constexpr unsigned Items = 4, Free = 6, CanBeThrownOut = 8, Size = 0x0a;
-    uint8_t *const info = Structure(kernel, pointer, Size);
+    uint8_t *const info = ToolhelpStructure(kernel, pointer, Size);
     if (!info)
         return 0;
     // The original counts one more at the beginning, which no walk shows, but
@@ -304,11 +291,11 @@ uint16_t SystemHeapInfo(Kernel &kernel, uint32_t pointer)
 {
     constexpr unsigned UserFree = 4, GdiFree = 6, UserSegment = 8, GdiSegment = 0x0a, Size = 0x0c;
     const Module *const user = kernel.FindModule("USER"), *const gdi = kernel.FindModule("GDI");
-    if (!Structure(kernel, pointer, Size) || !user || !gdi)
+    if (!ToolhelpStructure(kernel, pointer, Size) || !user || !gdi)
         return 0;
     // USER may move the program's memory.
     const unsigned user_free = kernel.FreeResources(Kernel::OfUser), gdi_free = kernel.FreeResources(Kernel::OfGdi);
-    uint8_t *const info = Structure(kernel, pointer, Size);
+    uint8_t *const info = ToolhelpStructure(kernel, pointer, Size);
     Store16(info + UserFree, uint16_t(user_free));
     Store16(info + GdiFree, uint16_t(gdi_free));
     Store16(info + UserSegment, kernel.InstanceOf(*user));
@@ -319,7 +306,7 @@ uint16_t SystemHeapInfo(Kernel &kernel, uint32_t pointer)
 uint16_t MemManInfo(Kernel &kernel, uint32_t pointer)
 {
     constexpr unsigned Numbers = 4, Count = 9, PageSizePlace = Numbers + Count * 4, Size = PageSizePlace + 2;
-    uint8_t *const info = Structure(kernel, pointer, Size);
+    uint8_t *const info = ToolhelpStructure(kernel, pointer, Size);
     if (!info)
         return 0;
     TellFreeMemory(kernel.heap, info + Numbers, Count);
@@ -330,7 +317,7 @@ uint16_t MemManInfo(Kernel &kernel, uint32_t pointer)
 uint16_t TimerCount(Kernel &kernel, uint32_t pointer)
 {
     constexpr unsigned SinceStart = 4, OfThisMachine = 8, Size = 0x0c;
-    uint8_t *const info = Structure(kernel, pointer, Size);
+    uint8_t *const info = ToolhelpStructure(kernel, pointer, Size);
     if (!info)
         return 0;
     const uint32_t now = Milliseconds();
@@ -343,8 +330,22 @@ uint16_t Wep(Kernel &, uint16_t) { return 1; }
 
 } // namespace
 
+uint8_t *ToolhelpStructure(const Kernel &kernel, uint32_t pointer, uint32_t size)
+{
+    uint8_t *const at = kernel.guest.At(pointer, size);
+    return at && Load32(at) == size ? at : nullptr;
+}
+
+void StoreName(uint8_t *at, std::string_view name, size_t room)
+{
+    const size_t length = std::min(name.size(), room - 1);
+    std::copy_n(name.begin(), length, at);
+    at[length] = 0;
+}
+
 void AddToolhelp(Exports &table)
 {
+    AddToolhelpInsides(table);
     table.Add(1, "WEP", Wep);
     table.Add(50, "GLOBALHANDLETOSEL", GlobalHandleToSel);
     table.Add(51, "GLOBALFIRST", GlobalFirst);

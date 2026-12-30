@@ -35,7 +35,8 @@ add_library(neo3x_kernel STATIC
     src/kernel/kernel.cpp src/kernel/loader.cpp src/kernel/local_heap.cpp src/kernel/memory.cpp
     src/kernel/messages.cpp src/kernel/module_functions.cpp src/kernel/ne_builder.cpp src/kernel/own_loader.cpp src/kernel/profile.cpp
     src/kernel/resource.cpp
-    src/kernel/selector.cpp src/kernel/strings.cpp src/kernel/system.cpp src/kernel/task.cpp src/kernel/toolhelp.cpp src/kernel/windows.cpp)
+    src/kernel/selector.cpp src/kernel/strings.cpp src/kernel/system.cpp src/kernel/task.cpp src/kernel/toolhelp.cpp src/kernel/toolhelp_insides.cpp
+    src/kernel/windows.cpp)
 target_link_libraries(neo3x_kernel PUBLIC neo3x_cpu Threads::Threads)
 
 # The window, or a script in its place

@@ -172,6 +172,8 @@ class Kernel
         LibraryUnloaded = 0x80,
     };
     void TellUser(const Module &library, LibrarySignal signal);
+    // The place of the first one in USER's list of window classes, or 0
+    uint16_t FirstWindowClass();
     // USER's box for errors, with a button to close it, and with `choice` one
     // more, "Ignore": true if the user chose that. `entry` as for CallGuest.
     bool ShowErrorBox(const Registers &entry, const std::string &text, const std::string &title, bool choice = false);
@@ -238,6 +240,8 @@ class Kernel
     void InitTask(Registers &registers);
     // Lets other tasks run; with `wait`, until this one has an event.
     void Yield(bool wait);
+    // The same, and this task is the next one, if it has an event.
+    void YieldTo(uint16_t handle);
     void Signal(const Task &task, uint16_t code, uint16_t exit_value);
     void SetPriority(Task &task, int priority);
     uint16_t locked_task = 0; // no other one gets a turn

@@ -23,7 +23,7 @@ namespace
 {
 
 // USER's functions by their numbers
-constexpr unsigned ExitWindowsFunction = 7, GetFreeSystemResources = 284, SignalProc = 314,
+constexpr unsigned ExitWindowsFunction = 7, UserSeeUserDo = 216, GetFreeSystemResources = 284, SignalProc = 314,
                    SysErrorBox = 320, UserYield = 332, IsUserIdle = 333,
                    FinalUserInit = 400;
 
@@ -132,6 +132,12 @@ uint16_t Kernel::CallUser(unsigned ordinal, std::initializer_list<uint16_t> argu
 }
 
 unsigned Kernel::FreeResources(ResourceHeap heap_of) { return CallUser(GetFreeSystemResources, {heap_of}, 100); }
+
+uint16_t Kernel::FirstWindowClass()
+{
+    constexpr uint16_t FirstClass = 5;
+    return CallUser(UserSeeUserDo, {FirstClass, 0, 0, 0});
+}
 
 void Kernel::TellUser(const Module &library, LibrarySignal signal)
 {

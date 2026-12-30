@@ -48,6 +48,10 @@ GLOBALINFO_SIZE  equ 0x0a       ; blocks (4), free (6), that can be thrown out (
 SYSHEAPINFO_SIZE equ 0x0c       ; free in USER (4) and GDI (6), their segments (8, 0Ah)
 MEMMANINFO_SIZE  equ 0x2a       ; nine numbers, the size of a page (28h)
 TIMERINFO_SIZE   equ 0x0c       ; milliseconds since the start (4), of this machine (8)
+LOCALINFO_SIZE   equ 0x06       ; blocks (4)
+LOCALENTRY_SIZE  equ 0x16       ; handle (4), address (6), size (8), flags (0Ah), locks (0Ch), type (0Eh), heap (10h),
+                                ; its type (12h), next (14h)
+STACKENTRY_SIZE  equ 0x14       ; task (4), SS (6), BP (8), CS (0Ah), IP (0Ch), module (0Eh), segment (10h), flags (12h)
 %macro toolhelp 1
     CALL_WITH TOOLHELP, TOOLHELP_%1
 %endmacro

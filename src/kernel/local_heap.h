@@ -54,6 +54,17 @@ class LocalHeap
     // Of what the heap could become: the free part, and the whole in the high
     // word.
     uint32_t Spaces() const;
+    // One of its blocks, for TOOLHELP; and how many there are, with the last one,
+    // which only marks the end
+    struct BlockInfo
+    {
+        uint16_t handle = 0, address = 0, size = 0, locks = 0;
+        bool free = false, moveable = false;
+        uint16_t next = 0; // the place of the next one
+    };
+    // By its place; 0 is the first. False for the last, and where none is.
+    bool Tell(uint16_t block, BlockInfo &one) const;
+    uint16_t BlockCount() const;
     // KERNEL's own LocalNotify function: a full heap gets a larger segment.
     uint16_t DefaultNotify(uint16_t message, uint16_t needed);
 

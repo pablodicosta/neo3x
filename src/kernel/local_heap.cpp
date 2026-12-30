@@ -735,4 +735,23 @@ uint32_t LocalHeap::Spaces() const
     return FarPointer(uint16_t(0xffff - info), CountFree() + (0x10000 - size));
 }
 
+bool LocalHeap::Tell(uint16_t block, BlockInfo &one) const
+{
+    unsigned at = info ? First() : 0;
+    while (at && at < Last() && at != block && block)
+        at = Next(at) > at ? Next(at) : 0;
+    if (!at || at >= Last() || Next(at) <= at || Next(at) > Last())
+        return false;
+    one.free = !Busy(at);
+    one.moveable = IsMoveable(at);
+    one.address = uint16_t(at + (one.moveable ? MoveableHeader : FixedHeader));
+    one.next = uint16_t(Next(at));
+    one.size = uint16_t(one.next - one.address);
+    one.handle = one.free ? uint16_t(0) : one.moveable ? Word(at + FixedHeader) : one.address;
+    one.locks = one.moveable ? uint16_t(Word(one.handle + HandleFlags) >> 8) : uint16_t(0);
+    return true;
+}
+
+uint16_t LocalHeap::BlockCount() const { return info ? Word(info + Count) : uint16_t(0); }
+
 } // namespace neo3x

@@ -1,0 +1,55 @@
+calls
+StackTraceCSIPFirst=0001
+ segment=0001
+ flags=0000
+ our module=0001
+ our task=0001
+ our stack=0001
+ IP less the place after the call=0000
+ BP=145A
+StackTraceNext, a far call=0001
+ segment=0003
+ flags=0000
+ our module=0001
+ our task=0001
+ our stack=0001
+ IP less the place after the call=0009
+ BP=1460
+StackTraceNext, one with an odd BP=0001
+ segment=0001
+ flags=0000
+ our module=0001
+ our task=0001
+ our stack=0001
+ IP less the place after the call=04DC
+ BP=1466
+StackTraceNext, a near call=0001
+ segment=0001
+ flags=0001
+ our module=0001
+ our task=0001
+ our stack=0001
+ IP less the place after the call=0000
+ BP=146A
+StackTraceNext at the end=0000
+another task
+the second instance
+ there is none=0000
+StackTraceFirst with another size=0000
+StackTraceFirst=0001
+ flags=0000
+ that task=0001
+ our stack=0000
+ BP=146A
+TaskGetCSIP: the same CS=0001
+ the same IP=0001
+StackTraceFirst of the running task=0000
+TaskGetCSIP of the running task=00000000
+TaskSetCSIP: the old CS=0001
+ the old IP=0001
+TaskGetCSIP less the new IP=0000
+elsewhere
+back in the first
+elsewhere again
+TaskSwitch=0001
+end

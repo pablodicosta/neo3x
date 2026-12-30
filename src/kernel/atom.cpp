@@ -3,6 +3,7 @@
 // of the data segment is the table's address: the number of buckets, then the
 // first entry of each. An entry: the next one, how often it was added, the
 // length and the text.
+#include "kernel/atom.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -29,7 +30,8 @@ constexpr unsigned MostEntries = 0x10000 / 8; // more do not fit into a segment
 class AtomTable
 {
   public:
-    explicit AtomTable(Kernel &owner) : kernel(owner), data(owner.guest.cpu.registers.ds) {}
+    explicit AtomTable(Kernel &owner) : AtomTable(owner, owner.guest.cpu.registers.ds) {}
+    AtomTable(Kernel &owner, uint16_t data_segment) : kernel(owner), data(data_segment) {}
 
     // Makes the table if there is none.
     uint16_t Make(uint16_t buckets)
@@ -228,19 +230,19 @@ uint16_t GetAtomHandle(Kernel &, uint16_t atom) { return atom < FirstStringAtom 
 
 uint16_t GetAtomName(Kernel &kernel, uint16_t atom, uint32_t buffer, uint16_t room)
 {
-    std::string text;
-    if (atom >= FirstStringAtom)
-    {
-        const AtomTable table(kernel);
-        if (const uint16_t entry = table.EntryOf(atom))
-            text = table.TextOf(entry);
-    }
-    else if (atom)
-        text = "#" + std::to_string(atom);
-    return kernel.guest.WriteString(buffer, text, room);
+    return kernel.guest.WriteString(buffer, AtomName(kernel, kernel.guest.cpu.registers.ds, atom), room);
 }
 
 } // namespace
+
+std::string AtomName(Kernel &kernel, uint16_t data_segment, uint16_t atom)
+{
+    if (atom < FirstStringAtom)
+        return atom ? "#" + std::to_string(atom) : "";
+    const AtomTable table(kernel, data_segment);
+    const uint16_t entry = table.EntryOf(atom);
+    return entry ? std::string(table.TextOf(entry)) : "";
+}
 
 void AddAtomFunctions(Exports &table)
 {

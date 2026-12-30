@@ -40,6 +40,7 @@ MODULE_REFERENCE USER, 'USER'
 %define GDI_CreateBitmap 48
 %define GDI_CreateCompatibleBitmap 51
 %define GDI_CreateCompatibleDC 52
+%define GDI_CreateDC 53
 %define GDI_CreateEllipticRgn 54
 %define GDI_CreateFont 56
 %define GDI_CreateHatchBrush 58
@@ -51,6 +52,7 @@ MODULE_REFERENCE USER, 'USER'
 %define GDI_DeleteObject 69
 %define GDI_GetPixel 83
 %define GDI_GetStockObject 87
+%define GDI_CreateMetaFile 125
 %define GDI_SetTextAlign 346
 %define GDI_Chord 348
 %define GDI_ExtTextOut 351

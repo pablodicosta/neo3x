@@ -329,6 +329,13 @@ void Kernel::Yield(bool wait)
     Store16(events(), Load16(events()) - 1u);
 }
 
+void Kernel::YieldTo(uint16_t handle)
+{
+    if (current)
+        Store16(Database(*current) + tdb::YieldTo, handle);
+    Yield(false);
+}
+
 void Kernel::Signal(const Task &task, uint16_t code, uint16_t exit_value)
 {
     const uint8_t *database = Database(task);
@@ -492,9 +499,8 @@ uint16_t Yield(Kernel &kernel)
 
 uint16_t DirectedYield(Kernel &kernel, uint16_t handle)
 {
-    if (kernel.current)
-        Store16(kernel.Database(*kernel.current) + tdb::YieldTo, handle);
-    return OldYield(kernel);
+    kernel.YieldTo(handle);
+    return 0xffff;
 }
 
 uint16_t SetPriority(Kernel &kernel, uint16_t handle, uint16_t change)

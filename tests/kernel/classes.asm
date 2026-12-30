@@ -1,6 +1,7 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; The list of window classes: what TOOLHELP says of each, against the structure
-; in USER's own segment, beginning where USER's UserSeeUserDo(5) says.
+; What TOOLHELP says of USER and GDI. The list of window classes, against the
+; structures in USER's own segment, beginning where USER's UserSeeUserDo(5)
+; says; the kinds of objects in GDI's heap; and how much is free.
 %define MODULE 'CLASSES'
 %include "ne.inc"
 %include "kernel.inc"
@@ -81,9 +82,73 @@ start:
     log "ClassFirst with another size", ax
     toolhelp ClassFirst, 0, 0
     log "ClassFirst without a place", ax
+    note "GDI's heap"
+%macro OBJECT 1-*               ; what makes it: its entry in the heap
+    gdi %{1:-1}
+    mov [object], ax
+    call find_object
+    log %str(%1), word [local + 0x0e]
+%endmacro
+    OBJECT CreatePen, 0, 1, dword 0
+    log " type of the heap", word [local + 0x12]
+    log " flags", word [local + 0x0a]
+    OBJECT CreateSolidBrush, dword 0xff
+    OBJECT CreateHatchBrush, 1, dword 0xff
+    OBJECT CreateFont, 10, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, 0, 0, dword 0
+    OBJECT CreateBitmap, 8, 8, 1, 1, dword 0
+    OBJECT CreateRectRgn, 0, 0, 10, 10
+    TEXT "DISPLAY"
+    gdi CreateDC, ds, last_text, dword 0, dword 0, dword 0
+    mov [object], ax
+    call find_object
+    log "a device context", word [local + 0x0e]
+    gdi CreateMetaFile, dword 0
+    mov [object], ax
+    call find_object
+    log "a metafile's device context", word [local + 0x0e]
+    push ds
+    push word palette
+    CALL_IMPORT GDI, 360        ; CreatePalette
+    mov [object], ax
+    call find_object
+    log "a palette", word [local + 0x0e]
+    gdi GetStockObject, 7
+    mov [object], ax
+    call find_object
+    log "the black pen", word [local + 0x0e]
+
+    note "USER's heap"
+    SIZE local, LOCALENTRY_SIZE
+    toolhelp LocalFirst, ds, local, [user_data]
+    log "LocalFirst", ax
+    log " type of the heap", word [local + 0x12]
+    log " type", word [local + 0x0e]
     note "end"
     mov ax, 0x4c00
     int 0x21
+
+; The entry of GDI's heap whose handle is in [object]; no type if there is none
+find_object:
+    SIZE local, LOCALENTRY_SIZE
+    toolhelp LocalFirst, ds, local, [heaps + 0x0a]
+.next:
+    test ax, ax
+    jz .none
+    mov ax, [local + 4]
+    cmp ax, [object]
+    je .found
+    toolhelp LocalNext, ds, local
+    jmp .next
+.none:
+    mov word [local + 0x0e], 0xffff
+    ret
+.found:                         ; and the mark in the object itself
+    mov ax, [heaps + 0x0a]
+    or ax, 1
+    mov es, ax
+    mov bx, [local + 6]
+    log "mark of the next", word [es:bx + 2]
+    ret
 
 SEGMENT_AGAIN 2
 instance: dw 0
@@ -95,4 +160,8 @@ heaps: times SYSHEAPINFO_SIZE db 0
 entry: times CLASSENTRY_SIZE db 0
 module: times MODULEENTRY_SIZE db 0
 name: times 80 db 0
+object: dw 0
+local: times LOCALENTRY_SIZE db 0
+palette: dw 0x300, 1
+    dd 0x000000ff
 MODULE_END
