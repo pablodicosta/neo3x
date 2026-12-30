@@ -207,6 +207,7 @@ with neo3x's own.
 | Dr. Watson: his boxes, his questions, and his log of a fault | session `watson` |
 | Object Packager: a file becomes a package in Write, and opens from there | session `packages` |
 | What a program puts on the clipboard stays when the program ends | session `packages`; program `blocks` |
+| Data that a program made code in place stays code, and runs, when its block moves or gets another size | program `turned` |
 | INT 31h: selectors, memory, vectors, and interrupts of real mode that neo3x can answer in its place | program `dpmi` |
 | A segment that a program makes itself ends with the guest's memory at the latest, also when its limit counts pages | program `dpmi`; `tests/cpu/test_cpu.cpp` (`segments_stay_inside`) |
 | Programs that load themselves: their loader is called as on the original, for the start, for each segment and for a second instance; an error of it is reported | program `selves` |

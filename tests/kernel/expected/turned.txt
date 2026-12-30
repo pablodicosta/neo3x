@@ -1,0 +1,26 @@
+code that was data
+turned=FB00
+  limit=00FF
+  it runs=1234
+moved=FB00
+  limit=00FF
+  it runs=1234
+GlobalReAlloc=0000
+larger=FB00
+  limit=2FFF
+  it runs=1234
+smaller=FB00
+  limit=007F
+  it runs=1234
+turned back=F300
+  limit=007F
+GlobalFree=0000
+data that can only be read
+changed=F100
+  limit=00FF
+moved=F100
+  limit=00FF
+larger=F100
+  limit=2FFF
+GlobalFree=0000
+end

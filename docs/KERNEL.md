@@ -429,6 +429,7 @@ chapter 10 of UW says where the original takes each value from. Nothing had to b
 - **Faults** (InterruptRegister): 0, 1, 3, 6, 0Ch, 0Dh and 0Eh. The function runs in the program that made the fault, on its stack, with all its
   registers; AX comes from MakeProcInstance's thunk. A fault that a `__GP` table expects is not told. INT 3 of DebugBreak shows a place in KERNEL.
 - **TerminateApp** ends a program at once, also one that waits. Its last notices and signals are those of a normal end, with FFh.
+  Not measured: the text of its box without the flag 1 (neo3x shows one of its own), and whether K327 gives the notice 0Dh (neo3x's does not).
 - **Local heaps:** LocalInfo gives 1 for any memory, with 0 blocks where there is no heap; it counts the last block, which only marks the
   end. The heap has the type 1 if it is USER's and 2 if it is GDI's. In GDI's a block has the type of its object, by the mark in it: 1 pen
   (4F47h), 2 brush, 3 font, 4 palette, 5 bitmap, 6 region, 7 device context. 0FFh is a free one, and all others are 0.
@@ -502,6 +503,9 @@ modules it imports, by handle.
 - Sizes are rounded up to 32 bytes; above 1 MB, to 4 KB, because a limit counts in pages from there.
 - A segment of a module, other than the automatic data segment, gets 2 bytes more than it asks for before that: one of 1Fh bytes has 40h
   (program `folded`).
+- What a program changes in the type of a block's own selector stays when the block moves or gets another size: Borland Pascal's window
+  functions are data that PrestoChangoSelector made code in place (program `turned`). After SetSelectorLimit with less than the block has, the
+  original stops inside GlobalCompact when it moves that block; neo3x moves it.
 - The handle of a movable block is its selector minus 1. GMEM_FIXED in a program gives a movable handle all
   the same; in a library, a fixed one.
 - The lock count (low byte of GlobalFlags) counts GlobalLock only for discardable blocks. GlobalFix, GlobalWire and

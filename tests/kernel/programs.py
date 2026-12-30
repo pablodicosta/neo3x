@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import w31run  # noqa: E402
 
-PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "folded", "resource", "handler", "tasks", "errors",
+PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "folded", "turned", "resource", "handler", "tasks", "errors",
             "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
             "insides", "stacks", "notices", "catches",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")

@@ -11,6 +11,7 @@
 #include <memory>
 #include <vector>
 #include "cpu/guest.h"
+#include "cpu/ldt.h"
 
 namespace neo3x
 {
@@ -102,7 +103,8 @@ class GlobalHeap
 
     uint32_t FindSpace(uint32_t size, bool low, bool from_top) const;
     uint32_t MakeSpace(uint32_t size, bool low, bool from_top);
-    bool Describe(Block &block); // writes its descriptors
+    bool Describe(Block &block);                  // writes its descriptors,
+    bool Describe(Block &block, Segment segment); // of this kind
     void Move(Block &block, uint32_t address);
     bool DiscardOldest();
     void Shuffle();

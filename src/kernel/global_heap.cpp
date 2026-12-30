@@ -93,11 +93,17 @@ GlobalHeap::Block *GlobalHeap::Find(uint16_t handle) const
 
 bool GlobalHeap::Describe(Block &block)
 {
+    Segment segment;
+    segment.code = block.code;
+    return Describe(block, segment);
+}
+
+bool GlobalHeap::Describe(Block &block, Segment segment)
+{
+    segment.present = block.size != 0;
+    segment.base = segment.limit = 0;
     for (unsigned i = 0; i < block.selectors; ++i)
     {
-        Segment segment;
-        segment.code = block.code;
-        segment.present = block.size != 0;
         if (segment.present)
         {
             // On a 386 each selector reaches to the end of the block.
@@ -168,7 +174,19 @@ void GlobalHeap::Move(Block &block, uint32_t address)
             if (at < address || at >= address + block.size)
                 *guest.memory.At(at) = 0xcc;
     placed[address] = &block;
-    Describe(block);
+    // The rest of a descriptor may be the program's doing, such as data that it made code.
+    for (unsigned i = 0; i < block.selectors; ++i)
+        if (const unsigned slot = Ldt::Slot(block.selector) + i; const Segment *now = guest.ldt.Find(Ldt::Selector(slot)))
+        {
+            Segment segment = *now;
+            segment.base = address + i * SegmentSize;
+            std::string error;
+            if (!guest.ldt.Set(slot, segment, error)) // its limit would end behind the guest's memory
+            {
+                Describe(block, segment);
+                return;
+            }
+        }
 }
 
 bool GlobalHeap::Resize(Block &block, uint32_t size, bool zero, bool may_move)
@@ -203,6 +221,10 @@ bool GlobalHeap::Resize(Block &block, uint32_t size, bool zero, bool may_move)
         if (!address)
             return false;
     }
+    Segment kind; // what the program made of it stays
+    kind.code = block.code;
+    if (const Segment *now = before ? guest.ldt.Find(block.selector) : nullptr)
+        kind = *now;
     const unsigned selectors = SelectorsFor(size);
     if (selectors != block.selectors)
     {
@@ -231,7 +253,7 @@ bool GlobalHeap::Resize(Block &block, uint32_t size, bool zero, bool may_move)
     placed[address] = &block;
     if (zero && size > before)
         std::memset(Data(block) + before, 0, size - before);
-    return Describe(block);
+    return Describe(block, kind);
 }
 
 bool GlobalHeap::Discard(Block &block)
