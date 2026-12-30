@@ -7,22 +7,35 @@ docs/INVARIANTS.md. Work goes one milestone at a time (CLAUDE.md).
 ## Phase 2: other people's programs
 
 Windows' own programs work; now those that people installed on it (decided by the user, 2026-12-30). What many of them need
-and neo3x does not have: palettes, sound, more drives, TOOLHELP, and a few functions of KERNEL.
+and neo3x does not have: palettes, sound, more drives, TOOLHELP, DPMI calls, and a few functions of KERNEL.
 
 7. **M7 TOOLHELP, and the rest of KERNEL:**
    - neo3x's own TOOLHELP.DLL (34 functions besides its WEP). The original reads KRNL386's private tables (docs/KERNEL.md, "TOOLHELP").
-   - The functions of KERNEL that programs import and neo3x does not have, first DebugBreak (203) and 204.
-   - Exit criterion: Object Packager and Dr. Watson work as on the original; test programs for TOOLHELP give the same results as on the
-     original.
+   - ClassFirst and ClassNext list the window classes, which USER keeps in its own memory. Where and how: published descriptions first,
+     checked in the reference VM; if they do not say enough, disassembly of how TOOLHELP and USER handle that list, and only that (decided by
+     the user, 2026-12-30; it goes beyond the rule in CLAUDE.md).
+   - The functions of KERNEL that programs import and neo3x does not have: DebugBreak (203), SwapRecording (204), NetBIOSCall (103) and
+     PatchCodeHandle (110).
+   - The INT 31h (DPMI) calls that programs make themselves: selectors and memory. Those for real mode, which neo3x does not have, only
+     where it can answer in its place.
+   - Exit criterion: Object Packager and Dr. Watson work as on the original; test programs for TOOLHELP and INT 31h give the same results as
+     on the original. Only the list of the global heap differs, because the heap is neo3x's own: it has to agree with that heap.
 8. **M8 256 colours:**
    - A second kind of screen with a palette, chosen when neo3x starts: palettes of programs, the system colours, palette animation.
-   - Exit criterion: the drawing tests give what an original driver for 256 colours gives; the desktop works in both kinds.
+   - What to compare with: an S3 driver for 256 colours in DOSBox-X, because QEMU has none of the cards that the 256-colour drivers on
+     Windows' own disks are for. A short trial comes first.
+   - Exit criterion: the drawing tests give what that driver gives; the desktop works in both kinds.
 9. **M9 Sound:**
-   - Wave output first, then MIDI, wave input and the joystick, as drivers for the original MMSYSTEM; sounds for events.
+   - Timer events first (timeSetEvent), which playing MIDI files needs. Then wave output, MIDI, wave input and the joystick, as drivers for
+     the original MMSYSTEM; sounds for events; the PC's speaker, for SOUND and MessageBeep.
+   - SYSTEM.INI names no device for sound after Setup and stays as it is: neo3x answers as if its `wave=` and `midi=` lines were there.
+   - MIDI is played by a synthesizer adapted from Neo98: simple tones, without a sound font.
    - Exit criterion: Sound Recorder and Media Player play .WAV and .MID files; what reaches the host is compared as data, not by ear.
 10. **M10 Drives:**
     - Folders and images of the host as more drives: a floppy drive whose disk can be changed while Windows runs, a CD-ROM drive (also its
-      audio tracks, for MCI), and what programs ask to find them.
+      audio tracks, for MCI), and what programs ask to find them. So far DOS knows only drive C:.
+    - The box for an empty drive, a way to change the disk before M15 brings a menu, and Windows starting again when a setup program asks
+      for it.
     - Exit criterion: programs are installed from the images of their floppies, with changes of the disk, and one runs from the image of its CD.
 11. **M11 Networking:**
     - neo3x's own WINSOCK.DLL (Windows Sockets 1.1, a published specification) on the host's sockets. Windows 3.1 had none itself; it came with
