@@ -27,7 +27,7 @@ void Usage(std::FILE *out)
                  "usage: neo3x --machine DIR [options]\n"
                  "       neo3x --version\n"
                  "\n"
-                 "  --machine DIR   a folder made by neo3x-setup; its drive_c is drive C:\n"
+                 "  --machine DIR   a folder made by setup/neo3x_setup.py; its drive_c is drive C:\n"
                  "  --program PATH  runs this Windows program, as 'C:\\WINDOWS\\CALC.EXE', in place of the\n"
                  "                  desktop (the shell in the machine's SYSTEM.INI: Program Manager)\n"
                  "  --size WxH      the pixels of the screen, at least 640x480; without this 1024x768\n"
@@ -42,7 +42,8 @@ void Usage(std::FILE *out)
                  "                  \"pointer 100 50\" (to this pixel), \"buttons 1\" (1 left, 2 right),\n"
                  "                  \"idle\" (waits until Windows has nothing to do), \"picture FILE\"\n"
                  "                  (writes the screen as a PPM image), \"quit\" (ends neo3x)\n"
-                 "  --trace         writes each call of KERNEL and the drivers to stderr\n"
+                 "  --trace         writes to stderr: each call of KERNEL, the drivers and DOS, and those\n"
+                 "                  that programs and libraries make of each other's functions\n"
                  "  --move-memory   moves every block of memory that may move, as often as it can, to\n"
                  "                  find code that keeps an old address\n");
 }

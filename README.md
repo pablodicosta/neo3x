@@ -12,41 +12,64 @@ It takes ideas and some code from [Neo98](https://github.com/horvath456/neo98),
 which runs Windows 98 programs on Linux; see [NOTICE](NOTICE).
 
 **Status:** early. Phase 1 is done: an installer, and the desktop with Program
-Manager, File Manager and the accessories, in Standard mode. What comes next
-is in [docs/PLAN.md](docs/PLAN.md), how it works in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Manager, File Manager and the accessories, in Standard mode. Phase 2 comes next
+([docs/PLAN.md](docs/PLAN.md)).
 
 ## Building
 
-Needs Linux on x86-64, CMake, Ninja, a C++20 compiler, nasm and SDL2; the
-installer needs Python 3, QEMU, mtools, nasm and tesseract.
+Needs Linux on x86-64, make, CMake, Ninja, a C++20 compiler, nasm, pkg-config
+and SDL2. The installer needs Python 3, QEMU, mtools, nasm and tesseract.
 
     make          # build; the result is in dist/
-    make test     # build and run the tests
+    make test     # build and run the fast tests (needs Python 3)
     make lint     # check the code (needs clang-tidy and ruff)
     make fix      # correct the simple things that make lint finds
+
+The tests that compare neo3x with the original Windows need your own disks and
+QEMU; see "For developers" below.
 
 ## Installing Windows 3.1
 
     python3 -I setup/neo3x_setup.py "path/to/the/Windows 3.1 disks"
 
-Takes floppy images, a folder of them, the disks' files, or an installed
-WINDOWS folder; runs Windows Setup unattended on FreeDOS (downloaded once)
-in QEMU, in about a minute. See [docs/INSTALLER.md](docs/INSTALLER.md).
+Takes floppy images, a folder of them, or the disks' files, and runs Windows
+Setup unattended on FreeDOS (downloaded once) in QEMU, in about a minute. An
+installed WINDOWS folder works too: it is copied. It has to be Windows 3.1; 3.11
+and Windows for Workgroups are refused.
+
+The result is a machine folder, `~/.local/share/neo3x/machines/win31` unless
+`--machine DIR` names another. Your disks are only read. See
+[docs/INSTALLER.md](docs/INSTALLER.md).
 
 ## Starting it
 
-    dist/neo3x --machine DIR
+    dist/neo3x --machine ~/.local/share/neo3x/machines/win31
 
-opens a window with Program Manager. DIR is the folder that the installer made; `--size 800x600` gives
-another screen, and `--help` lists the options. Closing the window is like switching the PC off: leave
-Windows with File, Exit Windows.
+opens a window with Program Manager. The folder's `drive_c` is Windows' drive C:.
+`--size 800x600` gives another screen, and `--help` lists the options.
 
-Program Manager, File Manager, Notepad, Write, Paintbrush, Calculator, Clock, Cardfile, Calendar, Character Map,
-Control Panel, Solitaire, Minesweeper and Help work. There is no sound, no printer, no floppy drive and no MS-DOS Prompt yet.
+Leave Windows with File, Exit Windows. Closing the window is like switching the
+PC off: what programs have not saved is lost.
 
-If a program fails, the terminal says more than its box: which program, where, and what it did before. With `--trace` it
-shows every call.
+**What works:** Program Manager, File Manager, Notepad, Write, Paintbrush,
+Calculator, Clock, Cardfile, Calendar, Character Map, Control Panel, Solitaire,
+Minesweeper and Help.
+
+**What does not, yet:** sound, printing, floppy drives, serial ports and
+networks, and the MS-DOS Prompt with DOS programs. Object Packager and
+Dr. Watson do not start.
+
+If a program fails, the terminal says more than its box: which program, where,
+and what it did before. With `--trace` it shows every call.
+
+## For developers
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how neo3x is built
+- [docs/PLAN.md](docs/PLAN.md): what is done, and what comes next
+- [docs/INVARIANTS.md](docs/INVARIANTS.md): what must always hold, and the tests for it
+- [docs/DEVTOOLS.md](docs/DEVTOOLS.md): the tools, and running programs on the original Windows
+- [docs/CPU.md](docs/CPU.md), [docs/KERNEL.md](docs/KERNEL.md), [docs/DRIVERS.md](docs/DRIVERS.md):
+  how the parts work, and what was measured on the original
 
 ## License
 
