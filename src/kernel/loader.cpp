@@ -318,6 +318,7 @@ Module *Kernel::AddModule(const std::string &path, std::vector<uint8_t> bytes, u
     const unsigned flags = offset(table::Flags), segments = offset(table::SegmentCount),
                    imports = offset(table::ImportCount);
     module->library = flags & table::IsLibrary;
+    module->loads_itself = flags & table::LoadsItself;
     module->name = file.Name(header + offset(table::ResidentNames));
     module->entries = ReadEntries(file);
 
@@ -333,8 +334,11 @@ Module *Kernel::AddModule(const std::string &path, std::vector<uint8_t> bytes, u
     place(table::Segments, table::HeaderSize);
     for (unsigned i = 0; i < segments; ++i)
     {
-        copy(header + offset(table::Segments) + i * 8, 8);
+        const unsigned at = copy(header + offset(table::Segments) + i * 8, 8) + table::SegmentFlags;
         Append(memory, 0); // its handle
+        const unsigned kept = Load16(&memory[at]) & ~table::SegmentRing;
+        if (module->loads_itself)
+            place(at, kept & table::IsData ? kept : kept | table::OwnLoaderCode);
     }
     const unsigned names = offset(table::ResidentNames), resources = offset(table::Resources);
     place(table::Resources, copy(header + resources, resources < names ? names - resources : 0));
@@ -375,10 +379,20 @@ Module *Kernel::AddModule(const std::string &path, std::vector<uint8_t> bytes, u
     return modules.back().get();
 }
 
-// Every segment gets its selector now, and its contents when it is needed.
+GlobalHeap::Block *Kernel::AllocateSegment(uint32_t size, unsigned flags, uint16_t owner)
+{
+    unsigned memory = flags & table::SegmentMoveable ? GlobalHeap::Moveable : 0u;
+    if (memory && flags & table::SegmentDiscardable)
+        memory |= GlobalHeap::Discardable;
+    return flags & table::IsData ? heap.Allocate(size, memory | GlobalHeap::ZeroInit, owner)
+                                 : heap.AllocateCode(size, memory | GlobalHeap::ZeroInit, owner);
+}
+
+// Every segment gets its selector now, and its contents when it is needed. A
+// loader of the program's own does the same for all but the first.
 void Kernel::AllocateSegments(Module &module, uint16_t &error)
 {
-    const unsigned count = Load16(Table(module) + table::SegmentCount),
+    const unsigned count = module.loads_itself ? 1 : Load16(Table(module) + table::SegmentCount),
                    data = Load16(Table(module) + table::DataSegment);
     for (unsigned number = 1; number <= count; ++number)
     {
@@ -386,11 +400,8 @@ void Kernel::AllocateSegments(Module &module, uint16_t &error)
             continue; // NewInstance
         const unsigned flags = Load16(SegmentEntry(module, number) + table::SegmentFlags);
         // Only libraries can have fixed segments.
-        unsigned memory = flags & table::SegmentMoveable || !module.library ? GlobalHeap::Moveable : 0u;
-        if (memory && flags & table::SegmentDiscardable)
-            memory |= GlobalHeap::Discardable;
-        GlobalHeap::Block *block = flags & table::IsData ? heap.Allocate(0, memory, module.handle)
-                                                         : heap.AllocateCode(0, memory, module.handle);
+        const GlobalHeap::Block *const block =
+            AllocateSegment(0, module.library ? flags : flags | table::SegmentMoveable, module.handle);
         if (!block)
         {
             error = LoadFails(OutOfMemory, NoMemory);
@@ -563,6 +574,8 @@ void Kernel::PatchCode(uint16_t handle)
 
 bool Kernel::LoadSegment(Module &module, unsigned number)
 {
+    if (module.loads_itself && number > 1)
+        return LoadWithOwnLoader(module, number);
     const uint8_t *entry = SegmentEntry(module, number);
     GlobalHeap::Block *block = heap.Find(Load16(entry + table::Handle));
     const auto size = [](unsigned word) { return word ? word : WholeSegment; };
@@ -577,7 +590,7 @@ bool Kernel::LoadSegment(Module &module, unsigned number)
         PatchPrologues(module, number, data, block->size);
     entry = SegmentEntry(module, number); // it may have moved
     Store16(SegmentEntry(module, number) + table::SegmentFlags, Load16(entry + table::SegmentFlags) | table::Loaded);
-    return true;
+    return !module.loads_itself || FillLoaderTable(module);
 }
 
 // The automatic data segment: static data, stack, local heap. Each instance of
@@ -598,11 +611,14 @@ uint16_t Kernel::NewInstance(Module &module)
                                              module.handle);
     if (!block)
         return LoadFails(0, NoMemory);
-    block->kind = 4;
+    block->kind = GlobalHeap::Block::DataSegment;
     uint8_t *const own = SegmentEntry(module, number);
     Store16(own + table::Handle, block->Handle());
     Store16(own + table::SegmentFlags, flags | table::Allocated | table::Loaded);
-    return Relocate(module, number, heap.Data(*block), block->size) ? block->Handle() : uint16_t(0);
+    const uint16_t handle = block->Handle();
+    const bool loaded = module.loads_itself ? LoadWithOwnLoader(module, number)
+                                            : Relocate(module, number, heap.Data(*block), block->size);
+    return loaded ? handle : uint16_t(0);
 }
 
 std::string Kernel::SearchFile(std::string_view name, DosError &error) const
@@ -747,6 +763,13 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
     {
         if (error)
             break;
+        if (one->loads_itself)
+        {
+            error = StartOwnLoader(*one);
+            if (!error)
+                LoadPreloadedResources(*one);
+            continue;
+        }
         // First its data segment, whose selector the others may contain
         if (!NewInstance(*one))
             error = OutOfMemory;

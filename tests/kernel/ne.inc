@@ -7,6 +7,7 @@
 ;   %define DATA_SEGMENT 2      the automatic data segment, 0 for none
 ;   %define START_SEGMENT 1     where `start` is (default 1); 0 for none
 ;   %define STACK_SIZE, HEAP_SIZE
+;   %define SELF_LOADING        a program whose first segment has its own loader
 ;   %include "ne.inc"
 ;   MODULE_REFERENCE LIB2, 'LIBTWO'   other modules than KERNEL to import from
 ;   SEGMENT_BEGIN 1, CODE | MOVEABLE | PRELOAD
@@ -231,6 +232,8 @@ MODULE_REFERENCE KERNEL, 'KERNEL'
         dd 0
     %ifdef LIBRARY
         dw 0x8300 | (DATA_SEGMENT != 0)
+    %elifdef SELF_LOADING
+        dw 0x0302 | 0x0800
     %else
         dw 0x0302
     %endif

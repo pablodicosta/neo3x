@@ -171,6 +171,7 @@ bool Kernel::AddKernelModule(std::string &error)
     AddFileFunctions(functions);
     AddMemoryFunctions(functions);
     AddModuleFunctions(functions);
+    AddOwnLoaderFunctions(functions);
     AddProfileFunctions(functions);
     AddResourceFunctions(functions);
     AddSelectorFunctions(functions);
@@ -222,6 +223,7 @@ bool Kernel::AddKernelModule(std::string &error)
         fault_handlers[number] = default_fault_handlers[number] = FarPointer(code, first_fault + number * Guest::StubSize);
     fault_return = FarPointer(code, built.internal.at("FaultReturn"));
     break_return = FarPointer(code, built.internal.at("BreakReturn"));
+    own_loader_functions = {FarPointer(code, built.internal.at("MyAlloc")), FarPointer(code, built.internal.at("EntryAddrProc"))};
     return true;
 }
 

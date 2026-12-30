@@ -207,6 +207,8 @@ class Kernel
     // One use less; unloads what nobody uses any more.
     void Release(Module &module);
     bool LoadSegment(Module &module, unsigned number);
+    // Memory of this size (0: only a handle) for a segment with these flags
+    GlobalHeap::Block *AllocateSegment(uint32_t size, unsigned flags, uint16_t owner);
     // What LoadSegment does to exported functions, once more: PatchCodeHandle
     void PatchCode(uint16_t handle);
     // The code touched a segment that is not in memory: loads it, or returns false.
@@ -323,6 +325,17 @@ class Kernel
     uint16_t LoadFails(uint16_t error, std::string why);
     bool SegmentFails(unsigned number, const std::string &why);
 
+    // Of programs that load themselves (own_loader.cpp)
+    uint8_t *LoaderTable(const Module &module);
+    bool FillLoaderTable(const Module &module);
+    uint32_t CallOwnLoader(const Module &module, unsigned function, std::initializer_list<uint16_t> arguments);
+    bool WithFileOf(const Module &module, const std::function<void(uint16_t file)> &use);
+    uint16_t StartOwnLoader(Module &module); // which loads what is needed at the start; 0 or an error
+    bool LoadWithOwnLoader(const Module &module, unsigned number);
+    struct
+    {
+        uint32_t alloc = 0, entry_address = 0;
+    } own_loader_functions; // of KERNEL, for them
     Module *AddModule(const std::string &path, std::vector<uint8_t> file, uint16_t &error);
     uint16_t AddWithImports(const std::string &path, Module *&module, std::vector<Module *> &added);
     void Remove(Module &module);

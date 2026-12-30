@@ -25,8 +25,10 @@ constexpr unsigned SegmentSize = 10, Sector = 0, Length = 2, SegmentFlags = 4, R
 // Its flags
 constexpr unsigned IsData = 1, Allocated = 2, Loaded = 4, SegmentMoveable = 0x10, Preload = 0x40, HasRelocations = 0x100,
                    SegmentDiscardable = 0x1000;
+// In a program that loads itself KRNL386 takes the ring away, and marks code.
+constexpr unsigned SegmentRing = 0xc00, OwnLoaderCode = 0x4000;
 // Of the module's flags
-constexpr unsigned IsLibrary = 0x8000, LoadedLibrary = 0x4000, HasData = 0x40;
+constexpr unsigned IsLibrary = 0x8000, LoadedLibrary = 0x4000, LoadsItself = 0x800, HasData = 0x40;
 } // namespace table
 
 struct Module
@@ -47,6 +49,7 @@ struct Module
     std::vector<Module *> imports;
     std::vector<Entry> entries; // by ordinal - 1
     bool library = false;
+    bool loads_itself = false; // all segments but the first (own_loader.cpp)
     bool started = false; // its start function has run
 
     // The file's name without its directory

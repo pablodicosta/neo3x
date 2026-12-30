@@ -37,7 +37,9 @@ class GlobalHeap
         bool moveable = false, discardable = false, notify = false;
         bool low = false;  // below 640 KB
         bool code = false; // a code segment
-        uint8_t kind = 0;  // more bits for GlobalFlags' high byte: 4 data segment, 8 discardable code
+        // More bits for GlobalFlags' high byte
+        static constexpr uint8_t DataSegment = 4, DiscardableCode = 8;
+        uint8_t kind = 0;
         uint8_t locks = 0, page_locks = 0;
         uint64_t used = 0; // when it was last unlocked: the oldest goes first
 

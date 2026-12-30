@@ -137,7 +137,7 @@ GlobalHeap::Block *GlobalHeap::AllocateCode(uint32_t size, unsigned flags, uint1
         return nullptr;
     block->code = true;
     if (block->discardable)
-        block->kind = 8;
+        block->kind = Block::DiscardableCode;
     Describe(*block);
     return block;
 }

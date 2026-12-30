@@ -530,6 +530,25 @@ its export's flags ask for (program `exported`):
 - 1 alone: three `NOP` in a program, where AX comes from MakeProcInstance's thunk; `MOV AX, DS` in a library.
 - PatchCodeHandle.110 does it again for one segment. Functions that are not exported stay as they are.
 
+### Programs that load themselves
+
+The flag 0800h of the NE header says that a program has a loader of its own in its first segment, mostly because the others are compressed.
+PR 1, chapter 24 describes it. What the original does (program `selves`), and neo3x too (`src/kernel/own_loader.cpp`):
+
+- The segment begins with `A0`. KERNEL loads it, and writes the addresses of its MyAlloc, EntryAddrProc and SetOwner (which is the export 403)
+  to 10h, 14h and 24h. Then it calls BootApp with the module and the opened file, on the stack of the program that started this one.
+- **BootApp's result counts,** although PR says that it has none: below 32 it is the error that WinExec returns. (The original then leaves the
+  module behind; neo3x removes it.)
+- KERNEL gives memory to no other segment. In the module's table it takes the ring (0C00h) out of the flags of all segments, and adds 4000h to
+  those of code.
+- **MyAlloc** returns the selector in AX and the handle in DX; PR has them the other way round. For the size 0 there is only a handle.
+  It and EntryAddrProc leave DX in CX too, and there are loaders that take a CX of 0 for a failure.
+- **LoadAppSeg** is called for each segment that is touched but not in memory, also after it was thrown out, and for the data segment of each
+  further instance, which has its memory then. The first call has -1 in place of the file. If it returns 0, as many loaders do, KERNEL opens
+  the file and calls again.
+- The first segment stays as the loader left it: some unpack themselves there.
+- **ExitProc is never called,** neither at the end of an instance nor of the last one.
+
 ### DebugBreak
 
 The function for INT 3 finds IP, CS and flags of a place in KERNEL on its stack, and behind them the address DebugBreak returns to, after
@@ -714,8 +733,6 @@ called. neo3x (`src/kernel/windows.cpp`) does the same:
   full: the reference VM has less of it than neo3x. neo3x's own order of discarding has a test (`global_heap_full`).
 - Not in neo3x, because no module of the installation and no program that we looked at imports them: 26, 53, 94, 116, 125, 141, 160,
   311, 314, 318, 328, 329, 332, 341, 343.
-- **Programs that load themselves** (0800h in the flags of the NE header; PR 1, chapter 24) are still to come in M7. Until then neo3x
-  loads them like all others, which cannot work: Windows itself only loads their first segment, and that one loads the rest.
 
 A difference with the books to keep in mind: the pseudocode in WI is of the debug and
 retail KRNL386 together, for Enhanced mode too; neo3x needs the retail one in Standard mode.

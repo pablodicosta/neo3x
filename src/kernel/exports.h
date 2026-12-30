@@ -87,6 +87,7 @@ void AddAtomFunctions(Exports &table);
 void AddFileFunctions(Exports &table);
 void AddMemoryFunctions(Exports &table);
 void AddModuleFunctions(Exports &table);
+void AddOwnLoaderFunctions(Exports &table);
 void AddProfileFunctions(Exports &table);
 void AddResourceFunctions(Exports &table);
 void AddSelectorFunctions(Exports &table);
