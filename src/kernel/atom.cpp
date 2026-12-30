@@ -24,6 +24,7 @@ constexpr unsigned TableWord = 8;
 constexpr uint16_t FirstStringAtom = 0xc000, UsualBuckets = 37;
 constexpr unsigned NextEntry = 0, Count = 2, TextLength = 4, Text = 5;
 constexpr size_t LongestText = 255;
+constexpr unsigned MostEntries = 0x10000 / 8; // more do not fit into a segment
 
 class AtomTable
 {
@@ -45,7 +46,8 @@ class AtomTable
         return table;
     }
 
-    // The place that holds the address of a text's entry, or where it goes
+    // The place that holds the address of a text's entry, or where it goes; 0 if
+    // the list is damaged
     unsigned Find(std::string_view text) const
     {
         unsigned hash = 0;
@@ -53,17 +55,18 @@ class AtomTable
             hash = (((hash << 1 | hash >> 15) & 0xffff) + hash + ((hash >> 1 | hash << 15) & 0xffff) +
                     UpperLetter(uint8_t(c))) & 0xffff;
         const uint16_t table = Word(TableWord);
-        unsigned link = table + 2u + hash % std::max<unsigned>(Word(table), 1) * 2;
-        while (Word(link) && !SameText(TextOf(Word(link)), text))
-            link = Word(link) + NextEntry;
-        return link;
+        return Follow(table + 2u + hash % std::max<unsigned>(Word(table), 1) * 2,
+                      [&](uint16_t entry) { return SameText(TextOf(entry), text); });
     }
 
     uint16_t Add(std::string_view text)
     {
         if (!Make(0))
             return 0;
-        if (const uint16_t entry = Word(Find(text)))
+        const unsigned link = Find(text);
+        if (!link)
+            return 0;
+        if (const uint16_t entry = Word(link))
         {
             Set(entry + Count, Word(entry + Count) + 1u);
             return AtomOf(entry);
@@ -77,35 +80,29 @@ class AtomTable
         at[TextLength] = uint8_t(text.size());
         std::memcpy(at + Text, text.data(), text.size());
         at[Text + text.size()] = 0;
-        Set(Find(text), entry);
+        Set(link, entry); // the end of its list, which is where it was
         return AtomOf(entry);
     }
 
     uint16_t Delete(uint16_t atom)
     {
-        const uint16_t entry = EntryOf(atom);
-        if (!entry)
+        const unsigned link = LinkTo(atom);
+        if (!link)
             return atom;
+        const uint16_t entry = Word(link);
         if (const uint16_t left = uint16_t(Word(entry + Count) - 1))
         {
             Set(entry + Count, left);
             return 0;
         }
-        Set(Find(TextOf(entry)), Word(entry + NextEntry));
+        Set(link, Word(entry + NextEntry));
         LocalHeap(kernel, data).Free(entry);
         return 0;
     }
 
     // Only of an atom that is in the table
-    uint16_t EntryOf(uint16_t atom) const
-    {
-        const uint16_t table = Word(TableWord), wanted = uint16_t(atom << 2);
-        for (unsigned bucket = 0; table && bucket < Word(table); ++bucket)
-            for (uint16_t entry = Word(table + 2u + bucket * 2); entry; entry = Word(entry + NextEntry))
-                if (entry == wanted)
-                    return entry;
-        return 0;
-    }
+    uint16_t EntryOf(uint16_t atom) const { return EntryAt(LinkTo(atom)); }
+    uint16_t EntryOf(std::string_view text) const { return EntryAt(Find(text)); }
     std::string TextOf(uint16_t entry) const
     {
         const uint8_t *length = At(entry + TextLength, 1);
@@ -115,7 +112,33 @@ class AtomTable
     static uint16_t AtomOf(uint16_t entry) { return uint16_t(FirstStringAtom | entry >> 2); }
 
   private:
-    uint8_t *At(unsigned offset, unsigned size) const { return kernel.guest.At(FarPointer(data, offset), size); }
+    // The place in a list that holds the address of a wanted entry, or its end.
+    // Programs can write over a list: 0 if it leads round for ever.
+    template <typename Wanted> unsigned Follow(unsigned link, Wanted wanted) const
+    {
+        for (unsigned entries = 0; entries < MostEntries; ++entries, link = Word(link) + NextEntry)
+            if (!Word(link) || wanted(Word(link)))
+                return link;
+        kernel.ReportDamage(data, "atom table", link);
+        return 0;
+    }
+    uint16_t EntryAt(unsigned link) const { return link ? Word(link) : uint16_t(0); }
+    // The place that holds the address of an atom's entry; 0 if there is none
+    unsigned LinkTo(uint16_t atom) const
+    {
+        const uint16_t table = Word(TableWord), wanted = uint16_t(atom << 2);
+        for (unsigned bucket = 0; table && bucket < Word(table); ++bucket)
+        {
+            const unsigned link = Follow(table + 2u + bucket * 2, [&](uint16_t entry) { return entry == wanted; });
+            if (!link || Word(link))
+                return link;
+        }
+        return 0;
+    }
+    uint8_t *At(unsigned offset, unsigned size) const
+    {
+        return offset <= 0xffff ? kernel.guest.At(FarPointer(data, uint16_t(offset)), size) : nullptr;
+    }
     uint16_t Word(unsigned offset) const { return At(offset, 2) ? Load16(At(offset, 2)) : uint16_t(0); }
     void Set(unsigned offset, unsigned value)
     {
@@ -168,8 +191,8 @@ uint16_t FindAtom(Kernel &kernel, uint32_t name)
     AtomTable table(kernel);
     if (!table.Make(0))
         return 0;
-    const uint8_t *entry = kernel.guest.At(FarPointer(kernel.guest.cpu.registers.ds, table.Find(text)), 2);
-    return entry && Load16(entry) ? AtomTable::AtomOf(Load16(entry)) : uint16_t(0);
+    const uint16_t entry = table.EntryOf(text);
+    return entry ? AtomTable::AtomOf(entry) : uint16_t(0);
 }
 
 uint16_t DeleteAtom(Kernel &kernel, uint16_t atom)

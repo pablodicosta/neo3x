@@ -71,6 +71,13 @@ class LocalHeap
     unsigned First() const { return Word(info + 6u); }
     unsigned Last() const { return Word(info + 10u); }
 
+    // A program that writes past the end of a block damages the words above.
+    // Whether those of a block can be right; if not, it is reported.
+    bool Sound(unsigned block) const;
+    // The free block after or before one; where that is damaged, the end
+    unsigned NextFree(unsigned block) const;
+    unsigned PreviousFree(unsigned block) const;
+
     bool IsHandle(uint16_t handle) const;
     bool IsFixed(uint16_t handle) const;
     unsigned BlockOf(uint16_t handle) const; // 0 for none, or thrown out

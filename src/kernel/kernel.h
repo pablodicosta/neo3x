@@ -139,6 +139,9 @@ class Kernel
     OutsideCall CallInto(const Module &module, uint16_t stack_offset) const;
     // USER or GDI refused an argument: BX and CX:AX of K327.
     void ReportBadArgument(uint16_t error, uint32_t value);
+    // Something wrote over the "local heap" or "atom table" of a segment; told once for each.
+    void ReportDamage(uint16_t data_segment, const std::string &what, unsigned place);
+    std::set<std::pair<uint16_t, std::string>> damaged; // those that were told
     // This happened; and which calls of KERNEL and the drivers came before it
     void ReportWithCalls(const std::string &text) const;
     // For `trace`: the arguments of a call; and what it returned

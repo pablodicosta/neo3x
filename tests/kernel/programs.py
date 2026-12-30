@@ -22,7 +22,7 @@ PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings
             "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libbad", "libmiss", "penwin")
-OTHER_PROGRAMS = ("taskb", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "unseen")
+OTHER_PROGRAMS = ("taskb", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "damages", "unseen")
 # These need the original USER and GDI and ask for pictures: only tests/vmtest_setup.py runs them.
 WITH_WINDOWS = {"draws": ("shapes", "bitmaps", "text", "regions"),
                 "trails": (),

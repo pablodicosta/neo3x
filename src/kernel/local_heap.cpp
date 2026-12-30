@@ -16,6 +16,7 @@ namespace
 {
 
 constexpr unsigned HeapWord = 6; // of the data segment: the description's address
+constexpr unsigned LowestStart = 0x0c; // behind KERNEL's words of that segment
 
 // The description
 constexpr unsigned Count = 4, FirstBlock = 6, LastBlock = 10, Compacting = 0x0e, HandleTable = 0x14,
@@ -59,12 +60,40 @@ void LocalHeap::Refresh()
 
 // The words of a damaged heap may point anywhere; outside the segment there
 // is nothing to read.
-uint16_t LocalHeap::Word(unsigned at) const { return at + 2 <= size ? Load16(base + at) : uint16_t(0); }
+uint16_t LocalHeap::Word(unsigned at) const { return at < size && at + 2 <= size ? Load16(base + at) : uint16_t(0); }
 
 void LocalHeap::Set(unsigned at, unsigned value)
 {
-    if (at + 2 <= size)
+    if (at < size && at + 2 <= size)
         Store16(base + at, value);
+}
+
+bool LocalHeap::Sound(unsigned block) const
+{
+    const unsigned next = Next(block);
+    if (block > First() && Previous(block) < block && next > block && next <= Last())
+        return true;
+    kernel.ReportDamage(selector, "local heap", block);
+    return false;
+}
+
+// Always in one direction, so that no damage leads round for ever.
+unsigned LocalHeap::NextFree(unsigned block) const
+{
+    const unsigned next = Word(block + FreeAfter);
+    if (next > block && next <= Last())
+        return next;
+    kernel.ReportDamage(selector, "local heap", block);
+    return Last();
+}
+
+unsigned LocalHeap::PreviousFree(unsigned block) const
+{
+    const unsigned previous = Word(block + FreeBefore);
+    if (previous < block && previous >= First())
+        return previous;
+    kernel.ReportDamage(selector, "local heap", block);
+    return First();
 }
 
 bool LocalHeap::Init(uint16_t start, uint16_t end)
@@ -74,13 +103,14 @@ bool LocalHeap::Init(uint16_t start, uint16_t end)
     unsigned from = start, to = end;
     if (!from)
     {
-        from = size - std::min<unsigned>(end, size);
+        from = size - 1 - std::min<unsigned>(end, size - 1);
         to = size;
     }
-    const unsigned first = Up4(from), description = first + FirstLength, free = description + DescriptionLength,
+    const unsigned first = std::max(Up4(from), LowestStart), description = first + FirstLength, free = description + DescriptionLength,
                    last = (to - FreeHeader) & ~3u;
     if (to < FreeHeader || to > size || last < free + SmallestBlock)
         return false;
+    kernel.damaged.erase({selector, "local heap"});
     std::memset(base + first, 0, free - first + FreeHeader);
     std::memset(base + last, 0, FreeHeader);
     info = uint16_t(description + FixedHeader);
@@ -135,7 +165,7 @@ void LocalHeap::MakeFree(unsigned block)
     Set(block + FreeLength, next - block);
     unsigned after = First();
     do
-        after = Word(after + FreeAfter);
+        after = NextFree(after);
     while (after < block && after != Last());
     const unsigned before = Word(after + FreeBefore);
     Set(block + FreeBefore, before);
@@ -174,12 +204,12 @@ void LocalHeap::FreeRest(unsigned block, unsigned length)
 // moveable ones from the end of the highest.
 unsigned LocalHeap::Take(unsigned length, bool top)
 {
-    const unsigned direction = top ? FreeBefore : FreeAfter, end = top ? First() : Last();
+    const unsigned end = top ? First() : Last();
     unsigned block = top ? Last() : First();
     do
-        block = Word(block + direction);
+        block = top ? PreviousFree(block) : NextFree(block);
     while (block != end && Length(block) < length);
-    if (block == end)
+    if (block == end || !Sound(block))
         return 0;
     Unlink(block);
     Set(block, Previous(block) | BusyBit);
@@ -212,7 +242,7 @@ unsigned LocalHeap::FindRoom(unsigned length, bool top)
 unsigned LocalHeap::LargestFree() const
 {
     unsigned largest = 0;
-    for (unsigned block = Word(First() + FreeAfter); block != Last() && block; block = Word(block + FreeAfter))
+    for (unsigned block = NextFree(First()); block != Last(); block = NextFree(block))
         largest = std::max(largest, Length(block));
     return largest;
 }
@@ -352,12 +382,14 @@ uint16_t LocalHeap::ReAlloc(uint16_t handle, uint16_t bytes, unsigned flags)
     }
     const unsigned header = moveable ? MoveableHeader : FixedHeader, length = LengthFor(bytes, header);
     unsigned block = BlockOf(handle);
+    if (block && !Sound(block))
+        return 0;
     const unsigned before = block ? Length(block) : header;
     const auto clear = [&] {
         if (flags & ZeroInit && Length(block) > before)
             std::memset(base + block + before, 0, Length(block) - before);
     };
-    if (block && length > before && !Busy(Next(block)) && before + Length(Next(block)) >= length)
+    if (block && length > before && !Busy(Next(block)) && before + Length(Next(block)) >= length && Sound(Next(block)))
     {
         // The free block behind it
         const unsigned next = Next(block);
@@ -456,8 +488,8 @@ bool LocalHeap::MoveInto(unsigned block, unsigned free, unsigned lowest)
 {
     const unsigned length = Length(block);
     while (free > lowest && Length(free) < length)
-        free = Word(free + FreeBefore);
-    if (free <= lowest)
+        free = PreviousFree(free);
+    if (free <= lowest || !Sound(free))
         return false;
     const uint16_t handle = Word(block + FixedHeader), old = Word(handle);
     Unlink(free);
@@ -478,7 +510,7 @@ bool LocalHeap::MoveInto(unsigned block, unsigned free, unsigned lowest)
 
 void LocalHeap::MoveUp()
 {
-    for (unsigned block = Previous(Last()); block > First(); block = Previous(block))
+    for (unsigned block = Previous(Last()); block > First() && Sound(block); block = Previous(block))
     {
         if (!IsMoveable(block) || base[Word(block + FixedHeader) + HandleLocks])
             continue;
@@ -490,6 +522,8 @@ void LocalHeap::MoveUp()
                 block = above;
             continue;
         }
+        if (!Sound(free))
+            return;
         // Into the free block right above: it goes below instead.
         const unsigned length = Length(block), end = Next(free), previous = Previous(block), to = end - length;
         const uint16_t handle = Word(block + FixedHeader), old = Word(handle);
@@ -516,11 +550,11 @@ uint16_t LocalHeap::Compact(uint16_t wanted)
     if (LargestFree() < wanted)
     {
         Set(info + Compacting, 0x00ff);
-        for (unsigned block = Next(First()); block != Last(); block = Next(block))
+        for (unsigned block = Next(First()); block != Last() && Sound(block); block = Next(block))
         {
             const uint16_t handle = IsMoveable(block) ? Word(block + FixedHeader) : uint16_t(0);
             const unsigned previous = Previous(block);
-            if (handle && base[handle + HandleFlags] & EntryLevels && ThrowOut(handle))
+            if (handle && BlockOf(handle) == block && base[handle + HandleFlags] & EntryLevels && ThrowOut(handle))
                 block = previous;
         }
         MoveUp();
@@ -582,6 +616,8 @@ uint16_t LocalHeap::Shrink(uint16_t wanted)
     for (;;)
     {
         const unsigned block = Previous(Last());
+        if (!Sound(block))
+            break;
         if (!Busy(block))
         {
             // Cut the free block at the end, or a part of it.
@@ -637,7 +673,7 @@ uint16_t LocalHeap::CountFree() const
 {
     unsigned total = 0;
     if (Exists())
-        for (unsigned block = Word(First() + FreeAfter); block != Last() && block; block = Word(block + FreeAfter))
+        for (unsigned block = NextFree(First()); block != Last(); block = NextFree(block))
             total += Length(block) - FreeHeader;
     return uint16_t(total);
 }

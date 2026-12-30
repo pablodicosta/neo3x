@@ -137,6 +137,18 @@ class ProgramsOnNeo3x(unittest.TestCase):
                                  ("UNSEEN", r"FAULTY ended while it was starting.\0A\0ACall to Undefined Dynalink",
                                   "Application Error")], written + said)
 
+    def test_a_program_that_writes_over_kernels_data(self):
+        """The lists in its segment lead nowhere then: KERNEL ends its search, and says what it found."""
+        machine = self.machine("start")
+        written, said = programs.run(machine, machine / "drive_c/WINDOWS/DAMAGES.EXE")
+        self.assertEqual(written.splitlines(), ["FindAtom=0000", "AddAtom=0000", "FindAtom of the second=0000",
+                                                "DeleteAtom=FFFF", "LocalAlloc=0000", "end"])
+        for what in ("atom table", "local heap"):
+            self.assertEqual(len(re.findall(
+                rf"neo3x: the {what} in segment [0-9A-F]{{4}}h of DAMAGES\.EXE is damaged: something wrote over it at "
+                r"[0-9A-F]{4}h; KERNEL leaves out what comes after that\n"
+                r" +found when DAMAGES \(DAMAGES\.EXE, segment 1 at [0-9A-F]{4}h\) called KERNEL\n", said)), 1, said)
+
     def test_a_fault_is_described(self):
         _, said = programs.run(self.machine("faults"), self.programs["faults"])
         self.assertRegex(said, r"TASKB was ended: it used an address outside a segment.*general protection fault\)\n"

@@ -466,6 +466,10 @@ modules it imports, by handle.
 - The four last fields of the description in "The local heap" above: 14h handle table, 16h free handle, 18h handles
   in a new table (20h), 1Eh the notify function. A free entry has FFFFh in its second word and the next
   free one in its first.
+- LocalInit(segment, 0, n) puts the heap at the end of the segment, from its last byte less n on, rounded up to a
+  multiple of 4. It never begins below 0Ch, whatever n or the given start: KERNEL's own words are there. MMSYSTEM
+  makes such heaps, of 80h bytes with n = 7Fh, for its list of devices (Media Player needs it). n = the segment's
+  whole size makes KRNL386 fault.
 - Fixed blocks are put at the lowest place, movable ones at the highest.
 - LocalSize gives the size in CX too. LocalReAlloc with a fixed block that has to move needs LMEM_MOVEABLE.
 - A full heap grows, but only if the request fits into 64 KB; otherwise the segment stays as it is.

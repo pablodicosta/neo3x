@@ -230,6 +230,17 @@ Kernel::OutsideCall Kernel::CallInto(const Module &module, uint16_t stack_offset
     return {};
 }
 
+void Kernel::ReportDamage(uint16_t data_segment, const std::string &what, unsigned place)
+{
+    if (!damaged.insert({data_segment, what}).second)
+        return;
+    const Module *const module = ModuleOf(data_segment);
+    ReportWithCalls("the " + what + " in segment " + Hex(data_segment) + (module ? " of " + std::string(module->FileName()) : "") +
+                    " is damaged: something wrote over it at " + Hex(place) + "; KERNEL leaves out what comes after that" +
+                    NextLine + "found when " + CallerPlace() +
+                    " called KERNEL");
+}
+
 void Kernel::ReportBadArgument(uint16_t error, uint32_t value)
 {
     // As Windows ends, it still sends messages to windows that are gone.

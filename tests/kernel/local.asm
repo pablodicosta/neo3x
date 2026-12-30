@@ -59,6 +59,36 @@ walk:
     popa
     ret
 
+%macro WHOLE_BLOCK 2-3 0        ; its size, the heap's, and where it begins
+    kernel GlobalAlloc, MOVEABLE_BLOCK | ZEROED, dword %1
+    mov es, ax
+    kernel GlobalLock, ax
+    mov [heap], dx
+    kernel LocalInit, [heap], %3, %2
+    log %strcat("LocalInit in a block of ", %str(%1), " for ", %str(%2), " from ", %str(%3)), ax
+    push ds
+    mov ds, [heap]
+    call use_whole_block
+    pop ds
+%endmacro
+use_whole_block:
+    test ax, ax
+    jnz .made
+    ret
+.made:
+    log " its description", word [6]
+    mov si, [6]
+    log " its first block", word [si + 6]
+    log " its last block", word [si + 10]
+    kernel LocalAlloc, FIXED_BLOCK | ZEROED, 0x14
+    log " LocalAlloc", ax
+    kernel LocalAlloc, FIXED_BLOCK | ZEROED, 0x50
+    log " LocalAlloc", ax
+    kernel GlobalSize, ds
+    log " size of the segment", ax
+    call walk
+    ret
+
 start:
     kernel InitTask
     kernel WaitEvent, 0
@@ -289,6 +319,20 @@ start:
     log "LocalInit(100h, 5FFh)", ax
     log "its description", word [6]
     pop ds
+
+    ; One that begins at 0 or just after it, as MMSYSTEM makes them for Media
+    ; Player: KERNEL's own words are there.
+    WHOLE_BLOCK 0x80, 0x7f
+    WHOLE_BLOCK 0x80, 0x78
+    WHOLE_BLOCK 0x80, 0x70
+    WHOLE_BLOCK 0x1000, 0xfff
+    WHOLE_BLOCK 0x1000, 0xff4
+    WHOLE_BLOCK 0x1000, 0xffb
+    WHOLE_BLOCK 0x1000, 0xfef
+    WHOLE_BLOCK 0x1000, 0xfe0
+    WHOLE_BLOCK 0x60, 0x5f
+    WHOLE_BLOCK 0x1000, 0xfff, 2
+    WHOLE_BLOCK 0x1000, 0xfff, 8
 
     note "end"
     mov ax, 0x4c00

@@ -7,6 +7,22 @@ also those in virtual machines (`vmtest_*.py`), at the end of a milestone. A
 milestone adds its lines when it is finished. Only the user changes or removes
 a line, or weakens its test.
 
+## In every milestone: KERNEL's own data
+
+KERNEL never corrupts the data that it manages, and no program's mistake can reach what KERNEL keeps to itself. (A
+program that attacks neo3x could: it is not a sandbox, docs/CPU.md.) As in Windows 3.1, a part of its data has to be where
+programs can reach it: KERNEL's words in the first 16 bytes of a data segment, the local heap and the atom table are in
+the program's own segment, and GDI, USER and some programs change them on purpose (docs/KERNEL.md); module tables and
+task databases have segments of their own. Tests without a file name are cases of `tests/cpu/test_cpu.cpp` and
+`tests/kernel/test_kernel.cpp`.
+
+| Guarantee | Test |
+|---|---|
+| KERNEL's lists of memory blocks, tasks, modules, open files and settings are in neo3x's own memory, and no segment that Windows gets reaches it | `segments_stay_inside`, `descriptors` |
+| Two blocks of global memory never overlap, and the descriptor of each covers that block and nothing else | `global_heap_random`, `global_heap_moving` |
+| KERNEL never overwrites its own data in a program's segment, wherever a heap begins, also at the start of the segment | `local_heap_random`, `local_heap_from_the_start`; programs `local` and `strings` |
+| Whatever a program's mistake does to its local heap or atom table, KERNEL's functions come to an end, write nothing outside that segment, and the damage is reported once, with the program and the place | `local_heap_damaged`; `tests/kernel/test_kernel.py` |
+
 ## M0: repository and dev tooling
 
 | Guarantee | Test |
