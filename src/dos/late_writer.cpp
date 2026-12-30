@@ -41,13 +41,16 @@ void LateWriter::Await(const std::filesystem::path &file)
 
 void LateWriter::End()
 {
-    {
-        const std::lock_guard lock(mutex);
-        ended = true;
-        changed.notify_all();
-    }
-    if (thread.joinable())
-        thread.join();
+    std::unique_lock lock(mutex);
+    ended = true;
+    changed.notify_all();
+    changed.wait(lock, [this] { return jobs.empty(); });
+}
+
+LateWriter::~LateWriter()
+{
+    End();
+    thread.join();
 }
 
 void LateWriter::Work()

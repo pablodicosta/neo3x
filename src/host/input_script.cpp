@@ -9,6 +9,7 @@
 #include <cstring>
 #include <exception>
 #include <fstream>
+#include <functional>
 #include <ios>
 #include <istream>
 #include <limits>
@@ -142,14 +143,15 @@ bool ParseLine(const std::string &text, ScriptLine &line, std::string &error)
     return false;
 }
 
-bool StartInputScript(const std::string &path, const std::shared_ptr<InputQueue> &input, const std::shared_ptr<Screen> &screen)
+bool StartInputScript(const std::string &path, const std::shared_ptr<InputQueue> &input, const std::shared_ptr<Screen> &screen,
+                      const std::function<void()> &quit)
 {
     std::ifstream file(path == "-" ? "/dev/stdin" : path);
     if (!file)
         return false;
     input->SetOpen(true);
     // It may still wait for a line when neo3x ends, so nobody waits for it.
-    std::thread([file = std::move(file), path, input, screen]() mutable {
+    std::thread([file = std::move(file), path, input, screen, quit]() mutable {
         std::string text;
         for (unsigned number = 1; std::getline(file, text); ++number)
         {
@@ -168,7 +170,7 @@ bool StartInputScript(const std::string &path, const std::shared_ptr<InputQueue>
                 std::fprintf(stderr, "neo3x: line %u of the input script %s: cannot write the picture %s: %s\n", number, path.c_str(),
                              line.file.c_str(), std::strerror(errno));
             else if (line.kind == ScriptLine::Quit)
-                std::_Exit(0);
+                quit();
         }
         input->SetOpen(false);
     }).detach();

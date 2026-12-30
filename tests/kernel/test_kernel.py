@@ -2,12 +2,15 @@
 """Runs the test programs on neo3x: each has to write what it wrote on the
 original KRNL386 (expected/), whatever moves in memory meanwhile."""
 import difflib
+import os
 import pathlib
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import tempfile
+import time
 import unittest
 
 import pictures
@@ -142,7 +145,8 @@ class ProgramsOnNeo3x(unittest.TestCase):
         machine = self.machine("start")
         written, said = programs.run(machine, machine / "drive_c/WINDOWS/DAMAGES.EXE")
         self.assertEqual(written.splitlines(), ["FindAtom=0000", "AddAtom=0000", "FindAtom of the second=0000",
-                                                "DeleteAtom=FFFF", "LocalAlloc=0000", "end"])
+                                                "DeleteAtom=FFFF", "AddAtom with a wrong table=0000", "KERNEL's words are as they were",
+                                                "LocalAlloc=0000", "end"])
         for what in ("atom table", "local heap"):
             self.assertEqual(len(re.findall(
                 rf"neo3x: the {what} in segment [0-9A-F]{{4}}h of DAMAGES\.EXE is damaged: something wrote over it at "
@@ -191,6 +195,28 @@ class ProgramsOnNeo3x(unittest.TestCase):
         self.assertTrue(said.startswith("exit code 1\n"), said)
         self.assertIn("every task waits for an event (WAITS), and nothing can send one: no timer runs, "
                       "and no program asked for the keyboard or the mouse", said)
+
+    def test_whatever_ends_neo3x_the_settings_are_written(self):
+        """A program has just changed a setting, and the disk is slow."""
+        for end, code in (("quit", 0), ("no more input", 1), (signal.SIGINT, -signal.SIGINT), (signal.SIGTERM, -signal.SIGTERM),
+                          (signal.SIGHUP, -signal.SIGHUP)):
+            machine = self.machine("start")
+            result = machine / "drive_c/RESULT.TXT"
+            with self.subTest(end=end), subprocess.Popen(
+                    [str(programs.NEO3X), "--machine", str(machine), "--program", "WAITKEY.EXE", "--kernel-only", "--input-script",
+                     "-"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    env={**os.environ, "LD_PRELOAD": str(programs.NEO3X.with_name("libslow_disk.so"))}) as process:
+                while not (result.exists() and "it waits" in result.read_text()):
+                    self.assertIsNone(process.poll())
+                    time.sleep(0.01)
+                self.assertNotIn("Kept", (machine / "drive_c/WINDOWS/WIN.INI").read_text(), "it is still being written")
+                if isinstance(end, signal.Signals):
+                    process.send_signal(end)
+                else:
+                    process.stdin.write(b"quit\n" if end == "quit" else b"")
+                    process.stdin.close()
+                self.assertEqual(process.wait(timeout=30), code)
+                self.assertIn("[Test]\nKept=yes", (machine / "drive_c/WINDOWS/WIN.INI").read_text())
 
     def test_a_program_waits_for_a_key_only_while_one_can_come(self):
         """The input ends, but the program waits for more."""

@@ -41,6 +41,7 @@ rate 300: first call after ticks=0005
  second=0005
 the last CreateSystemTimer=0000
 none was free=0000
+eight at most=0001
 ticks while interrupts are off=0000
 calls=0000
 called after STI

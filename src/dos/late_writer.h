@@ -17,7 +17,7 @@ class LateWriter
 {
   public:
     LateWriter();
-    ~LateWriter() { End(); }
+    ~LateWriter();
     LateWriter(const LateWriter &) = delete;
     LateWriter &operator=(const LateWriter &) = delete;
 

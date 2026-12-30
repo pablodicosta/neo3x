@@ -68,11 +68,13 @@ class LocalHeap
     unsigned Length(unsigned block) const { return Next(block) - block; }
     bool Busy(unsigned block) const { return Word(block) & 1; }
     bool IsMoveable(unsigned block) const { return (Word(block) & 3) == 3; }
-    unsigned First() const { return Word(info + 6u); }
-    unsigned Last() const { return Word(info + 10u); }
+    unsigned First() const { return first_block; }
+    unsigned Last() const { return last_block; }
+    void SetLast(unsigned block);
 
     // A program that writes past the end of a block damages the words above.
-    // Whether those of a block can be right; if not, it is reported.
+    // Whether those of a block are right: the blocks next to it say the same. If
+    // not, it is reported, and nothing may be written there.
     bool Sound(unsigned block) const;
     // The free block after or before one; where that is damaged, the end
     unsigned NextFree(unsigned block) const;
@@ -82,12 +84,13 @@ class LocalHeap
     bool IsFixed(uint16_t handle) const;
     unsigned BlockOf(uint16_t handle) const; // 0 for none, or thrown out
     void MakeFree(unsigned block);
-    void Unlink(unsigned block); // from the list of free blocks
+    bool Unlink(unsigned block); // from the list of free blocks; not if that is damaged
     unsigned Split(unsigned block, unsigned length); // returns the second part
     void FreeRest(unsigned block, unsigned length);
     unsigned Take(unsigned length, bool top);        // a busy block or 0
     unsigned FindRoom(unsigned length, bool top);    // the same, after making room
     unsigned LargestFree() const;
+    bool MayMove(unsigned block) const;
     void MoveUp();
     bool MoveInto(unsigned block, unsigned free, unsigned lowest);
     bool ThrowOut(uint16_t handle);
@@ -101,6 +104,9 @@ class LocalHeap
     uint8_t *base = nullptr;
     uint32_t size = 0;
     uint16_t info = 0;
+    // The first and the last block, as the description has them; checked, so that
+    // nothing is written elsewhere when a program has written over it.
+    unsigned first_block = 0, last_block = 0;
 };
 
 } // namespace neo3x

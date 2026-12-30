@@ -10,7 +10,9 @@
 #include <cstring>
 #include <filesystem>
 #include <iterator>
+#include <signal.h>
 #include <string>
+#include <thread>
 #include "drivers/screen.h"
 #include "host/input_script.h"
 #include "host/window.h"
@@ -116,6 +118,39 @@ int RunWindows(neo3x::Kernel &kernel, const std::string &program)
     return 1;
 }
 
+// Like a PC that is switched off: Windows still runs in its thread. But what
+// KERNEL has to write into .INI files is written.
+[[noreturn]] void SwitchOff(const neo3x::Kernel &kernel)
+{
+    kernel.dos.files.EndWriting();
+    std::_Exit(0);
+}
+
+// Ctrl-C and the like. No thread gets them: 16-bit code has no stack for a
+// handler. EndAtSignals waits for them.
+sigset_t HoldBackSignals()
+{
+    sigset_t signals;
+    sigemptyset(&signals);
+    for (const int signal : {SIGINT, SIGTERM, SIGHUP})
+        sigaddset(&signals, signal);
+    pthread_sigmask(SIG_BLOCK, &signals, nullptr);
+    return signals;
+}
+
+// One of them ends neo3x when what KERNEL has to write is written; a second
+// one ends it at once.
+void EndAtSignals(const neo3x::Kernel &kernel, sigset_t signals)
+{
+    std::thread([&kernel, signals] {
+        int signal = 0;
+        sigwait(&signals, &signal);
+        pthread_sigmask(SIG_UNBLOCK, &signals, nullptr);
+        kernel.dos.files.EndWriting();
+        raise(signal);
+    }).detach();
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -146,7 +181,9 @@ int main(int argc, char **argv)
                      std::filesystem::exists(options.machine) ? "it has no folder drive_c" : "there is no such folder");
         return 2;
     }
+    const sigset_t signals = HoldBackSignals(); // before there are other threads
     neo3x::Kernel kernel(drive_c);
+    EndAtSignals(kernel, signals);
     kernel.heap.move_always = options.move_memory;
     kernel.kernel_only = options.kernel_only;
     kernel.trace = options.trace;
@@ -154,7 +191,7 @@ int main(int argc, char **argv)
     const auto input = kernel.drivers->input;
     if (!options.size.empty() && !SetScreenSize(*screen, options.size))
         return WrongUsage("--size " + options.size + ": a size is, for example, 800x600; at least 640x480 and at most 4096x4096");
-    if (!options.input_script.empty() && !neo3x::StartInputScript(options.input_script, input, screen))
+    if (!options.input_script.empty() && !neo3x::StartInputScript(options.input_script, input, screen, [&] { SwitchOff(kernel); }))
     {
         std::fprintf(stderr, "neo3x: cannot read the input script %s: %s\n", options.input_script.c_str(), std::strerror(errno));
         return 2;
@@ -168,10 +205,7 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "neo3x: cannot open a window: %s\n", error.c_str());
         return 1;
     }
-    if (closed) // like a PC that is switched off: Windows still runs in its thread
-    {
-        kernel.dos.files.EndWriting();
-        std::_Exit(0);
-    }
+    if (closed)
+        SwitchOff(kernel);
     return exit_code;
 }

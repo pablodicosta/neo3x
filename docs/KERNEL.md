@@ -474,6 +474,9 @@ modules it imports, by handle.
 - LocalSize gives the size in CX too. LocalReAlloc with a fixed block that has to move needs LMEM_MOVEABLE.
 - A full heap grows, but only if the request fits into 64 KB; otherwise the segment stays as it is.
 - LocalShrink moves the last movable blocks down into free ones.
+- neo3x writes into a heap only through links that agree on both sides: a block's neighbours, a free block's place in the
+  list, a handle and its block. When a program has written over them, KERNEL stops there and says so, once for each heap.
+  The atom table is checked in the same way. KRNL386 was not asked what it does then.
 - GetHeapSpaces gives in AX the free space and in DX the whole, both of what the heap could become, not of what it is.
 
 ### Tasks

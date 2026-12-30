@@ -85,6 +85,7 @@ add_executable(test_kernel tests/kernel/test_kernel.cpp)
 target_link_libraries(test_kernel PRIVATE neo3x_kernel)
 target_include_directories(test_kernel PRIVATE tests)
 add_test(NAME kernel_tests COMMAND test_kernel)
+add_library(slow_disk MODULE tests/kernel/slow_disk.cpp) # for test_kernel.py
 
 add_executable(test_window tests/host/test_window.cpp)
 target_link_libraries(test_window PRIVATE neo3x_host)

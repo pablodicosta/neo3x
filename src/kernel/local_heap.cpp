@@ -45,10 +45,6 @@ constexpr unsigned LengthFor(unsigned size, unsigned header) { return std::max(S
 LocalHeap::LocalHeap(Kernel &owner, uint16_t data_segment) : kernel(owner), selector(data_segment)
 {
     Refresh();
-    if (size > HeapWord + 1)
-        info = Word(HeapWord);
-    if (info && (info + DescriptionSize > size || Word(info + Mark) != HeapMark))
-        info = 0;
 }
 
 void LocalHeap::Refresh()
@@ -56,6 +52,23 @@ void LocalHeap::Refresh()
     const Segment *segment = kernel.guest.ldt.Find(selector);
     base = kernel.guest.ldt.Pointer(selector, 0, 1);
     size = base ? std::min<uint32_t>(segment->limit, 0xffff) + 1 : 0;
+    info = size > HeapWord + 1 ? Word(HeapWord) : uint16_t(0);
+    if (info && (info + DescriptionSize > size || Word(info + Mark) != HeapMark))
+        info = 0;
+    if (!info)
+        return;
+    first_block = Word(info + FirstBlock);
+    last_block = Word(info + LastBlock);
+    if (First() >= LowestStart && First() < info && info < Last() && Last() + FreeHeader <= size && !((First() | Last()) & 3))
+        return;
+    kernel.ReportDamage(selector, "local heap", info + FirstBlock);
+    info = 0; // as if there was none
+}
+
+void LocalHeap::SetLast(unsigned block)
+{
+    last_block = block;
+    Set(info + LastBlock, block);
 }
 
 // The words of a damaged heap may point anywhere; outside the segment there
@@ -64,14 +77,15 @@ uint16_t LocalHeap::Word(unsigned at) const { return at < size && at + 2 <= size
 
 void LocalHeap::Set(unsigned at, unsigned value)
 {
-    if (at < size && at + 2 <= size)
+    if (at >= LowestStart && at < size && at + 2 <= size)
         Store16(base + at, value);
 }
 
 bool LocalHeap::Sound(unsigned block) const
 {
-    const unsigned next = Next(block);
-    if (block > First() && Previous(block) < block && next > block && next <= Last())
+    const unsigned next = Next(block), previous = Previous(block);
+    if (block > First() && previous >= First() && previous < block && next > block && next <= Last() && Next(previous) == block &&
+        Previous(next) == block)
         return true;
     kernel.ReportDamage(selector, "local heap", block);
     return false;
@@ -130,55 +144,64 @@ bool LocalHeap::Init(uint16_t start, uint16_t end)
     Set(last + FreeBefore, free);
     Set(last + FreeAfter, last);
     Set(info + Count, 4);
+    first_block = first;
     Set(info + FirstBlock, first);
-    Set(info + LastBlock, last);
+    SetLast(last);
     Set(info + HandlesPerTable, HandlesInTable);
     const uint32_t notify = kernel.DefaultLocalNotify();
     Store32(base + info + NotifyFunction, notify);
     Set(info + Extra, ExtraRoom);
     Set(info + Smallest, last + FreeHeader - first);
     Set(info + Mark, HeapMark);
-    Set(HeapWord, info);
+    Store16(base + HeapWord, info);
     return true;
 }
 
-// Marks a block free and joins it with free neighbours.
+// Marks a block free and joins it with free neighbours. Where the heap is
+// damaged, it stays as it is, and nobody gets it any more.
 void LocalHeap::MakeFree(unsigned block)
 {
-    unsigned next = Next(block);
-    const unsigned previous = Previous(block);
-    if (!Busy(next))
-    {
-        Unlink(next);
-        next = Next(next);
+    if (!Sound(block))
+        return;
+    const auto join = [&](unsigned first, unsigned second) {
+        Set(first, Previous(first) | BusyBit);
+        Set(first + 2, Next(second));
+        Set(Next(second), first | (Word(Next(second)) & 3u));
         Set(info + Count, Word(info + Count) - 1u);
-    }
-    if (!Busy(previous) && previous != block)
+    };
+    if (const unsigned next = Next(block); !Busy(next) && Sound(next) && Unlink(next))
+        join(block, next);
+    if (const unsigned previous = Previous(block); !Busy(previous) && Sound(previous) && Unlink(previous))
     {
-        Unlink(previous);
+        join(previous, block);
         block = previous;
-        Set(info + Count, Word(info + Count) - 1u);
     }
-    Set(block, Previous(block));
-    Set(block + 2, next);
-    Set(next, block | (Word(next) & 3u));
-    Set(block + FreeLength, next - block);
     unsigned after = First();
     do
         after = NextFree(after);
     while (after < block && after != Last());
-    const unsigned before = Word(after + FreeBefore);
+    const unsigned before = PreviousFree(after);
+    if (before >= block || Word(before + FreeAfter) != after)
+        return kernel.ReportDamage(selector, "local heap", before);
+    Set(block, Previous(block));
+    Set(block + FreeLength, Length(block));
     Set(block + FreeBefore, before);
     Set(block + FreeAfter, after);
     Set(before + FreeAfter, block);
     Set(after + FreeBefore, block);
 }
 
-void LocalHeap::Unlink(unsigned block)
+bool LocalHeap::Unlink(unsigned block)
 {
     const unsigned before = Word(block + FreeBefore), after = Word(block + FreeAfter);
+    if (before >= block || after <= block || Word(before + FreeAfter) != block || Word(after + FreeBefore) != block)
+    {
+        kernel.ReportDamage(selector, "local heap", block);
+        return false;
+    }
     Set(before + FreeAfter, after);
     Set(after + FreeBefore, before);
+    return true;
 }
 
 // Cuts a busy block in two busy ones; returns the second.
@@ -209,9 +232,8 @@ unsigned LocalHeap::Take(unsigned length, bool top)
     do
         block = top ? PreviousFree(block) : NextFree(block);
     while (block != end && Length(block) < length);
-    if (block == end || !Sound(block))
+    if (block == end || !Sound(block) || !Unlink(block))
         return 0;
-    Unlink(block);
     Set(block, Previous(block) | BusyBit);
     if (!top)
     {
@@ -249,7 +271,7 @@ unsigned LocalHeap::LargestFree() const
 
 bool LocalHeap::IsHandle(uint16_t handle) const
 {
-    if ((handle & 3) != 2 || !handle)
+    if ((handle & 3) != 2 || handle <= First() || handle >= Last())
         return false;
     const unsigned address = Word(handle);
     if (address)
@@ -293,6 +315,11 @@ uint16_t LocalHeap::NewHandle()
         Set(info + FreeHandles, entries);
     }
     const uint16_t handle = Word(info + FreeHandles);
+    if ((handle & 3) != 2 || handle <= First() || handle >= Last() || Word(handle + 2u) != FreeEntry)
+    {
+        kernel.ReportDamage(selector, "local heap", handle);
+        return 0;
+    }
     Set(info + FreeHandles, Word(handle));
     Set(handle, 0);
     Set(handle + 2, 0);
@@ -389,11 +416,11 @@ uint16_t LocalHeap::ReAlloc(uint16_t handle, uint16_t bytes, unsigned flags)
         if (flags & ZeroInit && Length(block) > before)
             std::memset(base + block + before, 0, Length(block) - before);
     };
-    if (block && length > before && !Busy(Next(block)) && before + Length(Next(block)) >= length && Sound(Next(block)))
+    if (block && length > before && !Busy(Next(block)) && before + Length(Next(block)) >= length && Sound(Next(block)) &&
+        Unlink(Next(block)))
     {
         // The free block behind it
         const unsigned next = Next(block);
-        Unlink(next);
         Set(block + 2, Next(next));
         Set(Next(next), block | (Word(Next(next)) & 3u));
         Set(info + Count, Word(info + Count) - 1u);
@@ -489,10 +516,9 @@ bool LocalHeap::MoveInto(unsigned block, unsigned free, unsigned lowest)
     const unsigned length = Length(block);
     while (free > lowest && Length(free) < length)
         free = PreviousFree(free);
-    if (free <= lowest || !Sound(free))
+    if (free <= lowest || !Sound(free) || !Unlink(free))
         return false;
     const uint16_t handle = Word(block + FixedHeader), old = Word(handle);
-    Unlink(free);
     Set(free, Previous(free) | BusyBit);
     unsigned to = free;
     if (Length(free) >= length + SmallestRest)
@@ -508,11 +534,18 @@ bool LocalHeap::MoveInto(unsigned block, unsigned free, unsigned lowest)
     return true;
 }
 
+// It has a handle, which says the same, and is not locked.
+bool LocalHeap::MayMove(unsigned block) const
+{
+    const uint16_t handle = Word(block + FixedHeader);
+    return IsMoveable(block) && BlockOf(handle) == block && !base[handle + HandleLocks];
+}
+
 void LocalHeap::MoveUp()
 {
     for (unsigned block = Previous(Last()); block > First() && Sound(block); block = Previous(block))
     {
-        if (!IsMoveable(block) || base[Word(block + FixedHeader) + HandleLocks])
+        if (!MayMove(block))
             continue;
         const unsigned free = Next(block);
         if (Busy(free))
@@ -522,12 +555,11 @@ void LocalHeap::MoveUp()
                 block = above;
             continue;
         }
-        if (!Sound(free))
+        if (!Sound(free) || !Unlink(free))
             return;
         // Into the free block right above: it goes below instead.
         const unsigned length = Length(block), end = Next(free), previous = Previous(block), to = end - length;
         const uint16_t handle = Word(block + FixedHeader), old = Word(handle);
-        Unlink(free);
         std::memmove(base + to, base + block, length);
         Set(to + 2, end);
         Set(end, to | (Word(end) & 3u));
@@ -569,6 +601,11 @@ bool LocalHeap::Grow(uint16_t needed)
     // It stays as it is if even 64 KB would not be enough.
     if (!segment || segment->size + needed > 0x10000)
         return false;
+    if (const unsigned before = PreviousFree(Last()); Word(before + FreeAfter) != Last())
+    {
+        kernel.ReportDamage(selector, "local heap", before);
+        return false;
+    }
     const uint32_t wanted = segment->size + needed + Word(info + Extra) + GrowthMargin;
     const uint32_t new_size = std::min(GlobalHeap::Rounded(wanted), 0x10000u);
     if (new_size <= size || !kernel.heap.Resize(*segment, new_size, false))
@@ -582,7 +619,7 @@ bool LocalHeap::Grow(uint16_t needed)
     Set(last + FreeAfter, last);
     Set(before + FreeAfter, last);
     Set(old + 2, last);
-    Set(info + LastBlock, last);
+    SetLast(last);
     Set(info + Count, Word(info + Count) + 1u);
     MakeFree(old);
     return true;
@@ -625,6 +662,8 @@ uint16_t LocalHeap::Shrink(uint16_t wanted)
             if (last >= Last() || (last != block && last < block + SmallestBlock))
                 break;
             const unsigned before = Word(block + FreeBefore), previous = last == block ? Previous(block) : block;
+            if (last == block && (before >= block || Word(before + FreeAfter) != block))
+                break;
             if (last == block)
                 Set(info + Count, Word(info + Count) - 1u);
             else
@@ -635,15 +674,14 @@ uint16_t LocalHeap::Shrink(uint16_t wanted)
             Set(last + FreeBefore, last == block ? before : block);
             Set((last == block ? before : block) + FreeAfter, last);
             Set(previous + 2, last);
-            Set(info + LastBlock, last);
+            SetLast(last);
             if (last != block)
                 break;
             continue;
         }
         // Move the last block down, if it can be not just a little.
         const unsigned free = Word(Last() + FreeBefore), further = free == Previous(block) ? Word(free + FreeBefore) : free;
-        if (!IsMoveable(block) || base[Word(block + FixedHeader) + HandleLocks] ||
-            (!MoveInto(block, further, first) && !MoveInto(block, free, first)))
+        if (!MayMove(block) || (!MoveInto(block, further, first) && !MoveInto(block, free, first)))
             break;
     }
     if (GlobalHeap::Block *segment = kernel.heap.Find(selector))

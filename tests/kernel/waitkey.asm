@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; Waits for keys without end, and logs them. Only for neo3x: what happens when
-; no more can come.
+; Changes a setting, then waits for keys without end, and logs them. Only for
+; neo3x: what happens when no more can come, or when it ends meanwhile.
 %define MODULE 'WAITKEY'
 %include "ne.inc"
 %include "kernel.inc"
@@ -16,6 +16,7 @@ start:
     kernel WaitEvent, 0
     kernel GetCurrentTask
     mov [task], ax
+    kernel WriteProfileString, ds, section_name, ds, setting, ds, value
     note "it waits"
     MOV_SEGMENT ax, 1
     keyboard Enable, ax, word key_event, ds, word state
@@ -46,6 +47,9 @@ key_event:                      ; AX: the key, 8000h more when it is released
     retf
 
 SEGMENT_AGAIN 2
+section_name: db 'Test', 0
+setting: db 'Kept', 0
+value: db 'yes', 0
 task: dw 0
 count: dw 0
 keys: times 32 dw 0

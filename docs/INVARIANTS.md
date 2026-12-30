@@ -21,6 +21,7 @@ task databases have segments of their own. Tests without a file name are cases o
 | KERNEL's lists of memory blocks, tasks, modules, open files and settings are in neo3x's own memory, and no segment that Windows gets reaches it | `segments_stay_inside`, `descriptors` |
 | Two blocks of global memory never overlap, and the descriptor of each covers that block and nothing else | `global_heap_random`, `global_heap_moving` |
 | KERNEL never overwrites its own data in a program's segment, wherever a heap begins, also at the start of the segment | `local_heap_random`, `local_heap_from_the_start`; programs `local` and `strings` |
+| Not even when a program has damaged the heap or the atom table: KERNEL writes only through links that agree on both sides | `local_heap_damaged`; `tests/kernel/test_kernel.py` |
 | Whatever a program's mistake does to its local heap or atom table, KERNEL's functions come to an end, write nothing outside that segment, and the damage is reported once, with the program and the place | `local_heap_damaged`; `tests/kernel/test_kernel.py` |
 
 ## M0: repository and dev tooling
@@ -38,6 +39,7 @@ task databases have segments of their own. Tests without a file name are cases o
 | The reference VM boots a DOS floppy; reads a text-mode screen exactly, without OCR; presses keys, types and waits for text; saves, lists and restores snapshots; starts and stops interrupt tracing; reports status; quits | `tests/vmtest_refvm.py` |
 | The MCP server drives the same running VM (status, screen text) | `tests/vmtest_refvm.py` |
 | Neither the disk nor the floppy given to the reference VM is ever written | `tests/vmtest_refvm.py` |
+| `make lint` finds files without an SPDX line, binary files, unused and missing includes, unused names, functions that nothing calls and likely bugs; `make fix` corrects the simple ones and leaves code alone that does not compile | `tests/tools/test_lint.py` |
 | No block of 70 tokens or more appears twice in src/, setup/, tools/ or tests/, even with other names or constants; the detector finds such copies across files | `tests/tools/test_check_duplicates.py` |
 
 ## M1: installer
@@ -66,6 +68,8 @@ Tests without a file name are cases of `tests/cpu/test_cpu.cpp` (ctest `cpu_test
 | Interrupts reach C++ with their number and registers | `software_interrupts` |
 | `CLI` and `STI` change the guest's own interrupt flag, not the processor's | `interrupt_flag` |
 | 16-bit code cannot make Linux system calls with INT 80h | `no_linux_calls` |
+| The selector 0040h, which code may use without asking, is reported as a fault with that number, so that KERNEL can serve it (M4) | `bios_data_selector` |
+| A call out of 16-bit code and back takes far less than 100 microseconds | `speed` |
 | No segment can reach outside the guest's memory; a freed selector is not usable | `segments_stay_inside`, `freed_selector`, `descriptors` |
 | Another thread can break into 16-bit code at any moment, also one that never calls anything, and no break is lost | `break_in`, `break_before_run`, `break_races` |
 | Floating point works, and the guest's state is kept apart from the host's | `floating_point` |
@@ -77,28 +81,29 @@ Tests without a file name are cases of `tests/cpu/test_cpu.cpp` (ctest `cpu_test
 
 ## M3: KERNEL and DOS
 
-The programs are in `tests/kernel` (NE files built from the .asm sources there). What each wrote on the
-original KRNL386 is in `tests/kernel/expected`, and comes only from there. Tests without a file name are
-cases of `tests/kernel/test_kernel.cpp` (ctest `kernel_tests`).
+The programs are in `tests/kernel` (NE files built from the .asm sources there). What each of `PROGRAMS` in
+`programs.py` wrote on the original KRNL386 is in `tests/kernel/expected`, and comes only from there. A few others run
+only on neo3x, for what the original does not do, such as neo3x's own messages. Tests without a file name are cases of
+`tests/kernel/test_kernel.cpp` (ctest `kernel_tests`).
 
 | Guarantee | Test |
 |---|---|
-| Every test program writes on neo3x exactly what it wrote on the original KRNL386, line for line | `tests/kernel/test_kernel.py` |
+| Every program that has a file in `expected` writes on neo3x exactly what it wrote on the original KRNL386, line for line | `tests/kernel/test_kernel.py` |
 | That still holds when every block of memory that may move does so before each allocation | `tests/kernel/test_kernel.py` |
 | The recorded answers are still what KRNL386 gives, on a Windows 3.1 installed for the test | `tests/vmtest_setup.py` |
 | The start of a program: registers, PSP, environment, command line, task database, version | program `start` |
 | Global memory: allocate, resize, lock, fix, move, discard, blocks of more than 64 KB, selectors, DOS memory | `memory` |
 | The local heap, with its layout in the program's own segment: blocks, handle table, growing, shrinking, LocalNotify | `local` |
 | Strings, atoms, pointer checks, Catch and Throw, SwitchStackTo, small system functions | `strings`, `small` |
-| Files by INT 21h, OpenFile and the _l functions, 8.3 names, find, attributes, news to FileCDR | `files` |
+| Files by INT 21h, OpenFile and the _l functions, 8.3 names, find, attributes, news to FileCDR; DOS's dates from its first day on | `files`, `times` |
 | .INI files: reading, writing, deleting, lists of keys, what the file looks like after | `settings` |
 | Libraries: load, start, WEP, imports by name and number, segments loaded on demand and discarded, error codes | `modules` |
 | Resources: find, load, share, discard and load again, a program's own handler | `resource` |
 | Tasks: start, take turns, events, priorities, locking, signals at the end, instances that share a module | `tasks` |
 | Bad handles and pointers give KERNEL's error values, K327 ends the function that was called, the coprocessor fixups | `errors` |
-| A fault in a place that a `__GP` table guards goes on where the table says; any other ends only the task it is in | `faults` |
+| A fault in a place that a `__GP` table guards goes on where the table says; any other ends at most the task it is in ("Ignore": M6) | `faults` |
 | Ending Windows calls every library's WEP(1) and no task's signal function | `ending` |
-| Under random use no global block overlaps another, loses its contents, or moves while it is locked or fixed; its descriptor always fits it | `global_heap_random`, `global_heap_moving` |
+| Under random use a global block keeps its contents, and does not move while it is locked or fixed | `global_heap_random`, `global_heap_moving` |
 | Full memory throws out the discardable block that was used longest ago, never a locked one, and then refuses | `global_heap_full` |
 | Under random use the local heap's lists stay whole and the contents intact, and it refuses when 64 KB are full | `local_heap_random` |
 | No DOS name leads out of drive_c; names are found whatever their case; names that DOS cannot have are not shown | `file_names`, `files_of_the_host` |
@@ -123,7 +128,6 @@ all memory moving. Tests without a file name are cases of `tests/cpu/test_cpu.cp
 | What KERNEL calls in USER and when: order of the start, FinalUserInit, SignalProc 40h and 80h, UserYield, GetFreeSystemResources, IsUserIdle, ExitWindows | program `boot` |
 | A program's function for processor faults (INT 31h 0202h, 0203h) gets the original's frame, and can go on elsewhere or give the fault on | program `exceptn` |
 | The original GDI and USER of an installed Windows 3.1 start up to where USER asks for the display driver, and call the same functions of KERNEL in the same order from the same places as on KRNL386 | `tests/vmtest_setup.py` |
-| DISPLAY has the resources of the file that `display.drv=` names, and none without that file | `tests/kernel/test_kernel.py` |
 | When every task waits, neo3x waits for a timer or input, and ends with the reason only when neither can come | `tests/kernel/test_kernel.py`, programs `timers` and `boot` |
 | A missing part of Windows and a wrong line of an input script are reported with the reason and the place | `tests/kernel/test_kernel.py` |
 | The tools give a program of the reference VM the input it asks for, and its own files in `C:\WINDOWS\SYSTEM` for its session only | `tests/tools/test_w31run.py`, `tests/vmtest_setup.py` |
@@ -147,8 +151,8 @@ Programs are in `tests/kernel`, as for M3 and M4. Tests without a file name are 
 | TIMER answers MMSYSTEM's messages as the original does, but for timer events | program `clock` |
 | Keys arrive as a PC's scan codes by their place on the keyboard; those that are down are released when the window loses the focus | `keys`, `focus` |
 | The mouse arrives as places on the screen, never outside it, and buttons | `mouse` |
-| Closing the window ends neo3x whatever Windows does; without a display neo3x says why it cannot open a window | `closing`, `no_display` |
-| DISPLAY's functions are neo3x's own, and its resources those of the file that `display.drv=` names | `tests/kernel/test_kernel.py` |
+| Closing the window ends neo3x whatever Windows does, as soon as changed settings are written (M6); without a display neo3x says why it cannot open a window | `closing`, `no_display` |
+| DISPLAY's functions are neo3x's own, and its resources those of the file that `display.drv=` names; none without that file | `tests/kernel/test_kernel.py` |
 | The screen has the size of `--size`, 1024x768 without it; other sizes than 640x480 to 4096x4096 are refused with the reason | `tests/kernel/test_kernel.py` |
 | An input script can wait until Windows rests, write a picture of the screen and end neo3x; a picture that cannot be written is reported | `tests/kernel/test_kernel.py` |
 
@@ -157,7 +161,8 @@ Programs are in `tests/kernel`, as for M3 and M4. Tests without a file name are 
 Sessions are programs in `tests/kernel` that use the programs of Windows as a person does. `tests/vmtest_setup.py` runs them on the
 original and on neo3x, there also with all memory moving, and compares every picture, pixel for pixel, and the files that were
 saved. Left out are only places that cannot be the same: colours that 16 colours have to be mixed for, the drives, folders
-and free space of the disk, and a blinking caret (`SESSIONS` in `programs.py`).
+and free space of the disk, and a blinking caret (`SESSIONS` in `programs.py`). A dark colour or a grey that Windows inverts
+counts as the same when each shows what its own way of inverting gives (`INVERTED` in `pictures.py`).
 
 | Guarantee | Test |
 |---|---|
@@ -167,12 +172,12 @@ and free space of the disk, and a blinking caret (`SESSIONS` in `programs.py`).
 | All dialogs of Control Panel; changed colours, country and wallpaper are shown and are in WIN.INI | session `panel` |
 | File Manager: folders, copying, renaming, deleting; Program Manager: Run, a new group and program, which are there when it starts again | session `folders` |
 | A program that ends while it is starting, for which USER shows no box, does not just vanish: the one that started it shows the box | `tests/kernel/test_kernel.py` |
-| A program that fails gets USER's boxes as on the original, and with "Ignore" it goes on; so do FatalAppExit, FatalExit, a division by zero and a missing library | session `trouble`; programs `boxes` and `ignore` |
+| A program that fails gets USER's boxes as on the original, and with "Ignore" it goes on; so do FatalAppExit, FatalExit, a division by zero, a missing library and a call of a function that does not exist | session `trouble`; programs `boxes` and `ignore` |
 | neo3x doesn't use the processor while a system modal box is open, such as one for an error, though USER asks for input without end then | `tests/vmtest_setup.py` |
 | Which instructions "Ignore" can skip, and how long they are | program `ignore`; `tests/cpu/test_cpu.cpp` (`skippable_instructions`) |
 | Exit Windows in Program Manager ends neo3x with exit code 0, and what was changed there is on the disk for the next start | `tests/vmtest_setup.py` |
-| An .INI file whose text stays the same is not written | `tests/vmtest_setup.py` |
-| Changing a setting does not wait for the disk; whoever uses the file waits until it is complete, and so does the end of neo3x | `tests/kernel/test_kernel.cpp` (`writing_later`) |
+| A start of Windows and Exit Windows, with nothing changed in between, leave every file as it was; an .INI file whose text stays the same is not written | `tests/vmtest_setup.py` |
+| Changing a setting does not wait for the disk; whoever uses the file waits until it is complete, and so does the end of neo3x: Exit Windows, closing the window, `quit` in an input script, Ctrl-C and the signals that end programs | `tests/kernel/test_kernel.cpp` (`writing_later`), `tests/kernel/test_kernel.py` |
 | What a program writes into an .INI file itself is not lost: KERNEL reads the file again | program `settings` |
 | DOS: the code page and the drives of a network, for Windows Setup | program `files` |
 | DOS: the disk's label and parameters, a clock that programs can set, also through the BIOS's ticks, without changing the host's; what is left in AX | programs `drive` and `files` |

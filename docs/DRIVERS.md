@@ -245,7 +245,8 @@ mouse movements, and Windows runs in another. So the window answers whatever Win
   is always where the host's is, without acceleration.
 - When the window loses the focus, all keys that are down are released, so that Alt does not stay down after Alt+Tab.
 - Its size can be changed: the picture keeps its shape, and is sharp when each pixel becomes a whole number of the monitor's.
-- **Closing it is like switching the PC off:** neo3x ends at once. Exit Windows ends it in order.
+- **Closing it is like switching the PC off:** neo3x ends as soon as changed settings are written; what programs have not saved is lost.
+  Ctrl-C in the terminal does the same. Exit Windows ends it in order.
 
 ## How far Windows starts
 

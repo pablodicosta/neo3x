@@ -211,6 +211,10 @@ start:
     setb al
     mov ah, 0
     log "none was free", ax
+    cmp si, 9 * 2               ; the places of those that were made, and of the 0
+    setbe al
+    mov ah, 0
+    log "eight at most", ax
 .free:
     sub si, 2
     js .freed

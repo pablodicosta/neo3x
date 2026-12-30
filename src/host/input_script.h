@@ -10,6 +10,7 @@
 //   picture FILE           writes what the screen shows, as a PPM image
 //   quit                   ends neo3x, as if the PC was switched off
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -37,7 +38,8 @@ bool ParseLine(const std::string &text, ScriptLine &line, std::string &error);
 
 // Does what the file says ("-": standard input) in a thread of its own, line by
 // line as they come, so that a program at the other end of a pipe can wait in
-// between. False if there is no such file.
-bool StartInputScript(const std::string &path, const std::shared_ptr<InputQueue> &input, const std::shared_ptr<Screen> &screen);
+// between. False if there is no such file. `quit` ends neo3x.
+bool StartInputScript(const std::string &path, const std::shared_ptr<InputQueue> &input, const std::shared_ptr<Screen> &screen,
+                      const std::function<void()> &quit);
 
 } // namespace neo3x

@@ -237,6 +237,14 @@ class InstallFromDisks(unittest.TestCase):
         self.assertEqual(*written, "Program Manager sets the same values again: no reason to wait for the disk")
         self.assertEqual(pictures.difference(machine / "0.ppm", machine / "1.ppm"), "")
 
+    def test_a_start_and_exit_windows_change_no_file(self):
+        """Neither neo3x nor Windows writes anything when the user changes nothing."""
+        machine = self.copy("unchanged")
+        self.at_the_desktop(machine)  # the first time, Program Manager saves its place for this screen
+        before = digests(machine / "drive_c")
+        self.assertEqual(self.at_the_desktop(machine), "")
+        self.assertEqual(digests(machine / "drive_c"), before)
+
     def test_arguments_that_user_and_gdi_refuse_are_named(self):
         machine = self.copy("refused")
         programs.assemble_one(machine / "drive_c/WINDOWS", "refused")

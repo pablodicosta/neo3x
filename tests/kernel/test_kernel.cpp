@@ -384,26 +384,37 @@ void LocalHeapDamaged()
     const uint16_t below = kernel.heap.Allocate(Size, 0, 1)->selector;
     const uint16_t selector = kernel.heap.Allocate(Size, 0, 1)->selector;
     const uint16_t above = kernel.heap.Allocate(Size, 0, 1)->selector;
-    Pattern pattern;
-    pattern.Write(kernel.guest.At(FarPointer(below, 0), Size), Size);
-    pattern.Write(kernel.guest.At(FarPointer(above, 0), Size), Size);
+    for (const uint16_t neighbour : {below, above})
+        std::fill_n(kernel.guest.At(FarPointer(neighbour, 0), Size), Size, uint8_t(0x5a));
     CHECK(LocalHeap(kernel, selector).Init(0x100, Size - 1));
     std::array<uint16_t, 40> handles;
     for (unsigned i = 0; i < handles.size(); ++i)
         handles[i] = LocalHeap(kernel, selector).Alloc(i % 3 ? unsigned(LocalHeap::Moveable) : 0u, uint16_t(20 + i));
     for (unsigned i = 0; i < handles.size(); i += 4)
         LocalHeap(kernel, selector).Free(handles[i]);
-    uint8_t *const data = kernel.guest.At(FarPointer(selector, 0), Size);
+    uint8_t *data = kernel.guest.At(FarPointer(selector, 0), Size);
+    std::fill_n(data, 6, uint8_t(0x5a));
+    std::fill_n(data + 8, 4, uint8_t(0x5a));
     const std::vector<uint8_t> whole(data, data + Size);
-    const unsigned info = WordAt(data + 6), after_info = info + 0x2c;
+    const unsigned info = WordAt(data + 6), first = WordAt(data + info + 6), notify = info + 0x1e;
+    const auto start_again = [&] { // it may have grown, and moved for that
+        CHECK(kernel.heap.Resize(*kernel.heap.Find(selector), Size, false));
+        data = kernel.guest.At(FarPointer(selector, 0), Size);
+        std::copy(whole.begin(), whole.end(), data);
+    };
     std::mt19937 random(5);
     const auto any = [&](uint32_t n) { return uint32_t(random() % n); };
-    for (unsigned round = 0; round < 20000; ++round)
+    for (unsigned round = 0; round < 50000; ++round)
     {
-        std::copy(whole.begin(), whole.end(), data);
+        start_again();
         for (unsigned words = 1 + any(4); words; --words)
         {
-            const unsigned at = after_info + any((Size - after_info) / 2) * 2, value = any(3) ? any(Size / 4) * 4 : any(0x10000);
+            // Places in the heap, its description, KERNEL's words in front of it, and any others
+            const unsigned at = any(8) ? first + any((Size - first) / 2) * 2 : info + (any(2) ? 6 : 10); // the first and last block
+            const unsigned aims[] = {any(Size / 4) * 4, any(Size / 4) * 4, notify - 8 + any(6) * 2, any(16), any(0x10000)};
+            const unsigned value = aims[any(std::size(aims))];
+            if (at == notify || at == notify + 2)
+                continue; // the program's function, which KERNEL calls
             data[at] = uint8_t(value);
             data[at + 1] = uint8_t(value >> 8);
         }
@@ -411,19 +422,30 @@ void LocalHeapDamaged()
         for (unsigned step = 0; step < 6; ++step)
         {
             const uint16_t handle = handles[any(handles.size())];
-            switch (any(5))
+            switch (any(6))
             {
             case 0: heap.Alloc(any(2) ? LocalHeap::Moveable | LocalHeap::ZeroInit : LocalHeap::ZeroInit, uint16_t(1 + any(300))); break;
             case 1: heap.Free(handle); break;
             case 2: heap.ReAlloc(handle, uint16_t(1 + any(300)), LocalHeap::Moveable | LocalHeap::ZeroInit); break;
             case 3: heap.Compact(uint16_t(any(Size))); break;
             case 4: heap.CountFree(); break;
+            case 5: heap.Shrink(uint16_t(any(Size))); break;
             }
         }
+        const uint8_t *const now = kernel.guest.At(FarPointer(selector, 0), notify + 4);
+        CHECK(KernelsWordsAre(0x5a, now));
+        CHECK(std::equal(now + notify, now + notify + 4, &whole[notify]));
     }
     CHECK(kernel.damaged.contains({selector, "local heap"})); // it was told
-    CHECK(pattern.IsAt(kernel.guest.At(FarPointer(below, 0), Size), Size));
-    CHECK(pattern.IsAt(kernel.guest.At(FarPointer(above, 0), Size), Size));
+
+    // The heap seems to end far outside the segment, and its last free block too.
+    start_again();
+    const unsigned last_free = WordAt(data + WordAt(data + info + 10) + 6);
+    Store16(data + info + 10, 0x9000);
+    Store16(data + last_free + 2, 0x9000);
+    EQUAL(LocalHeap(kernel, selector).Alloc(LocalHeap::Moveable | LocalHeap::ZeroInit, 100), 0);
+    for (const uint16_t neighbour : {below, above})
+        EQUAL(std::count(kernel.guest.At(FarPointer(neighbour, 0), Size), kernel.guest.At(FarPointer(neighbour, 0), Size) + Size, 0x5a), Size);
 }
 
 // --- files

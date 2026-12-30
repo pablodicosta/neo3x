@@ -54,7 +54,9 @@ class AtomTable
         for (const char c : text)
             hash = (((hash << 1 | hash >> 15) & 0xffff) + hash + ((hash >> 1 | hash << 15) & 0xffff) +
                     UpperLetter(uint8_t(c))) & 0xffff;
-        const uint16_t table = Word(TableWord);
+        const uint16_t table = Table();
+        if (!table)
+            return 0;
         return Follow(table + 2u + hash % std::max<unsigned>(Word(table), 1) * 2,
                       [&](uint16_t entry) { return SameText(TextOf(entry), text); });
     }
@@ -112,13 +114,35 @@ class AtomTable
     static uint16_t AtomOf(uint16_t entry) { return uint16_t(FirstStringAtom | entry >> 2); }
 
   private:
-    // The place in a list that holds the address of a wanted entry, or its end.
-    // Programs can write over a list: 0 if it leads round for ever.
+    // Programs can write over the table and its lists. Whatever is part of them
+    // is a fixed block of the local heap, of this size at least.
+    bool IsBlock(uint16_t address, unsigned size) const
+    {
+        return !(address & 3) && LocalHeap(kernel, data).Size(address) >= size;
+    }
+    // 0 if there is none, or a damaged one
+    uint16_t Table() const
+    {
+        const uint16_t table = Word(TableWord);
+        if (!table || IsBlock(table, 2 + Word(table) * 2u))
+            return table;
+        kernel.ReportDamage(data, "atom table", table);
+        return 0;
+    }
+    // The place in a list that holds the address of a wanted entry, or its end;
+    // 0 if the list leads elsewhere, or round for ever.
     template <typename Wanted> unsigned Follow(unsigned link, Wanted wanted) const
     {
         for (unsigned entries = 0; entries < MostEntries; ++entries, link = Word(link) + NextEntry)
-            if (!Word(link) || wanted(Word(link)))
+        {
+            const uint16_t entry = Word(link);
+            if (!entry)
                 return link;
+            if (!IsBlock(entry, Text))
+                break;
+            if (wanted(entry))
+                return link;
+        }
         kernel.ReportDamage(data, "atom table", link);
         return 0;
     }
@@ -126,7 +150,7 @@ class AtomTable
     // The place that holds the address of an atom's entry; 0 if there is none
     unsigned LinkTo(uint16_t atom) const
     {
-        const uint16_t table = Word(TableWord), wanted = uint16_t(atom << 2);
+        const uint16_t table = Table(), wanted = uint16_t(atom << 2);
         for (unsigned bucket = 0; table && bucket < Word(table); ++bucket)
         {
             const unsigned link = Follow(table + 2u + bucket * 2, [&](uint16_t entry) { return entry == wanted; });
