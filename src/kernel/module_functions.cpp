@@ -111,6 +111,7 @@ uint32_t StartProgram(Kernel &kernel, const std::string &name, const CommandLine
     task->to_start = std::move(to_start);
     const uint16_t handle = task->handle;
     kernel.YieldTask(); // it runs until it waits, yields or ends
+    kernel.ShowErrorOf(handle);
     return uint32_t(handle) << 16 | instance;
 }
 

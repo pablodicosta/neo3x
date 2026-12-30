@@ -68,10 +68,10 @@ runs, and a session takes a few seconds.
 
     python3 -I tools/w31run.py --machine DIR [--with LIBRARY.DLL] PROGRAM.EXE ...
 
-A program can ask for keys and mouse movements: it writes a line such as `@keys 1E 9E` to COM1
-(`tests/kernel/ask.inc`; the tool's description has the commands). `@picture NAME` saves the screen
-as a PPM file in the folder `--pictures` and then presses Esc (`tests/kernel/picture.inc`);
-`tests/kernel/pictures.py` compares such a file with one of neo3x. With `run(..., system=)`, a
+A program can ask for keys and mouse movements: it writes a line such as `@press alt-f a`, `@type some text`,
+`@click` or `@drag 100 50` to COM1 (`tests/kernel/ask.inc`; the tool's description has the commands). `@picture NAME` saves the
+screen as a PPM file in the folder `--pictures` and then presses Esc (`tests/kernel/picture.inc`); `@wait 12` waits 1.2 seconds before
+the next line. `tests/kernel/pictures.py` compares such a file with one of neo3x. With `run(..., system=)`, a
 program gets files in place of those in `C:\WINDOWS\SYSTEM`, as `boot` does for GDI and USER.
 
 It needs KVM (`/dev/kvm`): **QEMU's own emulation does not check segment limits,** so
@@ -89,6 +89,10 @@ compare first, then write the difference. To add one:
    from neo3x;
 3. `make test` compares neo3x with it; `make test-vm` checks the original again.
 
+**Sessions** use the programs of Windows as a person does, on the original and on neo3x: `tests/kernel/session.inc` has the words
+for that, `SESSIONS` in `programs.py` the pictures to compare. Each picture closes a dialog that is open, because
+of its Esc. A session does not know when a program is ready: it waits a fixed time.
+
 ## Running a program on neo3x
 
     dist/neo3x --machine DIR [--program 'C:\WINDOWS\NAME.EXE'] [options]
@@ -97,7 +101,8 @@ compare first, then write the difference. To add one:
 - `--kernel-only` starts without GDI and USER, for programs that need only KERNEL, DOS and the
   drivers, such as most of those in `tests/kernel`.
 - `--trace` writes each call of KERNEL and the drivers with its arguments, the place that called and
-  the result.
+  the result; each call that a module makes of another one, such as USER, with the words on the stack; and each INT 21h with its
+  registers. Without it, a fault and a library that refuses to start still show the last 16 calls of KERNEL and the drivers.
 - `--input-script FILE` presses keys and moves the mouse: lines such as `keys 1E 9E`, `mouse 5 -3`,
   `pointer 100 50`, `buttons 1`. `idle` waits until Windows has nothing to do, `picture FILE` writes the screen
   as a PPM file, and `quit` ends neo3x. With `-` it reads them from the standard input as they come.

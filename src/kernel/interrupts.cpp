@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <iterator>
 #include "cpu/bytes.h"
+#include "cpu/instruction.h"
 #include "cpu/native_cpu.h"
 #include "dos/dos.h"
 #include "kernel/kernel.h"
@@ -64,16 +65,12 @@ bool Kernel::LoadBiosSelector(const Event &event)
         return false;
     Registers &r = guest.cpu.registers;
     uint16_t *const segments[] = {&r.es, &r.cs, &r.ss, &r.ds, &r.fs, &r.gs};
-    const auto code = [&](unsigned distance) -> const uint8_t * {
-        static constexpr uint8_t beyond[4] = {};
-        const uint8_t *at = guest.At(FarPointer(r.cs, uint16_t(r.ip() + distance)), 4);
-        return at ? at : beyond;
-    };
-    unsigned length = 0;
+    const auto code = CodeAt(r.cs, r.ip());
+    const auto after = uint16_t(r.ip() + SkippableLength(code));
+    const uint8_t *instruction = code.data();
     const uint16_t *segment = nullptr; // given by a prefix: 26h, 2Eh, 36h, 3Eh
-    for (; (*code(length) & 0xe7) == 0x26; ++length)
-        segment = segments[*code(length) >> 3 & 3];
-    const uint8_t *instruction = code(length);
+    for (; instruction < code.end() - 4 && (*instruction & 0xe7) == 0x26; ++instruction)
+        segment = segments[*instruction >> 3 & 3];
     const uint8_t opcode = instruction[0], mode = instruction[1] >> 6, field = instruction[1] >> 3 & 7, place = instruction[1] & 7;
     switch (opcode)
     {
@@ -81,7 +78,7 @@ bool Kernel::LoadBiosSelector(const Event &event)
     case 0x1f: // POP DS
         *segments[opcode >> 3] = bios_selector;
         Registers::Low(r.esp, uint16_t(r.sp() + 2));
-        r.eip = uint16_t(r.ip() + length + 1);
+        r.eip = after;
         return true;
     case 0x8e: // MOV segment, word
     case 0xc4: // LES register, pointer
@@ -91,13 +88,12 @@ bool Kernel::LoadBiosSelector(const Event &event)
         return false;
     }
     const bool direct = mode == 0 && place == 6; // only an offset, no register
-    length += 2 + (mode == 3 ? 0u : mode == 2 || direct ? 2u : mode);
     if (opcode == 0x8e)
     {
         if (field >= std::size(segments))
             return false;
         *segments[field] = bios_selector;
-        r.eip = uint16_t(r.ip() + length);
+        r.eip = after;
         return true;
     }
     const uint32_t bases[] = {r.ebx + r.esi, r.ebx + r.edi, r.ebp + r.esi, r.ebp + r.edi, r.esi, r.edi, r.ebp, r.ebx};
@@ -111,7 +107,7 @@ bool Kernel::LoadBiosSelector(const Event &event)
         return false;
     Registers::Low(*registers[field], Load16(pointer));
     (opcode == 0xc4 ? r.es : r.ds) = bios_selector;
-    r.eip = uint16_t(r.ip() + length);
+    r.eip = after;
     return true;
 }
 
@@ -231,6 +227,15 @@ void Kernel::MirrorPlace() const
 }
 
 void Kernel::DosCall(Registers &r, bool tell)
+{
+    if (trace)
+        TraceDos(r, true);
+    ServeDos(r, tell);
+    if (trace)
+        TraceDos(r, false);
+}
+
+void Kernel::ServeDos(Registers &r, bool tell)
 {
     const uint16_t ax = r.ax();
     guest.cpu.interrupts_enabled = true; // DOS leaves them on

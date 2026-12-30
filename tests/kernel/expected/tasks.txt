@@ -29,6 +29,7 @@ directory=WINDOWS
 COUNT=0065
 B ends
 LIBONE ends=0000
+ in use=0000
 started
 GetNumTasks=0001
 GetNumTasks=0001
@@ -56,6 +57,7 @@ A3, OldYield=FFFF
 B4, Yield=FFFF
 B ends
 LIBONE ends=0000
+ in use=0000
 A4
 A5
 TASKB is gone=0001
@@ -79,6 +81,7 @@ PostEvent less the task=0000
 B got one
 B ends
 LIBONE ends=0000
+ in use=0000
 A got another
 TASKB is gone=0001
 B starts
@@ -121,6 +124,7 @@ LockCurrentTask=0000
 B woke, WaitEvent=00FF
 B ends
 LIBONE ends=0000
+ in use=0000
 A yielded
 TASKB is gone=0001
 B starts
@@ -142,6 +146,7 @@ signal, BX=0020
  instance=0000
  queue=0000
 LIBONE ends=0000
+ in use=0000
 started
 TASKB is gone=0001
 B starts
@@ -158,6 +163,7 @@ B after InitTask
 B: no such command
 B ends
 LIBONE ends=0000
+ in use=0000
 started
 B starts
 LIBONE starts, AX=0001
@@ -190,6 +196,7 @@ directory=WINDOWS
 COUNT=0065
 B ends
 LIBONE ends=0000
+ in use=0000
 started
 error=0002
 error=0003

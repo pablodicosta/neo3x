@@ -111,6 +111,10 @@ class Drivers
     bool CanInterrupt() const;
     // Waits until something is due, or may be, and serves it.
     void Wait();
+    // While USER shows a system modal box, it locks the task and asks for input
+    // without end. AskedForInput waits when that has brought none many times.
+    void AskedForInput();
+    void EndAsking();
 
     // These call a function as an interrupt does: on a stack of its own, and the
     // program that runs finds all as it was.
@@ -129,6 +133,7 @@ class Drivers
     bool TickIsDue();
 
     Clock::time_point next_tick;
+    unsigned asked = 0; // times, since the last input
     bool serving_input = false;
 };
 

@@ -88,10 +88,11 @@ uint32_t GlobalSize(Kernel &kernel, uint16_t handle)
 }
 
 // The handle, and the selector in DX
+// Of a block that was thrown out it is what the caller gave.
 uint32_t GlobalHandle(Kernel &kernel, uint16_t selector)
 {
     const GlobalHeap::Block *block = kernel.heap.Find(selector);
-    return block ? FarPointer(block->selector, block->Handle()) : 0;
+    return block ? FarPointer(block->selector, block->size ? block->Handle() : selector) : 0;
 }
 
 uint16_t GlobalFlags(Kernel &kernel, uint16_t handle)

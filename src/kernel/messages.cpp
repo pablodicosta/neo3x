@@ -10,8 +10,11 @@
 #include <string_view>
 #include "cpu/bytes.h"
 #include "cpu/guest.h"
+#include "cpu/instruction.h"
 #include "cpu/native_cpu.h"
 #include "dos/files.h"
+#include "drivers/drivers.h"
+#include "kernel/call_log.h"
 #include "kernel/exports.h"
 #include "kernel/kernel.h"
 
@@ -72,6 +75,22 @@ std::string WhatHappened(const Event &event, const uint8_t *code)
     }
 }
 
+// As the original's box says it
+const char *FaultName(const Event &event)
+{
+    if (event.kind == Event::NotPresent)
+        return "a Segment Load Failure";
+    switch (event.number)
+    {
+    case 6:
+        return "an Illegal Instruction";
+    case 12:
+        return "a Stack Fault";
+    default:
+        return "a General Protection Fault";
+    }
+}
+
 } // namespace
 
 std::string Hex(unsigned value)
@@ -101,18 +120,151 @@ std::string Kernel::CallerPlace() const
     return ProgramName() + " (" + PlaceOf(r.cs, r.ip()) + ")";
 }
 
+// Functions of Windows code keep the BP of their caller below their return
+// address: with bit 0 set when that is a far one (docs/KERNEL.md).
+std::string Kernel::Callers() const
+{
+    constexpr unsigned Most = 16;
+    const Registers &r = guest.cpu.registers;
+    std::string text;
+    uint16_t selector = r.cs, frame = uint16_t(r.ebp);
+    for (unsigned i = 0; i < Most; ++i)
+    {
+        const uint8_t *const at = guest.At(FarPointer(r.ss, frame), 6);
+        if (!at || Load16(at) <= frame)
+            break;
+        if (Load16(at) & 1)
+            selector = Load16(at + 4);
+        if (!ModuleOf(selector))
+            break;
+        text += NextLine + ("called from " + PlaceOf(selector, Load16(at + 2)));
+        frame = Load16(at) & ~1u;
+    }
+    return text;
+}
+
 void Kernel::ReportMissingFunction(const std::string &function) const
 {
     Report(CallerPlace() + " called " + function + ", which neo3x does not have; the program got an error back");
 }
 
-void Kernel::TraceCall(const std::string &module, const Export &function, const Call &call) const
+std::string Kernel::TextOf(const CallLog::Record &call) const
 {
+    std::string text = PlaceOf(call.cs, call.ip) + ": " + *call.module + "." + call.function->name;
+    for (unsigned i = 0; i < call.function->argument_bytes / 2u; ++i)
+        text += " " + Hex(call.arguments[i]).substr(0, 4);
+    return text;
+}
+
+void Kernel::TraceCall(const CallLog::Record &call) const { std::fprintf(stderr, "%s\n", TextOf(call).c_str()); }
+
+void Kernel::TraceForeignCall(const std::string &function) const
+{
+    constexpr unsigned Shown = 8;
     const Registers &r = guest.cpu.registers;
-    std::string arguments;
-    for (unsigned at = function.argument_bytes; at; at -= 2)
-        arguments += " " + Hex(call.Word(at - 2)).substr(0, 4);
-    std::fprintf(stderr, "%s: %s.%s%s\n", PlaceOf(r.cs, r.ip()).c_str(), module.c_str(), function.name.c_str(), arguments.c_str());
+    std::string words;
+    for (unsigned i = Shown; i-- > 0;)
+        if (const uint8_t *const at = guest.At(FarPointer(r.ss, uint16_t(r.sp() + i * 2)), 2))
+            words.append(" ").append(Hex(Load16(at)), 0, 4);
+    // How many of them are its arguments, only the function knows.
+    std::fprintf(stderr, "%s: %s, the last of these are its arguments:%s\n", PlaceOf(r.cs, r.ip()).c_str(), function.c_str(), words.c_str());
+    // Often a program that gives up: how did it come to that?
+    if (function.starts_with("USER.MESSAGEBOX "))
+        std::fprintf(stderr, "%s\n", Callers().c_str());
+}
+
+void Kernel::TraceDos(const Registers &r, bool before) const
+{
+    // These get the name of a file at DS:DX.
+    static constexpr std::string_view with_names = "\x39\x3a\x3b\x3c\x3d\x41\x43\x4b\x4e\x56\x5a\x5b";
+    std::string text = before ? PlaceOf(guest.cpu.registers.cs, guest.cpu.registers.ip()) + ": INT 21h" : "    INT 21h:";
+    char values[80];
+    std::snprintf(values, sizeof values, " AX=%04X BX=%04X CX=%04X DX=%04X DS=%04X ES=%04X", r.ax(), r.bx(), r.cx(), r.dx(), r.ds, r.es);
+    text += values;
+    std::string name;
+    if (before && with_names.find(char(r.ax() >> 8)) != std::string_view::npos && guest.ReadString(FarPointer(r.ds, r.dx()), name))
+        text += " \"" + name + "\"";
+    std::fprintf(stderr, "%s%s\n", text.c_str(), !before && r.eflags & Registers::Carry ? " carry (an error)" : "");
+}
+
+void Kernel::ReportWithCalls(const std::string &text) const
+{
+    std::string all = text;
+    if (!trace)
+    {
+        all += std::string(NextLine) + "The last calls of KERNEL and the drivers before that:";
+        calls.ForEach([&](const CallLog::Record &call) {
+            all += std::string(NextLine) + "  " + TextOf(call) +
+                   (call.returned ? " -> AX=" + Hex(call.ax).substr(0, 4) + " DX=" + Hex(call.dx).substr(0, 4) : " (has not returned)");
+        });
+        all += std::string(NextLine) + "With --trace, neo3x shows every call, also those of USER and GDI.";
+    }
+    Report(all);
+}
+
+// A module's functions call each other before one of them finds the mistake. So
+// this goes up the stack to where another module called this one: the four bytes
+// in front of a return address is the target of its far call.
+Kernel::OutsideCall Kernel::CallInto(const Module &module, uint16_t stack_offset) const
+{
+    constexpr unsigned FarCall = 0x9a, CallSize = 5, Words = 64;
+    for (unsigned i = 0; i < Words; ++i)
+    {
+        const uint8_t *const at = guest.At(FarPointer(guest.cpu.registers.ss, uint16_t(stack_offset + i * 2)), 4);
+        if (!at)
+            break;
+        const uint16_t offset = Load16(at), selector = Load16(at + 2);
+        const Module *const from = ModuleOf(selector);
+        const uint8_t *const code = from && from != &module && offset >= CallSize
+                                        ? guest.At(FarPointer(selector, uint16_t(offset - CallSize)), CallSize)
+                                        : nullptr;
+        if (!code || code[0] != FarCall)
+            continue;
+        uint32_t target = Load32(code + 1);
+        for (const auto &[function, stub] : traced_functions)
+            if (stub == target)
+                target = function;
+        if (ModuleOf(Selector(target)) == &module)
+            return {FarPointer(selector, offset), target};
+    }
+    return {};
+}
+
+void Kernel::ReportBadArgument(uint16_t error, uint32_t value)
+{
+    // As Windows ends, it still sends messages to windows that are gone.
+    if (user && !drivers->timers.enabled)
+        return;
+    // The errors for LogParamError in the SDK's windows.h
+    static constexpr struct
+    {
+        unsigned error;
+        const char *what;
+    } errors[] = {{1, "value"}, {2, "flags"}, {3, "index"}, {4, "value"}, {5, "flags"}, {6, "index"}, {7, "pointer"},
+                  {8, "function pointer"}, {9, "selector"}, {0x0a, "string pointer"}, {0x0b, "handle"}, {0x20, "instance handle"},
+                  {0x21, "module handle"}, {0x22, "global memory handle"}, {0x23, "local memory handle"}, {0x24, "atom"},
+                  {0x25, "file handle"}, {0x40, "window handle"}, {0x41, "menu handle"}, {0x42, "cursor handle"},
+                  {0x43, "icon handle"}, {0x44, "handle for DeferWindowPos"}, {0x45, "communications port"},
+                  {0x46, "driver handle"}, {0x60, "coordinates"}, {0x61, "GDI object"}, {0x62, "device context"}, {0x63, "pen"},
+                  {0x64, "font"}, {0x65, "brush"}, {0x66, "bitmap"}, {0x67, "region"}, {0x68, "palette"}, {0x69, "metafile"}};
+    constexpr unsigned NumberMask = 0xfff, SizeMask = 0x3000, OneWord = 0x2000;
+    // The function's own frame: where it goes on, BP, and the address that called it
+    const Registers &r = guest.cpu.registers;
+    const uint8_t *const frame = guest.At(FarPointer(r.ss, uint16_t(r.ebp - 2)), 8);
+    const Module *const module = ModuleOf(r.cs);
+    if (!frame || !module)
+        return;
+    OutsideCall call = CallInto(*module, uint16_t(r.ebp + 2));
+    if (!call.from)
+        call = {ModuleOf(Load16(frame + 6)) ? Load32(frame + 4) : FarPointer(r.cs, r.ip()), FarPointer(r.cs, Load16(frame))};
+    if (!reported_arguments.insert({call.from, error}).second)
+        return;
+    const auto *const known = std::find_if(std::begin(errors), std::end(errors), [&](const auto &one) { return one.error == (error & NumberMask); });
+    Report(ProgramName() + " called " + FunctionAt(Selector(call.function), uint16_t(call.function)) + " with a bad " +
+           (known == std::end(errors) ? "argument (error " + Hex(error) + ")" : known->what) + ", " +
+           ((error & SizeMask) == OneWord ? Hex(value & 0xffff)
+                                          : Hex(value >> 16).substr(0, 4) + ":" + Hex(value & 0xffff).substr(0, 4)) +
+           "; the function did nothing" + NextLine + "in " + PlaceOf(Selector(call.from), uint16_t(call.from)));
 }
 
 void Kernel::TraceResult(const std::string &module, const Export &function) const
@@ -126,13 +278,47 @@ void Kernel::ReportNotLoaded(const std::string &name) const
     Report(ProgramName() + " could not load " + name + ": " + load_failure);
 }
 
-void Kernel::ReportFault(const Event &event) const
+bool Kernel::ShowFault(const Event &event)
 {
-    const Registers &r = guest.cpu.registers;
-    std::string text = ProgramName() + " was ended: " + WhatHappened(event, guest.At(FarPointer(r.cs, r.ip()), 1));
+    constexpr uint16_t NoFaultBox = 2;
+    constexpr unsigned StackFault = 12, GeneralProtection = 13;
+    Registers &r = guest.cpu.registers;
+    const std::string program = ProgramName(), place = PlaceOf(r.cs, r.ip());
+    const auto code = CodeAt(r.cs, r.ip());
+    std::string what = WhatHappened(event, code.data());
     if (event.kind == Event::NotPresent && !load_failure.empty())
-        text += ": " + load_failure;
-    Report(text + NextLine + "in " + PlaceOf(r.cs, r.ip()) + NextLine + guest.Describe(event));
+        what += ": " + load_failure;
+    what += NextLine + ("in " + place) + Callers() + NextLine + guest.Describe(event);
+    Registers entry = r;
+    UseFaultStack(entry);
+    const bool of_memory = event.kind == Event::Exception && (event.number == StackFault || event.number == GeneralProtection);
+    if (const unsigned length = of_memory && user ? SkippableLength(code) : 0)
+    {
+        ReportWithCalls(program + " made a mistake: " + what);
+        if (ShowErrorBox(entry,
+                         "An error has occurred in your application.\nIf you choose Ignore, you should save your work in a new "
+                         "file.\nIf you choose Close, your application will terminate.",
+                         program, true))
+        {
+            Report(program + " goes on after its mistake in " + place + ", because \"Ignore\" was chosen");
+            r.eip = uint16_t(r.ip() + length);
+            return true;
+        }
+        Report(program + " was ended because of its mistake in " + place);
+    }
+    else
+        ReportWithCalls(program + " was ended: " + what);
+    if (!ErrorModeHas(NoFaultBox) && !(event.kind == Event::Exception && event.number == 0))
+    {
+        const Module *const module = ModuleOf(r.cs);
+        const unsigned segment = module ? SegmentNumber(*module, r.cs) : r.cs;
+        ShowErrorBox(entry,
+                     program + " caused " + FaultName(event) + " in\nmodule " + (module ? std::string(module->FileName()) : "<unknown>") +
+                         " at " + Hex(segment).substr(0, 4) + ":" + Hex(r.ip()).substr(0, 4) + ".\n\nChoose close. " + program +
+                         " will close.",
+                     ErrorTitle);
+    }
+    return false;
 }
 
 std::string Kernel::EveryTaskWaits() const

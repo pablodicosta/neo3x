@@ -1,0 +1,653 @@
+GDI starts
+USER starts
+ module=KERNEL
+ module=SYSTEM
+ module=KEYBOARD
+ module=MOUSE
+ module=DISPLAY
+ module=SOUND
+ module=COMM
+ module=FONTS
+ module=OEMFONTS
+ module=GDI
+ module=USER
+USER GetFreeSystemResources
+ while in=
+ argument=0000
+USER FinalUserInit
+ while in=IGNORE
+ module=KERNEL
+ module=SYSTEM
+ module=KEYBOARD
+ module=MOUSE
+ module=DISPLAY
+ module=SOUND
+ module=COMM
+ module=FONTS
+ module=OEMFONTS
+ module=GDI
+ module=USER
+ module=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov [OUTSIDE], ax
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov ax, [OUTSIDE]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov al, [OUTSIDE]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov ax, [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov [es:bx+0x1234], dl
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov byte [es:bx+si+5], 7
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov word [es:di], 0x1234
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+add ax, [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+add word [es:bx], 0x1234
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+add word [es:bx], 5
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+cmp byte [es:bx], 5
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+test word [es:bx], 0x1234
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+not word [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+inc word [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+shl word [es:bx], 3
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+imul cx, [es:bx], 3
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:04A0.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+movzx ecx, byte [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov ecx, [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov dword [es:bx], 0x12345678
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov ax, [es:ebx+ecx*2+0x10]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+les bx, [OUTSIDE]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+lds bx, [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov es, [bad]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+les bx, [bad_pointer]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+push word [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:0630.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+pop word [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+lodsw
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:0673.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+es lodsb
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:0690.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+stosw
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:06AB.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+movsb
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:06C5.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+rep movsw
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:06E3.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+rep stosb
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:0702.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+repne scasb
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:0723.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+cmpsb
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:073E.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+xlatb
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+call far [bad_pointer]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:0783.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+call far [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:07AB.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+call [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+jmp [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:07F0.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+jmp far [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:0816.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+fld qword [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:083E.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+fnstcw [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:0863.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+div word [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+xchg [es:bx], ax
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+mov [es:bx], ss
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+lfs bx, [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+bt [es:bx], ax
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+setz [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+imul cx, [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+bound bx, [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:0998.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+lock inc word [es:bx]
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:09C4.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+rol byte [es:bx], 1
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+rol word [es:bx], cl
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+retf
+USER SysErrorBox
+ while in=IGNORE
+ argument=0000
+ argument=8008
+ argument=0000
+ text=IGNORE caused a General Protection Fault in\0Amodule IGNORE.EXE at 0001:0A35.\0A\0AChoose close. IGNORE will close.
+ title=Application Error
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+pop es
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+USER GetFreeSystemResources
+ while in=IGNORE
+ argument=0000
+pop fs
+USER SysErrorBox
+ while in=IGNORE
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=IGNORE
+end
+USER ExitWindows
+ while in=IGNORE
+ argument=0000
+ argument=0000
+GDI ends
+USER ends

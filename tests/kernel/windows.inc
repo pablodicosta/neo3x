@@ -61,10 +61,13 @@ MODULE_REFERENCE USER, 'USER'
 %define GDI_CreateDIBPatternBrush 445
 %define GDI_PolyPolygon 450
 %define USER_InitApp 5
+%define USER_ExitWindows 7
 %define USER_SetTimer 10
 %define USER_KillTimer 12
+%define USER_GetActiveWindow 60
 %define USER_GetDC 66
 %define USER_ReleaseDC 68
+%define USER_SetCursorPos 70
 %define USER_ShowCursor 71
 %define USER_FillRect 81
 %define USER_InvertRect 82
@@ -72,10 +75,12 @@ MODULE_REFERENCE USER, 'USER'
 %define USER_DrawIcon 84
 %define USER_DrawText 85
 %define USER_GetMessage 108
+%define USER_SetCaretBlinkTime 168
 %define USER_LoadIcon 174
 %define USER_GrayString 185
 %define USER_TabbedTextOut 196
 %define USER_ScrollDC 221
+%define USER_SetWindowPos 232
 %define USER_GetAsyncKeyState 249
 %define USER_DrawFocusRect 466
 %macro gdi 1

@@ -25,5 +25,16 @@ start:
     CALL_IMPORT_NAME LIBONE, 'NOTHERE'
     CALL_IMPORT LIBONE, 77
 .second:
+    mov bp, sp
+    push cs
+    call far_function
+far_function:
+    inc bp                      ; as Windows programs mark the frame of a far function
+    push bp
+    mov bp, sp
+    call near_function
+near_function:
+    push bp
+    mov bp, sp
     in al, 0x60
 MODULE_END

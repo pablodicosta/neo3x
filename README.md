@@ -41,8 +41,11 @@ opens a window with Program Manager. DIR is the folder that the installer made; 
 another screen, and `--help` lists the options. Closing the window is like switching the PC off: leave
 Windows with File, Exit Windows.
 
-File Manager, Calculator, Notepad, Clock, Calendar, Control Panel, Character Map, Solitaire, Minesweeper
-and Help start so far; Write, Cardfile and Paintbrush do not yet.
+Program Manager, File Manager, Notepad, Write, Paintbrush, Calculator, Clock, Cardfile, Calendar, Character Map,
+Control Panel, Solitaire, Minesweeper and Help work. There is no sound, no printer, no floppy drive and no MS-DOS Prompt yet.
+
+If a program fails, the terminal says more than its box: which program, where, and what it did before. With `--trace` it
+shows every call.
 
 ## License
 

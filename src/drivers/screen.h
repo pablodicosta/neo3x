@@ -4,6 +4,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <mutex>
 #include <vector>
@@ -50,6 +51,9 @@ class Screen
     uint8_t *Row(int y) { return &pixels[size_t(y) * size_t(width) * PixelBytes]; }
     void SetPointer(const Pointer &shape);
     void MovePointer(int x, int y);
+    // So many copies of the pointer follow it, where it was in the pictures
+    // before; when it rests, they go one by one.
+    void SetTrail(int length);
 
     // --- for any thread
 
@@ -63,13 +67,21 @@ class Screen
 
   private:
     void Changed();
-    void DrawPointer(std::vector<uint8_t> &picture) const;
+    struct Place
+    {
+        int x = 0, y = 0;
+        bool operator==(const Place &) const = default;
+    };
+    void MoveTrail();
+    void DrawPointer(std::vector<uint8_t> &picture, const Place &place) const;
 
     std::recursive_mutex mutex;
     int width = 0, height = 0;
     std::vector<uint8_t> pixels;
     Pointer pointer;
-    int pointer_x = 0, pointer_y = 0;
+    Place place, place_before; // of the pointer now, and in the last picture
+    size_t trail_length = 0;
+    std::deque<Place> trail; // the oldest first
     uint64_t changes = 1;
     bool told = false;
     std::function<void()> notify;

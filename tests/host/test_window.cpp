@@ -8,6 +8,7 @@
 #include <memory>
 #include <stdlib.h>
 #include <string>
+#include <vector>
 #include "check.h"
 #include "drivers/input.h"
 #include "drivers/screen.h"
@@ -165,10 +166,53 @@ void WithoutADisplayTheReasonIsGiven()
     CHECK(session.error.find("nosuchdisplay") != std::string::npos);
 }
 
+void ATrailFollowsThePointerAndGoesWhenItRests()
+{
+    Screen screen;
+    screen.SetSize(Screen::LeastWidth, Screen::LeastHeight);
+    screen.SetPointer({0, 0, 1, 1, {0}, {0xff}}); // a white dot
+    unsigned told = 0;
+    screen.Notify([&] { ++told; });
+    std::vector<uint8_t> picture;
+    uint64_t number = 0;
+    // The columns of the first row that have a dot
+    const auto dots = [&] {
+        std::vector<int> found;
+        CHECK(screen.TakePicture(picture, number));
+        for (int x = 0; x < screen.Width(); ++x)
+            if (picture[size_t(x) * Screen::PixelBytes])
+                found.push_back(x);
+        return found;
+    };
+    CHECK(dots() == (std::vector{0}));
+    screen.MovePointer(10, 0);
+    CHECK(dots() == (std::vector{10}));
+
+    screen.SetTrail(2);
+    for (const int x : {20, 30, 40})
+    {
+        screen.MovePointer(x, 0);
+        dots();
+    }
+    told = 0;
+    screen.MovePointer(50, 0);
+    CHECK(dots() == (std::vector{30, 40, 50}));
+    EQUAL(told, 1u); // it asks for the next picture by itself
+    CHECK(dots() == (std::vector{40, 50}));
+    CHECK(dots() == (std::vector{50}));
+    CHECK(!screen.TakePicture(picture, number)); // and then no more
+
+    screen.MovePointer(60, 0);
+    dots();
+    screen.SetTrail(0);
+    CHECK(dots() == (std::vector{60}));
+}
+
 const Test tests[] = {
     {"keys", KeysArriveAsScanCodes},
     {"focus", KeysAreReleasedWhenTheWindowLosesTheFocus},
     {"mouse", TheMouseArrivesAsPlacesAndButtons},
+    {"trail", ATrailFollowsThePointerAndGoesWhenItRests},
     {"closing", ClosingItEndsAtOnceWhateverRuns},
     {"no_display", WithoutADisplayTheReasonIsGiven},
 };

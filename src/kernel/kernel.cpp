@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "kernel/kernel.h"
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -12,6 +13,7 @@
 #include <utility>
 #include "cpu/bytes.h"
 #include "cpu/guest.h"
+#include "cpu/instruction.h"
 #include "cpu/ldt.h"
 #include "cpu/native_cpu.h"
 #include "drivers/drivers.h"
@@ -84,9 +86,11 @@ void Kernel::AddStubs(BuiltInModule &built, const Exports &functions)
         }
         const uint16_t offset =
             AddStub(built, {one.name.c_str(), one.argument_bytes, [this, &one, module = built.name](Call &call) {
+                                const size_t number = calls.Begin(module, one, call);
                                 if (trace)
-                                    TraceCall(module, one, call);
+                                    TraceCall(calls.Of(number));
                                 one.serve(*this, call);
+                                calls.End(number, guest);
                                 if (trace)
                                     TraceResult(module, one);
                             }});
@@ -362,6 +366,22 @@ bool Kernel::SegmentMissing(uint16_t selector)
     return number && LoadSegment(*module, number);
 }
 
+void Exports::LoadSegmentOf(Kernel &kernel, uint32_t pointer)
+{
+    const auto selector = uint16_t(pointer >> 16);
+    if (const Segment *const segment = kernel.guest.ldt.Find(selector); segment && !segment->present)
+        kernel.SegmentMissing(selector);
+}
+
+std::array<uint8_t, LongestInstruction> Kernel::CodeAt(uint16_t selector, uint16_t offset) const
+{
+    std::array<uint8_t, LongestInstruction> code = {};
+    for (uint8_t &byte : code)
+        if (const uint8_t *const at = guest.At(FarPointer(selector, offset++), 1))
+            byte = *at;
+    return code;
+}
+
 // Some modules load pointers without a check and list, in `__GP`, the places
 // where that may fault and where to go on: rows of code selector, first offset,
 // offset after the last, offset to go on at.
@@ -391,16 +411,22 @@ namespace fault_frame
 constexpr unsigned Return = 0, Error = 4, Ip = 6, Cs = 8, Flags = 10, Sp = 12, Ss = 14, Size = 16;
 }
 
+void Kernel::UseFaultStack(Registers &registers) const
+{
+    const Registers before = registers;
+    UseInterruptStack(registers, FaultLevel);
+    // A fault in a function for faults: its own frame stays.
+    const uint16_t top = registers.sp();
+    if ((before.ss | 3) == (registers.ss | 3) && before.sp() <= top && before.sp() > top - InterruptStackSize)
+        registers.esp = before.esp;
+    registers.ebp = before.ebp;
+}
+
 void Kernel::EnterFaultHandler(const Event &event, uint32_t handler)
 {
     Registers &r = guest.cpu.registers;
     const Registers before = r;
-    UseInterruptStack(r, FaultLevel);
-    // A fault in such a function: its own frame stays.
-    const uint16_t top = r.sp();
-    if ((before.ss | 3) == (r.ss | 3) && before.sp() <= top && before.sp() > top - InterruptStackSize)
-        r.esp = before.esp;
-    r.ebp = before.ebp;
+    UseFaultStack(r);
     Registers::Low(r.esp, uint16_t(r.sp() - fault_frame::Size));
     uint8_t *const frame = guest.At(FarPointer(r.ss, r.sp()), fault_frame::Size);
     Store32(frame + fault_frame::Return, fault_return);
@@ -466,7 +492,8 @@ bool Kernel::DefaultFault(const Event &event)
         EnterHandler(Vector(event.number));
         return true;
     }
-    ReportFault(event);
+    if (ShowFault(event))
+        return true;
     if (event.kind == Event::Exception && event.number == 0)
         Exit(0); // "Divide By Zero or Overflow Error"
     if (current)

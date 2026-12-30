@@ -12,6 +12,8 @@
 #include <utility>
 #include <vector>
 #include "cpu/bytes.h"
+#include "cpu/guest.h"
+#include "cpu/ldt.h"
 #include "cpu/native_cpu.h"
 #include "dos/files.h"
 #include "kernel/global_heap.h"
@@ -231,6 +233,23 @@ uint32_t Kernel::EntryPoint(const Module &module, std::string_view name) const
     return EntryPoint(module, OrdinalOf(module, name));
 }
 
+namespace
+{
+
+// Calls use(name, ordinal) for each exported name, until it returns true.
+template <typename Use> void ForEachName(const Module &module, Use use)
+{
+    const Reader file(module.file);
+    const size_t header = file.Header();
+    for (size_t at : {header + file.Word(header + table::ResidentNames), size_t(file.Long(header + table::NonResidentNames))})
+        // The first name is the module's own, or its description.
+        for (bool first = true; at && file.Byte(at); at += file.Byte(at) + 3, first = false)
+            if (!first && use(file.Name(at), file.Word(at + 1 + file.Byte(at))))
+                return;
+}
+
+} // namespace
+
 // The names are compared as they are in the file, the wanted one in upper case.
 unsigned Kernel::OrdinalOf(const Module &module, std::string_view name) const
 {
@@ -246,14 +265,41 @@ unsigned Kernel::OrdinalOf(const Module &module, std::string_view name) const
         return ordinal & 0x7fff;
     }
     const std::string wanted = UpperText(name);
-    const Reader file(module.file);
-    const size_t header = file.Header();
-    for (size_t at : {header + file.Word(header + table::ResidentNames), size_t(file.Long(header + table::NonResidentNames))})
-        // The first name is the module's own, or its description.
-        for (bool first = true; at && file.Byte(at); at += file.Byte(at) + 3, first = false)
-            if (!first && file.Name(at) == wanted)
-                return file.Word(at + 1 + file.Byte(at));
-    return 0;
+    unsigned found = 0;
+    ForEachName(module, [&](const std::string &one, unsigned ordinal) {
+        if (one == wanted)
+            found = ordinal;
+        return found != 0;
+    });
+    return found;
+}
+
+std::string Kernel::NameOf(const Module &module, unsigned ordinal) const
+{
+    std::string found;
+    ForEachName(module, [&](const std::string &one, unsigned number) {
+        if (number == ordinal)
+            found = one;
+        return number == ordinal;
+    });
+    return found;
+}
+
+std::string Kernel::FunctionAt(uint16_t code_selector, uint16_t offset) const
+{
+    const Module *const module = ModuleOf(code_selector);
+    if (!module)
+        return "a function of no module";
+    const unsigned segment = SegmentNumber(*module, code_selector);
+    unsigned found = 0;
+    for (unsigned ordinal = 1; ordinal <= module->entries.size(); ++ordinal)
+    {
+        const Module::Entry &entry = module->entries[ordinal - 1];
+        if (entry.segment == segment && entry.offset <= offset && (!found || entry.offset >= module->entries[found - 1].offset))
+            found = ordinal;
+    }
+    const std::string name = NameOf(*module, found);
+    return found ? module->name + "." + (name.empty() ? std::to_string(found) : name) : "a function of " + module->name;
 }
 
 Module *Kernel::AddModule(const std::string &path, std::vector<uint8_t> bytes, uint16_t &error)
@@ -356,6 +402,41 @@ void Kernel::AllocateSegments(Module &module, uint16_t &error)
     }
 }
 
+uint32_t Kernel::TracedFunction(const Module &module, unsigned ordinal, uint32_t function)
+{
+    const auto selector = uint16_t(function >> 16);
+    const Segment *const segment = guest.ldt.Find(selector);
+    if (!segment || !segment->code)
+        return function;
+    // KERNEL's and the drivers' are stubs themselves.
+    const uint8_t *const code = guest.At(function, 2);
+    if (code && code[0] == 0xcd && code[1] == Guest::StubInterrupt)
+        return function;
+    uint32_t &stub = traced_functions[function];
+    if (stub)
+        return stub;
+    if (!uint16_t(traced_code + Guest::StubSize) || !traced_code)
+    {
+        const GlobalHeap::Block *const block = heap.AllocateCode(WholeSegment, 0, modules.front()->handle);
+        if (!block)
+            return function;
+        traced_code = FarPointer(block->selector, 0);
+    }
+    stub = traced_code;
+    traced_code += Guest::StubSize;
+    const std::string name = module.name + "." + NameOf(module, ordinal) + " (" + std::to_string(ordinal) + ")";
+    const auto show = [this, name, function](Call &) {
+        Registers &r = guest.cpu.registers;
+        TraceForeignCall(name);
+        // Go on in the function itself, as if it had been called at once.
+        Registers::Low(r.esp, uint16_t(r.sp() - 4));
+        r.cs = uint16_t(function >> 16);
+        r.eip = function & 0xffff;
+    };
+    Guest::WriteStub(guest.memory.At(heap.Find(uint16_t(stub >> 16))->address + (stub & 0xffff)), guest.AddFunction({"traced", 0, show}));
+    return stub;
+}
+
 // Copies a segment from the file and connects it with the others.
 bool Kernel::Relocate(Module &module, unsigned number, uint8_t *data, uint32_t size)
 {
@@ -411,6 +492,8 @@ bool Kernel::Relocate(Module &module, unsigned number, uint8_t *data, uint32_t s
             const size_t name = file.Header() + file.Word(file.Header() + table::ImportedNames) + second;
             const bool by_ordinal = (target & KindMask) == ByOrdinal;
             value = by_ordinal ? EntryPoint(from_module, second) : EntryPoint(from_module, file.Name(name));
+            if (trace && value && address == Far)
+                value = TracedFunction(from_module, by_ordinal ? second : OrdinalOf(from_module, file.Name(name)), value);
             wanted = "the function " + (by_ordinal ? std::to_string(second) : file.Name(name)) + " of " + from_module.path;
         }
         if (!value)
@@ -579,7 +662,10 @@ uint16_t Kernel::AddWithImports(const std::string &path, Module *&module, std::v
             DosError missing;
             const std::string library = SearchFile(name + ".DLL", missing);
             if (missing)
+            {
+                ShowMissingFile(name + ".DLL");
                 return LoadFails(FileNotFound, WhyLibraryMissing(name));
+            }
             if (AddWithImports(library, imported, added))
                 return LoadFails(FileNotFound, "it needs " + library + ", which cannot be loaded: " + load_failure);
         }
@@ -612,6 +698,13 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
         const std::string_view last = std::string_view(name).substr(name.find_last_of("\\/:") + 1);
         module = FindModule(last.substr(0, last.find('.')));
     }
+    const auto enough_resources = [this] {
+        if (FreeResources() >= LeastFreeResources)
+            return true;
+        LoadFails(OutOfMemory, "less than " + std::to_string(LeastFreeResources) +
+                                   "% of the memory for windows and drawing (USER's and GDI's heaps) is free");
+        return false;
+    };
     std::vector<Module *> added;
     uint16_t error = 0;
     if (!module)
@@ -619,7 +712,11 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
         DosError missing;
         const std::string path = SearchFile(name, missing);
         if (missing)
+        {
+            if (only_library)
+                ShowMissingFile(UpperText(name.substr(name.find_last_of("\\/:") + 1)));
             return LoadFails(missing, WhyNotFound(name, missing));
+        }
         const std::vector<uint8_t> bytes = ModuleFile(path);
         const Reader file(bytes);
         if ((error = CheckFile(file)))
@@ -627,13 +724,14 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
         const bool library = file.Word(file.Header() + table::Flags) & table::IsLibrary;
         if (only_library && !library)
             return LoadFails(IsProgram, a_program);
-        if (!library && FreeResources() < LeastFreeResources)
-            return LoadFails(OutOfMemory, "less than " + std::to_string(LeastFreeResources) +
-                                              "% of the memory for windows and drawing (USER's and GDI's heaps) is free");
+        if (!library && !enough_resources())
+            return OutOfMemory;
         error = AddWithImports(path, module, added);
     }
     else if (only_library && !module->library)
         return LoadFails(IsProgram, a_program);
+    else if (!module->library && !enough_resources())
+        return OutOfMemory;
     for (Module *one : added)
     {
         if (error)
@@ -697,6 +795,7 @@ bool Kernel::Start(const std::vector<Module *> &to_start)
         if (!uint16_t(CallGuest(start, entry, {})))
         {
             load_failure = module->path + " refused to start";
+            ReportWithCalls(load_failure);
             return false;
         }
     }
@@ -740,7 +839,11 @@ void Kernel::Release(Module &module)
 void Kernel::Remove(Module &module)
 {
     if (module.library)
+    {
+        // USER removes the window classes of a module only if it is 1 in use.
+        Store16(Table(module) + table::Usage, 1);
         TellUser(module, LibraryUnloaded);
+    }
     const auto found = std::find_if(modules.begin(), modules.end(), [&](const auto &one) { return one.get() == &module; });
     Store16(Table(**(found - 1)) + table::Next, Load16(Table(module) + table::Next));
     heap.FreeOwned(module.handle); // its table too

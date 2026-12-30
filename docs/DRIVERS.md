@@ -38,6 +38,9 @@ then call functions that USER gave them. In neo3x:
   interrupted finds all its registers and flags as they were.
 - A function that takes longer than a tick is not called again while it runs. A timer's
   function that faults is taken out, because it would fault again at each tick.
+- **System modal boxes**, such as those for errors. USER locks the task (LockCurrentTask) and looks for input without end,
+  each time by KERNEL's GetTaskQueueES. When a locked task has done that 1000 times without any input, neo3x waits there for the
+  next input or tick *(tested)*.
 - **Nothing to do.** When every task waits, KERNEL asks USER's IsUserIdle once and then
   sleeps until the next tick or input, without using the processor. If no timer runs and no
   input can come any more, nothing could ever wake a task: neo3x ends and says so.
@@ -113,7 +116,7 @@ Not there, for the same reason: 4 to 7.
 
 neo3x has neither. The functions take their arguments and answer as the originals do when there is no
 device or the port is not open (program `devices`): SOUND 0 to everything; COMM FFFFh or 8000h for an error,
-0 where the original gives 0.
+0 where the original gives 0. DoBeep (17) takes one word: the type that MessageBeep got, or FFFFh.
 
 ## TIMER
 
@@ -203,11 +206,32 @@ for pixel, as with VGA.DRV.
   differently: C0C0C0h as C0C7C8h, 000080h as 0000A8h.)
 - Inverting any colour other than black and white gives another result: a VGA inverts the number of the colour, 24 bits
   its value.
-- USER puts dialogs at multiples of 8 pixels on a VGA. Here they can be a few pixels away from that.
+- On a VGA, where a byte holds eight pixels, USER moves windows of classes with CS_BYTEALIGNWINDOW, such as all dialogs, to
+  the nearest multiple of 8 from the left. Here it does not (found with a driver that claimed four planes, which made it do
+  so). The test programs put dialogs at such places themselves.
+- Paintbrush's palette has colours that a VGA has to mix.
 - **Help shows its links in black.** WINHELP does that on every display with 15 or more bits per pixel.
 
-Not there: the escapes that VGA.DRV's Control answers for the colour table and mouse trails. Its answer to
-QUERYESCSUPPORT says so.
+Not there: the escapes that VGA.DRV's Control answers for the colour table. Its answer to QUERYESCSUPPORT says so.
+
+### Mouse trails
+
+The escape MOUSETRAILS (39), which Control Panel uses, gets a word (program `trails`):
+
+| Word | What it does | Written to WIN.INI |
+|---|---|---|
+| 1 to 7 | so many copies of the pointer follow it; more than 7 is 7 | yes |
+| 0 | off | yes |
+| -1 | on, as long as the last time | yes |
+| -2 | off | no |
+| -3 | on | no |
+
+- The answer is the length, negative while it is off: FFF9h is -7, which is also what holds before anything is set.
+  QUERYESCSUPPORT for 39 gives the same; when the length is 0, it gives 1.
+- The setting is `MouseTrails` in the section `[windows]`; it is written only if the length changes. The driver reads it when it
+  starts, and limits it to 7.
+- neo3x draws the trail in the picture for the window (`Screen::TakePicture`), at the places the pointer had in the pictures
+  before. When the pointer rests, one copy goes with each picture.
 
 ## The window
 
@@ -229,6 +253,7 @@ With the original GDI.EXE and USER.EXE of an installed machine, Windows starts t
 same first 1,650 calls of KERNEL, in the same order and from the same places, as on KRNL386.** Then USER converts the first
 icon to the screen's colours, which takes other calls with 24 bits than with 4. `make test-vm` compares them.
 
-File Manager, Calculator, Notepad, Clock, Calendar, Control Panel, Character Map, Solitaire, Minesweeper and Help start.
-Write, Cardfile and Paintbrush do not yet, and File Manager gets an error for two functions of DOS that neo3x does not
-have: INT 21h 44h with AL = 0Dh (IOCTL for a drive) and 11h (find a file by an FCB). That is M6.
+The programs of phase 1 work: Program Manager, File Manager, Notepad, Write, Paintbrush, Calculator, Clock, Cardfile,
+Calendar, Character Map, Control Panel, Solitaire, Minesweeper and Help. The sessions in `tests/kernel` (`writing`,
+`painting`, `games`, `panel`, `folders`, `trouble`) use them as a person does, on the original and on neo3x, and compare the
+pictures and the files that they save.

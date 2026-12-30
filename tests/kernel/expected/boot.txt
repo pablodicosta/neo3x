@@ -37,6 +37,7 @@ USER SignalProc
  argument=0040
  argument=0000
  module=LIBONE
+ in use=0001
 LIBONE starts, AX=0001
  CX=0300
  SI=0000
@@ -49,17 +50,20 @@ LIBONE starts, AX=0001
 again
 FreeLibrary
 LIBONE ends=0000
+ in use=0000
 USER SignalProc
  while in=BOOT
  argument=0080
  argument=0000
  module=LIBONE
+ in use=0001
 a library that refuses to start
 USER SignalProc
  while in=BOOT
  argument=0040
  argument=0000
  module=LIBBAD
+ in use=0001
 LIBBAD starts
 LIBBAD ends=0000
 USER SignalProc
@@ -67,6 +71,7 @@ USER SignalProc
  argument=0080
  argument=0000
  module=LIBBAD
+ in use=0001
 Yield
 Yield with a queue
 USER UserYield
@@ -79,6 +84,7 @@ USER SignalProc
  argument=0080
  argument=0000
  module=LIBMISS
+ in use=0001
 a program that is not there
 WinExec with 9 % of the resources
 USER GetFreeSystemResources
@@ -101,6 +107,7 @@ USER SignalProc
  argument=0040
  argument=0000
  module=LIBONE
+ in use=0001
 LIBONE starts, AX=0001
  CX=0300
  SI=0000
@@ -114,11 +121,13 @@ B after InitTask
 B: no such command
 B ends
 LIBONE ends=0000
+ in use=0000
 USER SignalProc
  while in=TASKB
  argument=0080
  argument=0000
  module=LIBONE
+ in use=0001
 IsUserIdle while waiting=0001
 end
 USER ExitWindows

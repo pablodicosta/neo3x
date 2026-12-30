@@ -196,9 +196,7 @@ w16's tests:
   the frame at BP, goes on at the address in [BP-2] and clears AX, CX, DX and ES. That
   agrees with 3.1, where GDI's TextOut and Polyline return 0 in this case (w16; its
   own K327 does return, and the display driver then faults), and with what we measured.
-- **A fault in a program:** USER's SysErrorBox shows "NAME caused a General Protection
-  Fault in module FILE at SSSS:OOOO.", with the number of the segment, not the selector, and
-  only a Close button in Standard mode (w16). KERNEL calls the task's signal function with
+- **A fault in a program:** USER's SysErrorBox, below. KERNEL calls the task's signal function with
   666h, and ends the task (UW 360: with INT 21h 4CFFh; we measured FFFFh). The other tasks go on.
 - **A division by zero** goes to the task's own INT 0 handler. The one USER sets shows
   "Divide By Zero or Overflow Error" and ends the task with 0 (WI ch. 3, w16).
@@ -206,9 +204,7 @@ w16's tests:
   Error" box ("Cannot read from drive A:"). Meanwhile the byte that GetLpErrMode points to is 1
   (UW 262), and the global heap is frozen (WI ch. 2). With SetErrorMode(1) there is no box and
   a default answer (WI ch. 3). What the program gets back is not described.
-- **A missing library:** KERNEL asks for the file in a box, unless SetErrorMode(8000h) was
-  called (WI ch. 3).
-- **FatalExit and FatalAppExit:** imported by 26 and 23 files.
+- **A missing library, FatalExit and FatalAppExit:** below.
 - **Memory runs out:** "When memory runs out" below.
 
 ## The task database
@@ -292,6 +288,48 @@ Also from the books; the session never ran out of memory.
   heap grew. The default function only acts on 0: it enlarges the segment, up to 64 KB
   (WI ch. 2). It gets the heap's segment in DS and the description in DI, and OLE 2 uses
   DI (w16).
+
+### Boxes for errors
+
+Measured with a stand-in for USER (programs `boxes` and `ignore`), and seen with the real one (`trouble`). KERNEL calls
+SysErrorBox(text, title, left, middle, right): the buttons are 0 for none, 7 for Ignore and 8008h for Close, 8000h being the one that
+Enter presses. The result is the place, 1 to 3. The real USER shows a box only for a program that has a queue for messages, and
+returns at once for others.
+
+| What happened | Title | Text | Buttons |
+|---|---|---|---|
+| a fault 12 or 13 whose instruction can be skipped | the module's name | "An error has occurred in your application." and what the buttons do | Close, Ignore |
+| after that with Close, and for all other faults | Application Error | "NAME caused a General Protection Fault in module FILE at SSSS:OOOO. Choose close. NAME will close." | Close |
+| FatalAppExit | Application Error | the program's text | Close |
+| FatalExit | Application Error | "Application requested abnormal termination" | Close |
+| a call of a function that its module does not have | Application Error | "Call to Undefined Dynalink" | Close |
+| LoadLibrary of a file that is not there; a program or library that needs one | File Error | "Cannot find NAME.DLL", without the folder | Close |
+
+- **neo3x adds one box:** a program that ends while it is starting has no queue yet, so USER answers 0 and shows nothing. The program
+  that started it, mostly Program Manager, then shows "NAME ended while it was starting." and the text.
+- SSSS is the number of the segment. Fault 12 is "a Stack Fault", 6 "an Illegal Instruction". The name for a segment that cannot be loaded, "a
+  Segment Load Failure", comes from the books; it was not measured.
+- WinExec of a program that is not there shows nothing: the caller does that.
+- **SetErrorMode** counts for the task that calls it; a program does not get it from the one that starts it. 2 leaves out the second box
+  of a fault, not the first. 8000h leaves out those for missing files. 1 changes nothing here.
+- **Ignore** goes on behind the instruction, and nothing else: registers and stack stay as they were, also for POP. Only some
+  instructions can be skipped (`src/cpu/instruction.cpp`): those with a mode byte that read or write memory, MOV with an offset, POP and MOV of a
+  segment register, LDS and the like, XLAT, and a near CALL through memory. Not: string instructions, PUSH, far CALL, JMP, RET, IMUL with a
+  constant, BOUND, the coprocessor's, and any with LOCK or REP.
+- The original is fragile here: in about one of six sessions of `trouble` it falls back to DOS while a box closes. `make test-vm`
+  then starts it again.
+
+### Refused arguments
+
+K327 gets the error in BX and the value in CX:AX. The codes are those of LogParamError in the SDK's windows.h: 6040h for a
+window handle, 6061h for a GDI object, 6062h for a device context, 7007h for a pointer. Bits 13 and 12: 2 for one word, where only AX
+counts, 3 for two. neo3x writes to the standard error output which function refused what, and which program called it:
+
+    neo3x: NOTEPAD called USER.SENDMESSAGE with a bad window handle, 1234h; the function did nothing
+
+- The stack says who called: compiled code for Windows marks a far function's frame with bit 0 of the BP that it saves (`inc bp`, `push bp`), so
+  the chain of callers can be followed. A far call into USER or GDI is recognised by the CALL instruction before the return address.
+- While Windows ends, MMSYSTEM sends WM_CLOSE to a window that is already gone. That is not reported.
 
 ## What KERNEL calls in the other modules
 
@@ -546,6 +584,19 @@ Programs `drive`, `files` and `clock`. The reference VM's DOS is FreeDOS.
   (0300h), 440Ah (0) and 4301h (= CX), 33h with an unknown AL (AL = FFh), the number of drives after 0Eh (5; neo3x: 26), and 1Bh, 1Ch, 37h,
   38h, 58h, 5D06h, 65h.
 
+### Pointers to segments that are not in memory
+
+Every function that gets a far pointer loads the segment it points into if that is not in memory, also when the offset
+is behind its end. Functions that only get a handle (GlobalHandle, GlobalSize) do not. USER's RegisterClass
+gives KERNEL such pointers into the resources and code of the program. GlobalHandle of a block that was thrown out gives in AX
+what it was called with, of one in memory its handle.
+
+### The usage count of a library that goes
+
+In its WEP, GetModuleUsage gives 0. For USER's SignalProc(80h), which comes after it, it is 1 again, and USER deletes the
+window classes of the library only then: with 0 they stay, and the library cannot start a second time (OLESVR.DLL, so
+Paintbrush). When a program ends that still holds the library, the count in the WEP is 1 (programs `modules` and `boot`).
+
 ### Entries that hardly do anything
 
 All keep BX, CX and DX unless the table says so.
@@ -586,8 +637,7 @@ called. neo3x (`src/kernel/windows.cpp`) does the same:
 
 ## Left for later
 
-- USER's SysErrorBox: the original shows faults, missing files and disk errors in a box. neo3x writes them to the
-  standard error output, with more detail; the boxes come with the desktop.
+- Boxes for disk errors ("Cannot read from drive A:"): neo3x has no drive that can be empty yet.
 - The original calls UserRepaintDisable.500 of DISPLAY around the end of a program. neo3x does not: its display driver never
   asks for the screen to be drawn again.
 - The module table of the original gives the automatic data segment a least size with stack and heap; neo3x keeps the file's.

@@ -4,6 +4,7 @@
 installed folder, and starts the reference VM of the machine with
 tools/refvm.py, under tools/w31probe.py, and with the test programs of
 tests/kernel as its shell. Run by `make test-vm`; about five minutes."""
+import concurrent.futures
 import contextlib
 import hashlib
 import io
@@ -168,6 +169,82 @@ class InstallFromDisks(unittest.TestCase):
                 for picture in programs.WITH_WINDOWS[name]:
                     with self.subTest(program=name, picture=picture, options=options):
                         self.assertEqual(pictures.difference(shown / f"{picture}.ppm", machine / f"{picture}.ppm"), "")
+
+    @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
+    def test_a_person_can_work_as_on_the_original(self):
+        """The sessions of tests/kernel with the programs of Windows: what they
+        show, and the files that they save. All at once, since they mostly wait."""
+        folder = OUT / "sessions"
+        others = {name: [programs.assemble_one(folder / name, file, options=("-DWITH_USER",))
+                         for file in programs.SESSION_FILES.get(name, ())] for name in programs.SESSIONS}
+        made = {name: programs.assemble_one(folder / name, name) for name in programs.SESSIONS}
+
+        def original(name):
+            for _ in range(6):  # it sometimes falls back to DOS after a fault (docs/KERNEL.md)
+                written = w31run.run(self.machine, [made[name]], others[name], pictures=folder / name)[made[name].name]
+                if written.endswith("end\n"):
+                    break
+            return written
+
+        def neo3x(name, options):
+            machine = self.copy(f"sessions/{name}/neo3x{''.join(options)}", shell=made[name].name)
+            for file in (made[name], *others[name]):
+                shutil.copy(file, machine / "drive_c/WINDOWS")
+            return machine, *programs.run(machine, made[name], timeout=300, options=("--size", "640x480", *options))
+
+        ways = ((), ("--move-memory",))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            expected = {name: pool.submit(original, name) for name in made}
+            ours = {(name, options): pool.submit(neo3x, name, options) for name in made for options in ways}
+        for (name, options), result in ours.items():
+            machine, written, said = result.result()
+            with self.subTest(session=name, options=options):
+                self.assertEqual(written.splitlines(), expected[name].result().splitlines())
+                if name == "trouble":
+                    self.assertRegex(said, r"FAULTY goes on after its mistake in FAULTY\.EXE, segment 1 at [0-9A-F]{4}h")
+                else:
+                    self.assertEqual(said, "exit code 0\n")
+            for picture, areas in programs.SESSIONS[name].items():
+                with self.subTest(session=name, picture=picture, options=options):
+                    self.assertEqual(pictures.difference(folder / name / f"{picture}.ppm", machine / f"{picture}.ppm",
+                                                         inverted=True, but=areas), "")
+
+    def at_the_desktop(self, machine, *wishes):
+        """Program Manager gets the input, each part when Windows has nothing to do; then Exit Windows."""
+        lines = [line for wish in [*wishes, "@press alt-f x", "@press enter"]
+                 for line in ["idle\n", *programs.answer(wish, machine)]]
+        done = subprocess.run([str(programs.NEO3X), "--machine", str(machine), "--headless", "--size", "640x480",
+                               "--input-script", "-"], input="".join(lines), capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0)
+        return done.stderr
+
+    def test_neo3x_rests_while_an_error_box_is_open(self):
+        """USER asks for input without end then; otherwise "idle" would never come."""
+        machine = self.copy("box")
+        programs.assemble_one(machine / "drive_c/WINDOWS", "faulty", options=("-DWITH_USER",))
+        said = self.at_the_desktop(machine, "@press alt-f r", "@type FAULTY.EXE p", "@press enter", "@press enter", "@press enter")
+        self.assertRegex(said, r"FAULTY was ended because of its mistake in FAULTY\.EXE, segment 1 at [0-9A-F]{4}h")
+
+    def test_exit_windows_keeps_what_was_changed(self):
+        """A new group in Program Manager, Exit Windows, and the next start: it looks the same."""
+        machine = self.copy("exit")
+        new_group = ("@press alt-f n alt-g enter", "@type Mine", "@press enter")
+        for start, wishes in enumerate((new_group, ())):
+            self.assertEqual(self.at_the_desktop(machine, *wishes, f"@picture {start}"), "")
+        self.assertIn("MINE.GRP", (machine / "drive_c/WINDOWS/PROGMAN.INI").read_text(encoding="cp437"))
+        self.assertEqual(pictures.difference(machine / "0.ppm", machine / "1.ppm"), "")
+
+    def test_arguments_that_user_and_gdi_refuse_are_named(self):
+        machine = self.copy("refused")
+        programs.assemble_one(machine / "drive_c/WINDOWS", "refused")
+        done = subprocess.run([str(programs.NEO3X), "--machine", str(machine), "--headless", "--program",
+                               "C:\\WINDOWS\\REFUSED.EXE"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0)
+        self.assertEqual(re.findall(r"(?m)^neo3x: REFUSED called (\S+) with a bad (.*); the function did nothing\n"
+                                    r" +in REFUSED\.EXE, segment 1 at [0-9A-F]{4}h$", done.stderr), [
+            ("USER.SENDMESSAGE", "window handle, 1234h"), ("USER.SHOWWINDOW", "window handle, 4321h"),
+            ("USER.REGISTERCLASS", "pointer, 0000:0000"), ("GDI.SELECTOBJECT", "device context, 1111h"),
+            ("GDI.DELETEOBJECT", "GDI object, 2223h"), ("USER.GETWINDOWTEXT", "window handle, 5555h")])
 
     def calls_on_the_original(self):
         """[(module, segment, place, function)] of GDI and USER, from GDI's start"""

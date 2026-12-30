@@ -23,6 +23,9 @@ class Display
     bool Restore(const Area &area) const;
     void Forget() { saved.clear(); }
 
+    // How many copies of the pointer follow it; negative while they are off
+    int trail = -7;
+
   private:
     Area saved_area;
     std::vector<uint8_t> saved;

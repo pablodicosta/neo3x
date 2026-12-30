@@ -304,8 +304,9 @@ class Machine:
         for name in ("qmp.sock", "qemu.pid", "serial.log", "int.log"):
             (self.run_dir / name).unlink(missing_ok=True)
         with open(self.run_dir / "qemu.out", "wb") as out:
+            # QEMU's temporary layer for a disk goes to the run folder too.
             subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                             start_new_session=True)
+                             start_new_session=True, env={**os.environ, "TMPDIR": str(self.run_dir.resolve())})
         deadline = time.monotonic() + wait
         while time.monotonic() < deadline:
             if (self.run_dir / "qmp.sock").exists():

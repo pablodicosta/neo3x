@@ -43,6 +43,10 @@ The approach and some code come from [Neo98](https://github.com/horvath456/neo98
 - host clipboard and file associations;
 - Mac.
 
+**Wanted later** (the user, 2026-12-30):
+- neo3x's own TOOLHELP, for Object Packager and Dr. Watson (see "TOOLHELP.DLL" below);
+- Windows for Workgroups 3.11, whose File Manager has a toolbar.
+
 ## Architecture
 
 ```
@@ -156,6 +160,8 @@ neo3x host (C++, one process)      native 16-bit CPU | KERNEL: loader, memory, t
 7. **M6 Desktop and apps:**
    - Boot to Program Manager. Go through the essential tools listed in Context.
    - Exit Windows quits the host cleanly. INI and group changes persist in `drive_c`.
+   - Done: sessions with the essential tools show and save the same on neo3x as on the original (docs/INVARIANTS.md, M6). What a
+     program does wrong is shown in USER's boxes and, in more detail, on the standard error output.
 
 ## Dev tooling (text-first, token-saving tools)
 

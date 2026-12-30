@@ -10,17 +10,24 @@ and ends when it ends. What it wrote to C:\\RESULT.TXT is printed. The files of
 machine's disk is never written.
 
 A program can ask for input: it writes a line to COM1 that begins with "@".
+  @type Hello, World!      the keys for this text
+  @press alt-f a enter     keys and combinations, by their names
   @keys 1E 9E E048 E0C8    scan codes as a PC keyboard sends them: A, Up
   @mouse 5 -3              a movement to the right and up
+  @click                   the left button, pressed and released
+  @drag 100 -30            the same, with a movement in between
   @buttons 1               held down from now on: 1 left, 2 right, 4 middle
+  @wait 20                 two seconds of nothing, in tenths
   @picture NAME            the screen as NAME.ppm in the folder --pictures; then
                            Esc is pressed, so that the program goes on
 
 The VM needs KVM (/dev/kvm): QEMU's own emulation does not check segment
 limits, so programs that break them get other answers."""
 import argparse
+import itertools
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -36,7 +43,14 @@ import qemu  # noqa: E402
 
 DONE = "NEO3X_RESULTS_COMPLETE"
 RESULT = "C:\\RESULT.TXT"
-ESCAPE = "@keys 01 81"
+ESCAPE = "@press esc"
+# The keys of a US keyboard by QMP's names, in the order of their scan codes
+KEYS = ("esc 1 2 3 4 5 6 7 8 9 0 minus equal backspace tab q w e r t y u i o p bracket_left bracket_right ret ctrl "
+        "a s d f g h j k l semicolon apostrophe grave_accent shift backslash z x c v b n m comma dot slash shift_r "
+        "kp_multiply alt spc caps_lock f1 f2 f3 f4 f5 f6 f7 f8 f9 f10").split()
+SCAN_CODES = {name: code for code, name in enumerate(KEYS, 1)} | {
+    "home": 0xE047, "up": 0xE048, "pgup": 0xE049, "left": 0xE04B, "right": 0xE04D, "end": 0xE04F, "down": 0xE050,
+    "pgdn": 0xE051, "insert": 0xE052, "delete": 0xE053}
 
 
 def shell_ini(machine, program):
@@ -81,6 +95,25 @@ def make_floppy(path, machine, programs, files, system):
                        shell_ini(machine, program.name.upper()).replace("\n", "\r\n").encode("cp437"))
 
 
+def steps(line):
+    """A wish as simple ones, which only have scan codes, movements and buttons."""
+    kind, _, text = line.rstrip("\r\n").partition(" ")
+    if kind in ("@click", "@drag"):
+        # Windows makes faster movements longer: not those of up to 4 pixels.
+        x, y = map(int, text.split() or (0, 0))
+        count = max(abs(x), abs(y), 1) // 4 + 1
+        places = [(x * i // count, y * i // count) for i in range(count + 1)]
+        moves = [f"@mouse {b[0] - a[0]} {b[1] - a[1]}" for a, b in itertools.pairwise(places)] if text else []
+        return ["@buttons 1", *moves, "@buttons 0"]
+    if kind not in ("@type", "@press"):
+        return [line]
+    codes = []
+    for names in map(qemu.char_keys, text) if kind == "@type" else map(qemu.combo_keys, text.split()):
+        held = [SCAN_CODES[name] for name in names]
+        codes += held + [code | 0x80 for code in reversed(held)]
+    return [" ".join(["@keys", *(f"{code:02X}" for code in codes)])]
+
+
 def input_events(line):
     """The QMP events for a line of input that a program asks for."""
     kind, *values = line.lstrip("@").split()
@@ -98,22 +131,28 @@ def input_events(line):
     raise qemu.QemuError(f"a program asked for unknown input: {line}")
 
 
-def serve(qmp, line, pictures):
-    """Does what a program asks for."""
+def serve(qmp, line, pictures, folder):
+    """Does what a program asks for. A picture is written to `folder` first: QEMU
+    stands still meanwhile, for seconds if it is on a disk that others use much."""
     if line.startswith("@picture "):
         if not pictures:
             raise qemu.QemuError(f"a program asked for \"{line}\", but no folder for pictures was given")
-        picture = pathlib.Path(pictures).resolve() / f"{line.split()[1]}.ppm"
-        qmp.command("screendump", filename=str(picture))
+        name = f"{line.split()[1]}.ppm"
+        qmp.command("screendump", filename=str(folder / name))
+        shutil.move(folder / name, pathlib.Path(pictures) / name)
         line = ESCAPE
-    events = input_events(line)
-    if "keys" in line:  # one by one: the keyboard keeps only 16 bytes
-        for event in events:
-            qmp.command("input-send-event", events=[event])
-            time.sleep(0.01)
-    else:
-        qmp.command("input-send-event", events=events)
-        time.sleep(0.03)
+    if line.startswith("@wait "):  # tenths of a second
+        time.sleep(int(line.split()[1]) / 10)
+        return
+    for step in steps(line):
+        events = input_events(step)
+        if step.startswith("@keys"):  # one by one: the keyboard keeps only 16 bytes
+            for event in events:
+                qmp.command("input-send-event", events=[event])
+                time.sleep(0.01)
+        else:
+            qmp.command("input-send-event", events=events)
+            time.sleep(0.03)
 
 
 def split_results(text):
@@ -152,7 +191,7 @@ def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None):
                 requests = re.findall(r"(?m)^(@.*?)\r?\n", now)
                 for request in requests[asked:]:
                     with vm.qmp() as qmp:
-                        serve(qmp, request, pictures)
+                        serve(qmp, request, pictures, folder)
                 asked = len(requests)
                 if now != text:
                     text, last = now, time.monotonic()

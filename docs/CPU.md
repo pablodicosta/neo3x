@@ -52,6 +52,10 @@ A segment that is not present needs nothing special: the host supplies it and
 the instruction runs again. This works for `MOV`, `POP`, `LES`, far calls, and
 for a return into a code segment that was discarded meanwhile *(tested)*.
 
+After a fault that nobody handles, the user can choose "Ignore": the program goes
+on behind the instruction. `src/cpu/instruction.cpp` knows how long it is, for
+the instructions that Windows 3.1 skips (docs/KERNEL.md, "Boxes for errors").
+
 ## Traps we stepped around
 
 - **The high word of ESP.** `IRETQ` to a 16-bit stack loads SP only; bits 16

@@ -67,6 +67,7 @@ void NoHookDosCall(Kernel &kernel) { kernel.DosCall(Caller(kernel), false); }
 void FatalExit(Kernel &kernel, uint16_t code)
 {
     kernel.Report(kernel.CallerPlace() + " ended itself: it called FatalExit with the code " + std::to_string(code));
+    kernel.ShowErrorBox(kernel.guest.cpu.registers, "Application requested abnormal termination", Kernel::ErrorTitle);
     kernel.Exit(0xff);
 }
 
@@ -75,6 +76,7 @@ void FatalAppExit(Kernel &kernel, uint16_t, uint32_t text)
     std::string message;
     kernel.guest.ReadString(text, message);
     kernel.Report(kernel.ProgramName() + " ended itself with this message: " + message);
+    kernel.ShowErrorBox(kernel.guest.cpu.registers, message, Kernel::ErrorTitle);
     kernel.Exit(0xff);
 }
 
@@ -82,6 +84,7 @@ void FatalAppExit(Kernel &kernel, uint16_t, uint32_t text)
 void UndefinedFunction(Kernel &kernel)
 {
     kernel.Report(kernel.CallerPlace() + " was ended: it called a function that was missing when it was loaded");
+    kernel.ShowErrorBox(kernel.guest.cpu.registers, "Call to Undefined Dynalink", Kernel::ErrorTitle);
     kernel.Exit(0xff);
 }
 
@@ -105,6 +108,7 @@ void HandleParamError(Kernel &kernel)
     Registers &r = Caller(kernel);
     if (r.bx() & 0x8000)
         return;
+    kernel.ReportBadArgument(r.bx(), FarPointer(r.cx(), r.ax()));
     const auto bp = uint16_t(r.ebp);
     const uint8_t *frame = kernel.guest.At(FarPointer(r.ss, uint16_t(bp - 2)), 4);
     if (!frame)

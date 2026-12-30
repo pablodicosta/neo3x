@@ -9,26 +9,56 @@ import functools
 import os
 import pathlib
 import subprocess
+import sys
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import w31run  # noqa: E402
+
 PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "resource", "handler", "tasks", "errors",
             "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn",
-            "colors", "blits", "lines", "letters", "dibs", "drive")
+            "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libbad", "libmiss", "penwin")
-OTHER_PROGRAMS = ("taskb", "waits", "waitkey", "askdisp", "broken")
+OTHER_PROGRAMS = ("taskb", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "unseen")
 # These need the original USER and GDI and ask for pictures: only tests/vmtest_setup.py runs them.
 WITH_WINDOWS = {"draws": ("shapes", "bitmaps", "text", "regions"),
+                "trails": (),
                 "desktop": ("progman", "menu", "groups", "calc", "control", "charmap", "winmine")}
-IN_PLACE_OF_WINDOWS = {"boot": ("gdi", "user")}  # files that replace those of Windows for this program
+# What a user does with the programs of Windows, as the ones above. Each picture has
+# areas (left, top, right, bottom) that cannot be the same:
+PALETTE = (408, 366, 610, 397)  # Paintbrush's colours that the original's 16 have to be mixed for
+HIGHER_PALETTE = (398, 346, 594, 375)  # when the window is as large as the picture it opened
+BLINKING = (348, 356, 356, 372)  # the caret that shows its speed in Control Panel,
+CARET = (86, 91, 92, 107)  # and the one in a dialog after that
+DRIVES = (9, 66, 326, 86)  # File Manager's: the reference VM has a drive A:,
+TREE = (9, 86, 200, 440)  # and other folders on C:,
+FREE_SPACE = (9, 455, 240, 475)  # and less space on it;
+STATUS = (9, 455, 500, 475)  # and C:\WINDOWS holds other test files
+SESSIONS = {
+    "writing": dict.fromkeys(("notepad", "saveas", "saved", "write", "reopened", "cardfile", "calendar", "month", "again"), ()),
+    "painting": {"paint": (PALETTE,), "types": (PALETTE,), "loaded": (HIGHER_PALETTE,)},
+    "games": dict.fromkeys(("clock", "digital", "sol", "turned", "dealt"), ()),
+    "panel": dict.fromkeys(("color", "fonts", "ports", "mouse", "keyboard", "date", "printers", "intl", "drivers", "sound",
+                            "hotdog"), ()) | {"desk": (BLINKING,), "german": (CARET,)},
+    "folders": {**dict.fromkeys(("newdir", "copy"), (DRIVES, TREE, STATUS)), "copied": (DRIVES, TREE, FREE_SPACE),
+                **dict.fromkeys(("details", "rename", "renamed", "delete", "sure", "deleted"), (DRIVES,)),
+                **dict.fromkeys(("progman", "new", "group", "item", "made", "closed", "again", "notes"), ())},
+    "trouble": dict.fromkeys(("choice", "fault", "before", "stack", "stack2", "exit", "instruction", "division", "missing",
+                              "after"), ()),
+}
+SESSION_FILES = {"trouble": ("faulty", "misses")}  # other programs that a session starts
+USER_AND_GDI = ("gdi", "user")
+IN_PLACE_OF_WINDOWS = dict.fromkeys(("boot", "boxes", "ignore"), USER_AND_GDI)  # files that replace those of Windows for this program
 FONTS = {"fonts.fon": "FONTS", "oemfonts.fon": "OEMFONTS"}  # lines of SYSTEM.INI, and the modules in those files
 NEO3X = pathlib.Path(os.environ.get("NEO3X_BINARY") or ROOT / "build/neo3x")
 
 
 def assemble_one(folder, name, extension="EXE", of="", module=None, options=()):
     out = pathlib.Path(folder) / of / f"{(module or name).upper()}.{extension}"
-    out.parent.mkdir(exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
     more = [f"-DMODULE='{module}'"] if module else []
     subprocess.run(["nasm", "-f", "bin", "-Werror", *options, *more, f"-I{HERE}/", "-o", str(out),
                     str(HERE / f"{name}.asm")], check=True)
@@ -76,8 +106,8 @@ def answer(wish, machine):
     """The lines of an input script for what a program asks for."""
     command, _, name = wish.strip().lstrip("@").partition(" ")
     if command == "picture":  # then Esc, as from tools/w31run.py
-        return f"picture {pathlib.Path(machine).resolve() / name}.ppm\nkeys 01 81\n"
-    return wish.lstrip("@")
+        return [f"picture {pathlib.Path(machine).resolve() / name}.ppm\n", *answer(w31run.ESCAPE, machine)]
+    return [step.strip().lstrip("@") + "\n" for step in w31run.steps(wish)]
 
 
 def run(machine, program, timeout=30, options=()):
@@ -85,8 +115,8 @@ def run(machine, program, timeout=30, options=()):
     keys and mouse movements that it asks for (ask.inc), and the pictures of the
     screen are written to the machine's folder."""
     drive_c = pathlib.Path(machine) / "drive_c"
-    result, wishes = drive_c / "RESULT.TXT", drive_c / "INPUT.TXT"
-    for file in (result, wishes):
+    result, wishes, answers = (drive_c / name for name in ("RESULT.TXT", "INPUT.TXT", "SERVED.TXT"))
+    for file in (result, wishes, answers):
         file.unlink(missing_ok=True)
     if not (drive_c / "WINDOWS/SYSTEM/USER.EXE").exists():
         options = ("--kernel-only", *options)
@@ -99,9 +129,17 @@ def run(machine, program, timeout=30, options=()):
         while process.poll() is None:
             lines = wishes.read_text().splitlines(keepends=True) if wishes.exists() else []
             while served < len(lines) and lines[served].endswith("\n"):
-                process.stdin.write(answer(lines[served], machine))
-                process.stdin.flush()
+                for line in answer(lines[served], machine):
+                    if line.startswith("wait "):
+                        time.sleep(int(line.split()[1]) / 10)
+                        continue
+                    process.stdin.write(line)
+                    process.stdin.flush()
+                    if line.startswith(("mouse", "buttons")):  # as fast as a hand
+                        time.sleep(0.01)
                 served += 1
+                with answers.open("ab") as file:  # a session waits for it (ask.inc)
+                    file.write(b".")
             if time.monotonic() > end:
                 process.kill()
             time.sleep(0.002)

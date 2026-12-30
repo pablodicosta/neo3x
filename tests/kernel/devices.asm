@@ -96,7 +96,10 @@ start:
     ASK SOUND, 14, 'GetThresholdEvent'
     ASK SOUND, 15, 'GetThresholdStatus'
     ASK SOUND, 16, 'SetVoiceThreshold', 1, 0
+    TAKES SOUND, 1, 'OpenSound'
+    ASK SOUND, 9, 'StartSound'
     TAKES SOUND, 2, 'CloseSound'
+    TAKES SOUND, 17, 'DoBeep', 0
     note "end"
     mov ax, 0x4c00
     int 0x21

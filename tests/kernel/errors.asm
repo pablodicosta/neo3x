@@ -187,6 +187,7 @@ divided:                        ; an interrupt frame: IP, CS, flags
     pop bp
     iret
 
+    EXPORT 1, 'REFUSES', far_function_of_ours
 far_function_of_ours:           ; as USER's functions begin: the address where the
     push bp                     ; function ends lies below BP
     mov bp, sp

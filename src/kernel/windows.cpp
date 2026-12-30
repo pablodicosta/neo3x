@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 #include "cpu/bytes.h"
 #include "kernel/global_heap.h"
@@ -22,7 +23,8 @@ namespace
 {
 
 // USER's functions by their numbers
-constexpr unsigned ExitWindowsFunction = 7, GetFreeSystemResources = 284, SignalProc = 314, UserYield = 332, IsUserIdle = 333,
+constexpr unsigned ExitWindowsFunction = 7, GetFreeSystemResources = 284, SignalProc = 314,
+                   SysErrorBox = 320, UserYield = 332, IsUserIdle = 333,
                    FinalUserInit = 400;
 
 // WIN.COM leaves blanks for the switches it took.
@@ -134,6 +136,44 @@ unsigned Kernel::FreeResources() { return CallUser(GetFreeSystemResources, {0}, 
 void Kernel::TellUser(const Module &library, LibrarySignal signal)
 {
     CallUser(SignalProc, {library.handle, signal, 0, 0, 0});
+}
+
+bool Kernel::ShowErrorBox(const Registers &entry, const std::string &text, const std::string &title, bool choice)
+{
+    // Buttons on the left, in the middle and on the right; the result is the place
+    enum : uint16_t
+    {
+        NoButton = 0,
+        IgnoreButton = 7,
+        CloseButton = 0x8008, // the one that Enter presses
+        Right = 3,
+    };
+    const uint32_t function = UserFunction(SysErrorBox);
+    if (!function)
+        return false;
+    const uint32_t title_at = Scratch(title + '\0' + text), text_at = title_at + uint32_t(title.size()) + 1;
+    const uint16_t left = choice ? CloseButton : NoButton, middle = choice ? NoButton : CloseButton, right = choice ? IgnoreButton : NoButton;
+    const auto place = uint16_t(CallGuest(
+        function, entry, {Selector(text_at), uint16_t(text_at), Selector(title_at), uint16_t(title_at), left, middle, right}));
+    unshown_error = {};
+    if (!place && current)
+        unshown_error = {current->handle, ProgramName(), text};
+    return place == Right;
+}
+
+void Kernel::ShowErrorOf(uint16_t ended_task)
+{
+    if (const auto error = std::exchange(unshown_error, {}); error.task == ended_task)
+        ShowErrorBox(guest.cpu.registers, error.program + " ended while it was starting.\n\n" + error.text, ErrorTitle);
+}
+
+bool Kernel::ErrorModeHas(uint16_t flag) const { return current && Load16(Database(*current) + tdb::ErrorMode) & flag; }
+
+void Kernel::ShowMissingFile(const std::string &name)
+{
+    constexpr uint16_t NoFileBox = 0x8000;
+    if (!ErrorModeHas(NoFileBox))
+        ShowErrorBox(guest.cpu.registers, "Cannot find " + name, "File Error");
 }
 
 void Kernel::TellUserOfFirstTask()

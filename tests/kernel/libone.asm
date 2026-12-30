@@ -37,6 +37,11 @@ wep:                            ; pascal (reason)
     push bp
     mov bp, sp
     log "LIBONE ends", word [bp + 6]
+    push ds
+    pop es
+    MOV_SEGMENT ax, 1
+    kernel GetModuleUsage, ax
+    log " in use", ax
     pop bp
     mov ax, 1
     retf 2

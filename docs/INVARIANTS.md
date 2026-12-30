@@ -138,8 +138,29 @@ Programs are in `tests/kernel`, as for M3 and M4. Tests without a file name are 
 
 ## M6: the desktop and its programs
 
+Sessions are programs in `tests/kernel` that use the programs of Windows as a person does. `tests/vmtest_setup.py` runs them on the
+original and on neo3x, there also with all memory moving, and compares every picture, pixel for pixel, and the files that were
+saved. Left out are only places that cannot be the same: colours that 16 colours have to be mixed for, the drives, folders
+and free space of the disk, and a blinking caret (`SESSIONS` in `programs.py`).
+
 | Guarantee | Test |
 |---|---|
+| Notepad, Write, Cardfile and Calendar: typing, marking, the clipboard, saving, opening again; the files are the same as on the original | session `writing` |
+| Paintbrush: shapes, filling, text, saving with 16 colours, opening again | session `painting` |
+| Clock, and Solitaire with the same cards for the same time | session `games` |
+| All dialogs of Control Panel; changed colours, country and wallpaper are shown and are in WIN.INI | session `panel` |
+| File Manager: folders, copying, renaming, deleting; Program Manager: Run, a new group and program, which are there when it starts again | session `folders` |
+| A program that ends while it is starting, for which USER shows no box, does not just vanish: the one that started it shows the box | `tests/kernel/test_kernel.py` |
+| A program that fails gets USER's boxes as on the original, and with "Ignore" it goes on; so do FatalAppExit, FatalExit, a division by zero and a missing library | session `trouble`; programs `boxes` and `ignore` |
+| neo3x doesn't use the processor while a system modal box is open, such as one for an error, though USER asks for input without end then | `tests/vmtest_setup.py` |
+| Which instructions "Ignore" can skip, and how long they are | program `ignore`; `tests/cpu/test_cpu.cpp` (`skippable_instructions`) |
+| Exit Windows in Program Manager ends neo3x with exit code 0, and what was changed there is on the disk for the next start | `tests/vmtest_setup.py` |
 | DOS: the code page and the drives of a network, for Windows Setup | program `files` |
 | DOS: the disk's label and parameters, a clock that programs can set, also through the BIOS's ticks, without changing the host's; what is left in AX | programs `drive` and `files` |
 | Once a program sets the BIOS's ticks, the time is what they say, also when the host was too busy for ticks before | `tests/kernel/test_kernel.cpp` (`time_from_ticks`) |
+| Functions that get a far pointer load its segment | program `modules` |
+| The usage count of a library in its WEP, and for USER after it | programs `modules` and `boot` |
+| Mouse trails: the escape's answers and WIN.INI are the original's; the trail follows the pointer, and goes when it rests | program `trails`; `tests/host/test_window.cpp` (`trail`) |
+| When something fails, neo3x says what, in which program and where, who called, and the last calls before it | `tests/kernel/test_kernel.py` |
+| An argument that USER or GDI refuses is reported with the function, the value and the caller | `tests/kernel/test_kernel.py`, `tests/vmtest_setup.py` |
+| `--trace` also shows calls between modules, and INT 21h with registers and file names | `tests/kernel/test_kernel.py` |

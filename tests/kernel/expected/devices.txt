@@ -69,5 +69,9 @@ GetThresholdStatus=0000
  AX=0000
 SetVoiceThreshold=0000
  AX=0000
+OpenSound=0000
+StartSound=0000
+ AX=0000
 CloseSound=0000
+DoBeep=0000
 end

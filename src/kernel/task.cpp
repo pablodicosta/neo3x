@@ -265,7 +265,13 @@ Task *Kernel::NextTask()
     return found == tasks.end() ? nullptr : *found;
 }
 
-// The same, but waits for it; null if nothing can send any event.
+void Kernel::LockTask(uint16_t handle)
+{
+    locked_task = handle;
+    drivers->EndAsking();
+}
+
+// The same as NextTask, but waits for it; null if nothing can send any event.
 Task *Kernel::AwaitTask()
 {
     Task *next = NextTask();
@@ -375,7 +381,7 @@ void Kernel::EndTask(Task &task, uint16_t exit_value)
         ExitWindows();
     }
     if (locked_task == task.handle)
-        locked_task = 0;
+        LockTask(0);
     dos.Select(task.psp);
     heap.FreeOwned(task.psp);
     Remove(task);
@@ -500,7 +506,7 @@ uint16_t SetPriority(Kernel &kernel, uint16_t handle, uint16_t change)
 
 uint16_t LockCurrentTask(Kernel &kernel, uint16_t lock)
 {
-    kernel.locked_task = lock && kernel.current ? kernel.current->handle : 0;
+    kernel.LockTask(lock && kernel.current ? kernel.current->handle : 0);
     return kernel.locked_task;
 }
 
@@ -540,7 +546,11 @@ uint16_t SetTaskQueue(Kernel &kernel, uint16_t handle, uint16_t queue)
 }
 uint16_t GetTaskQueue(Kernel &kernel, uint16_t handle) { return Field(kernel, handle, tdb::Queue); }
 void GetTaskQueueDs(Kernel &kernel) { Caller(kernel).ds = GetTaskQueue(kernel, 0); }
-void GetTaskQueueEs(Kernel &kernel) { Caller(kernel).es = GetTaskQueue(kernel, 0); }
+void GetTaskQueueEs(Kernel &kernel)
+{
+    kernel.drivers->AskedForInput(); // it may be that: USER looks into its queue for it
+    Caller(kernel).es = GetTaskQueue(kernel, 0);
+}
 // The instance; also in DX, where USER takes it from
 uint32_t GetTaskDs(Kernel &kernel) { return Field(kernel, 0, tdb::Instance) * 0x10001u; }
 

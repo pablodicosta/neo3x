@@ -18,3 +18,4 @@ B has a previous instance=0000
 GetNumTasks=0002
 LIBTWO ends=0001
 LIBONE ends=0001
+ in use=0002

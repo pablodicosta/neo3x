@@ -67,6 +67,7 @@ signal, BX=0020
  instance=0000
  queue=0000
 LIBONE ends=0000
+ in use=0000
 started=0001
 it is gone
 its module=0000

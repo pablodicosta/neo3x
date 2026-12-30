@@ -4,6 +4,7 @@
 //
 //   test_cpu FIXTURES          runs every test, each in its own process
 //   test_cpu FIXTURES NAME     runs one, in this process (for a debugger)
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -24,6 +25,7 @@
 #include <vector>
 #include "check.h"
 #include "cpu/guest.h"
+#include "cpu/instruction.h"
 #include "cpu/ldt.h"
 #include "cpu/native_cpu.h"
 
@@ -587,6 +589,50 @@ void HostCrash()
     EQUAL(WTERMSIG(status), SIGSEGV);
 }
 
+// Which ones the original skips is measured by tests/kernel/ignore.asm.
+void SkippableInstructions()
+{
+    static constexpr struct
+    {
+        unsigned length; // 0: it cannot be skipped
+        std::array<uint8_t, LongestInstruction> code;
+    } cases[] = {
+        {3, {0xa3, 0xf0, 0xff}},                               // mov [0xfff0], ax
+        {3, {0x26, 0x8b, 0x07}},                               // mov ax, [es:bx]
+        {4, {0x8b, 0x1e, 0xf0, 0xff}},                         // mov bx, [0xfff0]
+        {5, {0x26, 0x88, 0x97, 0x34, 0x12}},                   // mov [es:bx+0x1234], dl
+        {5, {0x26, 0xc6, 0x40, 0x05, 0x07}},                   // mov byte [es:bx+si+5], 7
+        {5, {0x26, 0x81, 0x07, 0x34, 0x12}},                   // add word [es:bx], 0x1234
+        {4, {0x26, 0x83, 0x07, 0x05}},                         // add word [es:bx], 5
+        {4, {0x26, 0xf6, 0x07, 0x05}},                         // test byte [es:bx], 5
+        {5, {0x26, 0xf7, 0x07, 0x34, 0x12}},                   // test word [es:bx], 0x1234
+        {3, {0x26, 0xf7, 0x17}},                               // not word [es:bx]
+        {8, {0x66, 0x26, 0xc7, 0x07, 0x78, 0x56, 0x34, 0x12}}, // mov dword [es:bx], 0x12345678
+        {5, {0x66, 0x26, 0x0f, 0xb6, 0x0f}},                   // movzx ecx, byte [es:bx]
+        {6, {0x67, 0x26, 0x8b, 0x44, 0x4b, 0x10}},             // mov ax, [es:ebx+ecx*2+0x10]
+        {8, {0x67, 0x8b, 0x04, 0x4d, 0x10, 0, 0, 0}},          // mov ax, [ecx*2+0x10]
+        {7, {0x67, 0x8b, 0x05, 0x10, 0, 0, 0}},                // mov ax, [dword 0x10]
+        {6, {0x67, 0xa1, 0x10, 0, 0, 0}},                      // mov ax, [dword 0x10], the short form
+        {2, {0x8e, 0xc3}},                                     // mov es, bx
+        {1, {0x07}},                                           // pop es
+        {2, {0x0f, 0xa1}},                                     // pop fs
+        {1, {0xd7}},                                           // xlatb
+        {2, {0xff, 0x17}},                                     // call [bx]
+        {0, {0xff, 0x1f}},                                     // call far [bx]
+        {0, {0xff, 0x37}},                                     // push word [bx]
+        {0, {0xa5}},                                           // movsw
+        {0, {0xf3, 0x26, 0xa5}},                               // rep es movsw
+        {0, {0x69, 0x0f, 0x03, 0x00}},                         // imul cx, [bx], 3
+        {0, {0xf0, 0xff, 0x07}},                               // lock inc word [bx]
+        {0, {0xd9, 0x07}},                                     // fld dword [bx]
+        {0, {0xcb}},                                           // retf
+        {0, {0x0f, 0x0b}},                                     // ud2
+        {0, {0x26, 0x26, 0x26, 0x26, 0x26, 0x26, 0x26, 0x26, 0x26, 0x26, 0x26, 0x26, 0x26, 0x26, 0x26}},
+    };
+    for (const auto &[length, code] : cases)
+        EQUAL(SkippableLength(code), length);
+}
+
 const Test tests[] = {
     {"calls", Calls},
     {"unknown_stub", UnknownStub},
@@ -599,6 +645,7 @@ const Test tests[] = {
     {"bios_data_selector", BiosDataSelector},
     {"divide_by_zero", DivideByZero},
     {"invalid_instruction", InvalidInstruction},
+    {"skippable_instructions", SkippableInstructions},
     {"stack_segment_limit", StackSegmentLimit},
     {"port_access", PortAccess},
     {"software_interrupts", SoftwareInterrupts},

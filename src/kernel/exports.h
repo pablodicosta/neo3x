@@ -40,6 +40,7 @@ class Exports
             [[maybe_unused]] unsigned distance = size;
             // Braces, so that the arguments are taken from left to right.
             const std::tuple<A...> arguments{Take<A>(call, distance)...};
+            std::apply([&](A... values) { (LoadSegmentOf(kernel, values), ...); }, arguments);
             const auto invoke = [&](A... values) { return function(kernel, values...); };
             if constexpr (std::is_void_v<R>)
                 std::apply(invoke, arguments);
@@ -65,6 +66,11 @@ class Exports
     const std::vector<Export> &All() const { return all; }
 
   private:
+    // A function that gets a pointer into a segment which is not in memory
+    // loads it, as KRNL386's do when they touch it. A double word that is no
+    // pointer does no harm here.
+    static void LoadSegmentOf(Kernel &, uint16_t) {}
+    static void LoadSegmentOf(Kernel &kernel, uint32_t pointer);
     template <typename T> static T Take(const Call &call, unsigned &distance)
     {
         distance -= sizeof(T);

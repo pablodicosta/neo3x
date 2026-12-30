@@ -3,6 +3,7 @@
 original KRNL386 (expected/), whatever moves in memory meanwhile."""
 import difflib
 import pathlib
+import re
 import shutil
 import struct
 import subprocess
@@ -122,9 +123,19 @@ class ProgramsOnNeo3x(unittest.TestCase):
                 place + r" called INT 31h \(DPMI\) function 0A00h, which neo3x does not have",
                 place + r" called INT 21h \(DOS\) function EF00h, which neo3x does not have",
                 r"BROKEN could not load NOTHERE\.EXE: there is no file C:\\WINDOWS\\NOTHERE\.EXE",
-                r"BROKEN was ended: it used a hardware port.*\n +in BROKEN\.EXE, segment 1 at [0-9A-F]{4}h\n +exception 13,",
+                r"BROKEN was ended: it used a hardware port.*\n +in BROKEN\.EXE, segment 1 at [0-9A-F]{4}h\n"
+                r"( +called from BROKEN\.EXE, segment 1 at [0-9A-F]{4}h\n){2} +exception 13,",
                 place + r" was ended: it called a function that was missing when it was loaded"):
             self.assertRegex(said, message)
+
+    def test_an_error_that_user_does_not_show(self):
+        """USER shows no box for a program that is still starting: the one that started it does."""
+        machine = self.machine("boxes")
+        written, said = programs.run(machine, machine / "drive_c/WINDOWS/UNSEEN.EXE")
+        boxes = re.findall(r"USER SysErrorBox\n while in=(\w+)\n(?: argument=\w+\n){3} text=(.*)\n title=(.*)\n", written.split("started")[0])
+        self.assertEqual(boxes, [("FAULTY", "Call to Undefined Dynalink", "Application Error"),
+                                 ("UNSEEN", r"FAULTY ended while it was starting.\0A\0ACall to Undefined Dynalink",
+                                  "Application Error")], written + said)
 
     def test_a_fault_is_described(self):
         _, said = programs.run(self.machine("faults"), self.programs["faults"])
@@ -232,10 +243,41 @@ class ProgramsOnNeo3x(unittest.TestCase):
             "#7 #10: length=0010", " begins with=" + b"third".hex().upper(),
             "#1 MYTYPE: length=03F0", " begins with=" + b"fourfour".hex().upper(), "the driver answers"])
 
+    def test_a_library_that_refuses_is_shown_with_the_calls_before(self):
+        done = self.neo3x(self.machine("modules"), "MODULES.EXE", "--kernel-only")
+        said = done.stderr.partition("neo3x: C:\\WINDOWS\\LIBBAD.DLL refused to start\n")[2].splitlines()
+        self.assertEqual(said[0], "       The last calls of KERNEL and the drivers before that:")
+        for line in said[1:17]:
+            self.assertRegex(line, r"^         \w+\.\w+, segment \d+ at [0-9A-F]{4}h: KERNEL\.\w+( [0-9A-F]{4})* "
+                                   r"(-> AX=[0-9A-F]{4} DX=[0-9A-F]{4}|\(has not returned\))$")
+        self.assertIn("KERNEL.LOADLIBRARY", said[16], "the call that failed is the last one")
+        self.assertIn("--trace", said[17])
+        self.assertIn("MODULES could not load LIBBAD.DLL: C:\\WINDOWS\\LIBBAD.DLL refused to start", said[18])
+
+    def test_an_argument_that_a_function_refuses_is_named(self):
+        """What USER and GDI tell KERNEL of a bad argument (K327): the function, the value and the place."""
+        done = self.neo3x(self.machine("errors"), "ERRORS.EXE", "--kernel-only")
+        self.assertRegex(done.stderr, r"neo3x: ERRORS called ERRORS\.REFUSES with a bad menu handle, 1111h; "
+                                      r"the function did nothing\n +in ERRORS\.EXE, segment 1 at [0-9A-F]{4}h\n")
+
+    def test_the_trace_shows_calls_between_modules(self):
+        machine = self.machine("modules")
+        done = self.neo3x(machine, "MODULES.EXE", "--kernel-only", "--trace")
+        self.assertRegex(done.stderr, r"(?m)^MODULES\.EXE, segment 1 at [0-9A-F]{4}h: LIBONE\.COUNT \(2\), "
+                                      r"the last of these are its arguments:( [0-9A-F]{4})+$")
+        self.assertEqual((machine / "drive_c/RESULT.TXT").read_text(encoding="cp437"),
+                         programs.expected("modules"), "the program does not notice")
+
     def test_the_trace_shows_calls_and_results(self):
         done = self.neo3x(self.machine("start"), "WAITS.EXE", "--kernel-only", "--trace")
         self.assertRegex(done.stderr, r"(?m)^WAITS\.EXE, segment 1 at [0-9A-F]{4}h: KERNEL\.WAITEVENT 0000\n"
                                       r" +KERNEL\.WAITEVENT: AX=[0-9A-F]{4} DX=[0-9A-F]{4}$")
+
+    def test_the_trace_shows_calls_of_dos(self):
+        done = self.neo3x(self.machine("files"), "FILES.EXE", "--kernel-only", "--trace")
+        self.assertRegex(done.stderr, r"(?m)^FILES\.EXE, segment 1 at [0-9A-F]{4}h: INT 21h AX=3C[0-9A-F]{2} .* \"[^\"\n]+\"$")
+        self.assertRegex(done.stderr, r"(?m)^    INT 21h: AX=[0-9A-F]{4} .*ES=[0-9A-F]{4}$")
+        self.assertRegex(done.stderr, r"(?m)^    INT 21h: .* carry \(an error\)$")
 
 
 if __name__ == "__main__":

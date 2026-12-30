@@ -27,8 +27,25 @@ void Screen::SetPointer(const Pointer &shape)
 void Screen::MovePointer(int x, int y)
 {
     const Drawing drawing(*this);
-    pointer_x = x;
-    pointer_y = y;
+    place = {x, y};
+}
+
+void Screen::SetTrail(int length)
+{
+    const Drawing drawing(*this);
+    trail_length = size_t(length);
+    trail.clear();
+}
+
+void Screen::MoveTrail()
+{
+    if (trail_length && place != place_before)
+        trail.push_back(place_before);
+    else if (!trail.empty())
+        trail.pop_front();
+    if (trail.size() > trail_length)
+        trail.pop_front();
+    place_before = place;
 }
 
 void Screen::Changed()
@@ -56,16 +73,21 @@ bool Screen::TakePicture(std::vector<uint8_t> &picture, uint64_t &number)
         return false;
     number = changes;
     picture = pixels;
-    DrawPointer(picture);
+    MoveTrail();
+    for (const Place &one : trail)
+        DrawPointer(picture, one);
+    DrawPointer(picture, place);
+    if (!trail.empty())
+        Changed(); // the next picture has one less
     return true;
 }
 
-void Screen::DrawPointer(std::vector<uint8_t> &picture) const
+void Screen::DrawPointer(std::vector<uint8_t> &picture, const Place &at) const
 {
     for (int row = 0; row < pointer.height; ++row)
         for (int column = 0; column < pointer.width; ++column)
         {
-            const int x = pointer_x - pointer.hot_x + column, y = pointer_y - pointer.hot_y + row;
+            const int x = at.x - pointer.hot_x + column, y = at.y - pointer.hot_y + row;
             if (x < 0 || y < 0 || x >= width || y >= height)
                 continue;
             const size_t bit = size_t(row) * size_t(pointer.width) + size_t(column);

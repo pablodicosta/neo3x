@@ -55,6 +55,15 @@ class W31Run(unittest.TestCase):
         with self.assertRaises(qemu.QemuError):
             w31run.input_events("@wheel 1")
 
+    def test_what_a_program_asks_for_in_words(self):
+        self.assertEqual(w31run.steps("@picture menu"), ["@picture menu"])
+        self.assertEqual(w31run.steps("@type aB "), ["@keys 1E 9E 2A 30 B0 AA 39 B9"])
+        self.assertEqual(w31run.steps("@press alt-f enter"), ["@keys 38 21 A1 B8 1C 9C"])
+        self.assertEqual(w31run.steps("@click"), ["@buttons 1", "@buttons 0"])
+        # In steps of up to 4 pixels: Windows makes faster movements longer.
+        self.assertEqual(w31run.steps("@drag 9 -3"), [
+            "@buttons 1", "@mouse 3 -1", "@mouse 3 -1", "@mouse 3 -1", "@buttons 0"])
+
 
 if __name__ == "__main__":
     unittest.main()

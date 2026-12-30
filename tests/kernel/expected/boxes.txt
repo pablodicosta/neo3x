@@ -1,0 +1,355 @@
+GDI starts
+USER starts
+ module=KERNEL
+ module=SYSTEM
+ module=KEYBOARD
+ module=MOUSE
+ module=DISPLAY
+ module=SOUND
+ module=COMM
+ module=FONTS
+ module=OEMFONTS
+ module=GDI
+ module=USER
+USER GetFreeSystemResources
+ while in=
+ argument=0000
+USER FinalUserInit
+ while in=BOXES
+ module=KERNEL
+ module=SYSTEM
+ module=KEYBOARD
+ module=MOUSE
+ module=DISPLAY
+ module=SOUND
+ module=COMM
+ module=FONTS
+ module=OEMFONTS
+ module=GDI
+ module=USER
+ module=BOXES
+error mode=0000
+LoadLibrary NOTHERE.DLL
+USER SysErrorBox
+ while in=BOXES
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Cannot find NOTHERE.DLL
+ title=File Error
+  gives=0002
+LoadLibrary C:\NOTHERE\NOTHERE.DLL
+USER SysErrorBox
+ while in=BOXES
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Cannot find NOTHERE.DLL
+ title=File Error
+  gives=0003
+LoadLibrary LIBMISS.DLL
+USER SysErrorBox
+ while in=BOXES
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Cannot find MISSING.DLL
+ title=File Error
+USER SignalProc
+ while in=BOXES
+ argument=0080
+ argument=0000
+ module=LIBMISS
+ in use=0001
+  gives=0002
+WinExec NOTHERE.EXE
+  gives=0002
+WinExec MISSES.EXE
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=BOXES
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Cannot find MISSING.DLL
+ title=File Error
+  gives=0002
+WinExec FAULTY.EXE p
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=FAULTY
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=FAULTY caused a General Protection Fault in\0Amodule FAULTY.EXE at 0001:022E.\0A\0AChoose close. FAULTY will close.
+ title=Application Error
+WinExec FAULTY.EXE l
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=FAULTY
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=FAULTY caused a General Protection Fault in\0Amodule FAULTY.EXE at 0003:0003.\0A\0AChoose close. FAULTY will close.
+ title=Application Error
+WinExec FAULTY.EXE s
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=FAULTY
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=FAULTY caused a Stack Fault in\0Amodule FAULTY.EXE at 0001:026C.\0A\0AChoose close. FAULTY will close.
+ title=Application Error
+WinExec FAULTY.EXE a
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=It gives up.
+ title=Application Error
+WinExec FAULTY.EXE x
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Application requested abnormal termination
+ title=Application Error
+WinExec FAULTY.EXE i
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=FAULTY caused an Illegal Instruction in\0Amodule FAULTY.EXE at 0001:02C2.\0A\0AChoose close. FAULTY will close.
+ title=Application Error
+WinExec FAULTY.EXE u
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Call to Undefined Dynalink
+ title=Application Error
+the button 3
+WinExec FAULTY.EXE p
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=FAULTY
+it goes on=1234
+WinExec FAULTY.EXE s
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=FAULTY
+it goes on
+WinExec FAULTY.EXE i
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=FAULTY caused an Illegal Instruction in\0Amodule FAULTY.EXE at 0001:02C2.\0A\0AChoose close. FAULTY will close.
+ title=Application Error
+WinExec FAULTY.EXE x
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Application requested abnormal termination
+ title=Application Error
+the button 1
+SetErrorMode 8000h
+LoadLibrary NOTHERE.DLL
+  gives=0002
+LoadLibrary LIBMISS.DLL
+USER SignalProc
+ while in=BOXES
+ argument=0080
+ argument=0000
+ module=LIBMISS
+ in use=0001
+  gives=0002
+WinExec MISSES.EXE
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+  gives=0002
+WinExec FAULTY.EXE p
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=FAULTY
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=FAULTY caused a General Protection Fault in\0Amodule FAULTY.EXE at 0001:022E.\0A\0AChoose close. FAULTY will close.
+ title=Application Error
+SetErrorMode 1
+LoadLibrary NOTHERE.DLL
+USER SysErrorBox
+ while in=BOXES
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Cannot find NOTHERE.DLL
+ title=File Error
+  gives=0002
+WinExec FAULTY.EXE p
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=FAULTY
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=FAULTY caused a General Protection Fault in\0Amodule FAULTY.EXE at 0001:022E.\0A\0AChoose close. FAULTY will close.
+ title=Application Error
+SetErrorMode 2
+LoadLibrary NOTHERE.DLL
+USER SysErrorBox
+ while in=BOXES
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Cannot find NOTHERE.DLL
+ title=File Error
+  gives=0002
+WinExec FAULTY.EXE p
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=FAULTY
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=FAULTY caused a General Protection Fault in\0Amodule FAULTY.EXE at 0001:022E.\0A\0AChoose close. FAULTY will close.
+ title=Application Error
+WinExec FAULTY.EXE a
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=It gives up.
+ title=Application Error
+WinExec FAULTY.EXE q
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+error mode at the start=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0007
+ argument=0000
+ argument=8008
+ text=An error has occurred in your application.\0AIf you choose Ignore, you should save your work in a new file.\0AIf you choose Close, your application will terminate.
+ title=FAULTY
+WinExec FAULTY.EXE u
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=FAULTY
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Call to Undefined Dynalink
+ title=Application Error
+end
+USER ExitWindows
+ while in=BOXES
+ argument=0000
+ argument=0000
+GDI ends
+USER ends

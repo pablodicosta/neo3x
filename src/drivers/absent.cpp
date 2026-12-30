@@ -41,7 +41,7 @@ void AddSoundDriver(Exports &table)
     table.Add(14, "GETTHRESHOLDEVENT", Null<>);
     table.Add(15, "GETTHRESHOLDSTATUS", Always<0>);
     table.Add(16, "SETVOICETHRESHOLD", Always<0, W, W>);
-    table.Add(17, "DOBEEP", Always<0>);
+    table.Add(17, "DOBEEP", Always<0, W>);
 }
 
 void AddCommDriver(Exports &table)

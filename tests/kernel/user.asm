@@ -89,6 +89,11 @@ signal_proc:                    ; pascal (task or module, code, exit value, inst
     push bp
     mov bp, sp
     call log_module
+    test byte [bp + 12], 0xc0   ; a library, which is 1 in use when it goes
+    jz .task
+    kernel GetModuleUsage, word [bp + 14]
+    log " in use", ax
+.task:
     pop bp
     xor ax, ax
     retf 10
@@ -100,8 +105,18 @@ sys_error_box:                  ; pascal (text, title, three buttons)
     mov bp, sp
     logs " text", word [bp + 18], word [bp + 16]
     logs " title", word [bp + 14], word [bp + 12]
+    push ds
+    MOV_SEGMENT ax, 2
+    mov ds, ax
+    mov ax, [button]
+    pop ds
+    test ax, ax                 ; as USER answers when it shows no box
+    jz .chosen
+    cmp word [bp + 6], 0        ; the button on the right
+    jne .chosen
+    mov ax, 2                   ; a single one is in the middle
+.chosen:
     pop bp
-    mov ax, 2                   ; the button in the middle: Close
     retf 14
 
     EXPORT 332, 'USERYIELD', user_yield
@@ -138,6 +153,19 @@ set_free:                       ; for BOOT: pascal (what GetFreeSystemResources 
     mov ds, ax
     mov ax, [bp + 6]
     mov [free], ax
+    pop ds
+    pop bp
+    retf 2
+
+    EXPORT 336, 'SETBUTTON', set_button
+set_button:                     ; for BOXES: pascal (what SysErrorBox answers when there is a choice)
+    push bp
+    mov bp, sp
+    push ds
+    MOV_SEGMENT ax, 2
+    mov ds, ax
+    mov ax, [bp + 6]
+    mov [button], ax
     pop ds
     pop bp
     retf 2
@@ -194,4 +222,5 @@ SEGMENT_BEGIN 2, DATA | MOVEABLE | PRELOAD
     times 16 db 0
 idle: dw 0
 free: dw 90                     ; percent
+button: dw 1
 MODULE_END

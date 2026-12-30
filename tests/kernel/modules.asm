@@ -13,6 +13,7 @@ SEGMENT_BEGIN 2, CODE | MOVEABLE | DISCARDABLE
 in_segment_2:
     mov ax, 0x2222
     retf
+text_in_2: db 'a text among code', 0
     EXPORT 1, 'INTWO', exported_in_2
 exported_in_2:
     mov ax, ds
@@ -66,6 +67,16 @@ SEGMENT_AGAIN 1
 %macro FILE_NAME 1
     kernel GetModuleFileName, %1, ds, word buffer, 80
     logs %strcat('file of ', %str(%1)), ds, word buffer
+%endmacro
+
+; What a function said of segment 2, or did with it, and whether that loaded it;
+; then it is thrown out again.
+%macro LOADED_BY 1
+    log %1, ax
+    lar ax, si
+    shr ax, 15
+    log " is it loaded", ax
+    kernel GlobalReAlloc, si, dword 0, 2
 %endmacro
 
 log_code_info:                  ; the segment's entry in the module table, and more
@@ -230,6 +241,60 @@ start:
     mov si, ax
     lar ax, si
     log "segment 2 before", ax
+    kernel IsBadCodePtr, si, word 0
+    LOADED_BY "IsBadCodePtr"
+    kernel IsBadCodePtr, si, word 0x4000
+    LOADED_BY "IsBadCodePtr past its end"
+    kernel IsBadReadPtr, si, word 0, 2
+    LOADED_BY "IsBadReadPtr"
+    kernel IsBadReadPtr, si, word 0x4000, 2
+    LOADED_BY "IsBadReadPtr past its end"
+    kernel IsBadWritePtr, si, word 0, 2
+    LOADED_BY "IsBadWritePtr"
+    kernel IsBadHugeReadPtr, si, word 0, dword 2
+    LOADED_BY "IsBadHugeReadPtr"
+    kernel IsBadStringPtr, si, word text_in_2, 80
+    LOADED_BY "IsBadStringPtr"
+    kernel lstrlen, si, word text_in_2
+    LOADED_BY "lstrlen"
+    kernel lstrcpy, ds, word buffer, si, word text_in_2
+    sub ax, buffer
+    LOADED_BY "lstrcpy"
+    logs " the text", ds, word buffer
+    kernel hmemcpy, ds, word buffer, si, word text_in_2, dword 4
+    mov ax, [buffer]
+    LOADED_BY "hmemcpy"
+    kernel AddAtom, si, word text_in_2
+    test ax, ax
+    setnz al
+    mov ah, 0
+    LOADED_BY "AddAtom"
+    kernel GlobalHandle, si
+    sub ax, si
+    LOADED_BY "GlobalHandle of its selector"
+    lea bx, [si - 1]
+    kernel GlobalHandle, bx
+    sub ax, si
+    LOADED_BY "GlobalHandle of its handle"
+    kernel GlobalHandle, cs
+    mov bx, cs
+    sub ax, bx
+    LOADED_BY "GlobalHandle of a loaded one"
+    kernel GetCodeHandle, si, word 0
+    sub ax, si
+    LOADED_BY "GetCodeHandle"
+    kernel GetCodeInfo, si, word 0, ds, word buffer
+    LOADED_BY "GetCodeInfo"
+    kernel MakeProcInstance, si, word 0, [instance]
+    mov [thunk], ax
+    mov [thunk + 2], dx
+    test dx, dx
+    setnz al
+    mov ah, 0
+    LOADED_BY "MakeProcInstance"
+    kernel FreeProcInstance, dword [thunk]
+    kernel GlobalSize, si
+    LOADED_BY "GlobalSize"
     CALL_SEGMENT 2, in_segment_2
     log "a call loads it", ax
     lar ax, si

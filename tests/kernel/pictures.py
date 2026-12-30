@@ -6,6 +6,11 @@ import pathlib
 # How the VGA of the reference VM shows the colours that Windows asks for
 VGA = {"C0C7C8": "C0C0C0", "87888F": "808080", "0000A8": "000080", "00A857": "008000", "57A8A8": "008080",
        "A80057": "800000", "A857A8": "800080", "A8A857": "808000"}
+# Where Windows inverts a dark colour or a grey, the VGA inverts its number, and
+# neo3x its bits: what neo3x shows, and what the VGA does. No other drawing makes
+# these colours of neo3x's.
+INVERTED = {"7FFFFF": "00FFFF", "FF7FFF": "FF00FF", "7F7FFF": "0000FF", "FFFF7F": "FFFF00", "7FFF7F": "00FF00",
+            "FF7F7F": "FF0000", "3F3F3F": "808080", "7F7F7F": "C0C0C0"}
 
 
 def read(path):
@@ -17,15 +22,18 @@ def read(path):
     return width, height, [pixels[at:at + 3] for at in range(0, len(pixels), 3)]
 
 
-def difference(original, neo3x):
-    """In words where they differ, or nothing."""
+def difference(original, neo3x, inverted=False, but=()):
+    """In words where they differ, or nothing. inverted: colours of INVERTED count as the same.
+    but: areas that are not compared, as (left, top, right, bottom)"""
     width, height, expected = read(original)
     if read(neo3x)[:2] != (width, height):
         return "the sizes differ"
     meant = {bytes.fromhex(shown): bytes.fromhex(color) for shown, color in VGA.items()}
     expected = [meant.get(pixel, pixel) for pixel in expected]
-    places = [divmod(at, width) for at, pixels in enumerate(zip(expected, read(neo3x)[2], strict=True))
-              if pixels[0] != pixels[1]]
+    same = {bytes.fromhex(ours): bytes.fromhex(shown) for ours, shown in INVERTED.items()} if inverted else {}
+    places = [divmod(at, width) for at, (one, other) in enumerate(zip(expected, read(neo3x)[2], strict=True))
+              if other != one and same.get(other) != one]
+    places = [(y, x) for y, x in places if not any(left <= x < right and top <= y < bottom for left, top, right, bottom in but)]
     if not places:
         return ""
     lines, columns = zip(*places, strict=True)

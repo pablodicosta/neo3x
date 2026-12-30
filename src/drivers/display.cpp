@@ -4,8 +4,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <string>
 #include <string_view>
 #include <vector>
 #include "cpu/bytes.h"
@@ -15,6 +17,7 @@
 #include "drivers/surface.h"
 #include "kernel/exports.h"
 #include "kernel/kernel.h"
+#include "kernel/profile.h"
 
 namespace neo3x
 {
@@ -87,6 +90,41 @@ constexpr int16_t Information[] = {
 constexpr W InformationSize = sizeof Information;
 static_assert(InformationSize == 110);
 
+// The trail of the mouse pointer: how the original keeps it is in docs/DRIVERS.md.
+constexpr const char *TrailSection = "windows", *TrailKey = "MouseTrails";
+constexpr int LongestTrail = 7;
+
+void ReadTrail(Kernel &kernel)
+{
+    Display &display = kernel.drivers->display;
+    if (const auto value = kernel.settings->Value(kernel.settings->PathOf("WIN.INI"), TrailSection, TrailKey))
+        display.trail = std::clamp(std::atoi(value->c_str()), -LongestTrail, LongestTrail);
+    display.screen->SetTrail(std::max(display.trail, 0));
+}
+
+W SetTrail(Kernel &kernel, int asked)
+{
+    enum
+    {
+        OnForNow = -3, // WIN.INI is not changed
+        OffForNow,
+        On,
+        Off
+    };
+    Display &display = kernel.drivers->display;
+    const int before = display.trail;
+    if (asked > 0)
+        display.trail = std::min(asked, LongestTrail);
+    else if (asked == Off || asked == OffForNow)
+        display.trail = -std::abs(before);
+    else if (asked == On || asked == OnForNow)
+        display.trail = std::abs(before);
+    if (display.trail != before && asked >= On)
+        kernel.settings->Write(kernel.settings->PathOf("WIN.INI"), TrailSection, TrailKey, std::to_string(display.trail));
+    display.screen->SetTrail(std::max(display.trail, 0));
+    return W(display.trail);
+}
+
 W Enable(Kernel &kernel, L device, W style, L, L, L)
 {
     if (style & 1)
@@ -114,6 +152,7 @@ W Enable(Kernel &kernel, L device, W style, L, L, L)
     if (!at)
         return 0;
     Surface::MakeDevice(at);
+    ReadTrail(kernel);
     return 1;
 }
 
@@ -267,9 +306,15 @@ W EnumDFonts(Kernel &, L, L, L, L) { return 1; }
 // GDI's Escape
 W Control(Kernel &kernel, L, W function, L in, L)
 {
-    constexpr W QueryEscapeSupport = 8;
-    const uint8_t *const asked = function == QueryEscapeSupport ? kernel.guest.At(in, 2) : nullptr;
-    return asked && Load16(asked) == QueryEscapeSupport;
+    constexpr W QueryEscapeSupport = 8, MouseTrails = 39;
+    const uint8_t *const at = kernel.guest.At(in, 2);
+    if (!at || (function != QueryEscapeSupport && function != MouseTrails))
+        return 0;
+    const W asked = Load16(at);
+    if (function == MouseTrails)
+        return SetTrail(kernel, int16_t(asked));
+    const int trail = kernel.drivers->display.trail;
+    return asked == MouseTrails ? W(trail ? trail : 1) : W(asked == QueryEscapeSupport);
 }
 
 // For devices that keep bitmaps of their own; this one does not

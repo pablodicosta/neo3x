@@ -14,17 +14,21 @@
 #include <list>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <sys/user.h>
+#include <utility>
 #include <vector>
 #include "cpu/bytes.h"
 #include "cpu/guest.h"
+#include "cpu/instruction.h"
 #include "cpu/ldt.h"
 #include "cpu/native_cpu.h"
 #include "dos/dos.h"
 #include "dos/files.h"
 #include "drivers/drivers.h"
+#include "kernel/call_log.h"
 #include "kernel/exports.h"
 #include "kernel/global_heap.h"
 #include "kernel/module.h"
@@ -66,7 +70,8 @@ class Kernel
     bool Run(const std::string &program, std::string &error);
     // Without GDI and USER, for programs that need neither
     bool kernel_only = false;
-    // Writes each call of a function of KERNEL or a driver to stderr.
+    // Writes each call of a function of KERNEL or a driver to stderr, and those
+    // that programs and libraries make of each other's.
     bool trace = false;
 
     Guest guest;
@@ -90,6 +95,7 @@ class Kernel
         InterruptLevels
     };
     void UseInterruptStack(Registers &registers, InterruptLevel level) const;
+    void UseFaultStack(Registers &registers) const;
     // The place in 16-bit code of the function that enlarges a full local heap.
     uint32_t DefaultLocalNotify() const { return default_local_notify; }
     // And of the one for Ctrl-Break.
@@ -120,11 +126,25 @@ class Kernel
     std::string ProgramName() const; // of the running task
     // "TASKB.EXE, segment 1 at 0588h"
     std::string PlaceOf(uint16_t code_selector, uint16_t offset) const;
+    // The functions that wait for the running one, a line for each
+    std::string Callers() const;
     // The running program, and the place in guest.cpu.registers
     std::string CallerPlace() const;
     void ReportMissingFunction(const std::string &function) const;
+    // Where another module called into this one, and which function
+    struct OutsideCall
+    {
+        uint32_t from = 0, function = 0;
+    };
+    OutsideCall CallInto(const Module &module, uint16_t stack_offset) const;
+    // USER or GDI refused an argument: BX and CX:AX of K327.
+    void ReportBadArgument(uint16_t error, uint32_t value);
+    // This happened; and which calls of KERNEL and the drivers came before it
+    void ReportWithCalls(const std::string &text) const;
     // For `trace`: the arguments of a call; and what it returned
-    void TraceCall(const std::string &module, const Export &function, const Call &call) const;
+    void TraceCall(const CallLog::Record &call) const;
+    void TraceForeignCall(const std::string &function) const;
+    void TraceDos(const Registers &registers, bool before) const;
     void TraceResult(const std::string &module, const Export &function) const;
     void ReportNotLoaded(const std::string &name) const;
     // Why the last Load, Start or LoadSegment failed: "it needs ...", "there is no ..."
@@ -142,6 +162,16 @@ class Kernel
         LibraryUnloaded = 0x80,
     };
     void TellUser(const Module &library, LibrarySignal signal);
+    // USER's box for errors, with a button to close it, and with `choice` one
+    // more, "Ignore": true if the user chose that. `entry` as for CallGuest.
+    bool ShowErrorBox(const Registers &entry, const std::string &text, const std::string &title, bool choice = false);
+    static constexpr const char *ErrorTitle = "Application Error";
+    // USER shows no box for a program that has no queue for messages yet. So that
+    // it does not just vanish, the program that started it shows the box.
+    void ShowErrorOf(uint16_t ended_task);
+    // The same for a library that is not there, unless the program turned it off
+    void ShowMissingFile(const std::string &name);
+    bool ErrorModeHas(uint16_t flag) const; // of SetErrorMode
     // Lets other tasks run, as the function Yield does: a task that has a
     // queue for messages does it through USER.
     void YieldTask();
@@ -162,6 +192,9 @@ class Kernel
     uint32_t EntryPoint(const Module &module, unsigned ordinal) const;
     uint32_t EntryPoint(const Module &module, std::string_view name) const;
     unsigned OrdinalOf(const Module &module, std::string_view name) const;
+    std::string NameOf(const Module &module, unsigned ordinal) const; // "" if it has none
+    // "USER.REGISTERCLASS": the last exported function that begins before this address
+    std::string FunctionAt(uint16_t code_selector, uint16_t offset) const;
     // Loads a program or library with everything it imports, or finds it, and
     // counts one more use of each. Returns 0 or an error. The libraries that are
     // added to `to_start` have to be started, in this order.
@@ -171,6 +204,8 @@ class Kernel
     // One use less; unloads what nobody uses any more.
     void Release(Module &module);
     bool LoadSegment(Module &module, unsigned number);
+    // The code touched a segment that is not in memory: loads it, or returns false.
+    bool SegmentMissing(uint16_t selector);
     uint16_t NewInstance(Module &module);
     void CallExitFunction(Module &module, uint16_t reason);
     std::string SearchFile(std::string_view name, DosError &error) const;
@@ -191,7 +226,8 @@ class Kernel
     void Yield(bool wait);
     void Signal(const Task &task, uint16_t code, uint16_t exit_value);
     void SetPriority(Task &task, int priority);
-    uint16_t locked_task = 0;
+    uint16_t locked_task = 0; // no other one gets a turn
+    void LockTask(uint16_t handle);
 
     // --- memory (memory.cpp)
 
@@ -261,11 +297,15 @@ class Kernel
     void EnterFaultHandler(const Event &event, uint32_t handler);
     uint16_t LeaveFaultHandler(uint16_t frame);
     bool LoadBiosSelector(const Event &event);
-    bool SegmentMissing(uint16_t selector);
+    void ServeDos(Registers &registers, bool tell);
     void MirrorPlace() const;
 
-    void ReportFault(const Event &event) const;
+    // Reports it, and shows USER's boxes for it. True: the program goes on
+    // behind the instruction.
+    bool ShowFault(const Event &event);
+    std::array<uint8_t, LongestInstruction> CodeAt(uint16_t selector, uint16_t offset) const; // 0 outside the segment
     std::string EveryTaskWaits() const;
+    std::string TextOf(const CallLog::Record &call) const;
     std::string WhyNotFound(std::string_view name, DosError error) const;
     std::string WhyLibraryMissing(const std::string &name) const;
     std::string SearchedFolders() const;
@@ -278,6 +318,8 @@ class Kernel
     void Remove(Module &module);
     void CallSafely(const std::function<void()> &step) const;
     void AllocateSegments(Module &module, uint16_t &error);
+    // For `trace`: what a module calls in place of a function of another one.
+    uint32_t TracedFunction(const Module &module, unsigned ordinal, uint32_t function);
     bool Relocate(Module &module, unsigned number, uint8_t *data, uint32_t size);
     void PatchPrologues(const Module &module, unsigned number, uint8_t *data, uint32_t size);
     std::vector<Module *> Closure(Module &module) const;
@@ -295,6 +337,15 @@ class Kernel
     void FreeEndedTasks();
 
     std::list<Exports> exports; // KERNEL's, and those of the drivers
+    CallLog calls;
+    struct
+    {
+        uint16_t task = 0;
+        std::string program, text;
+    } unshown_error; // the last box that USER did not show
+    std::set<std::pair<uint32_t, uint16_t>> reported_arguments; // by place and error, so that each is told once
+    std::map<uint32_t, uint32_t> traced_functions;               // the stub for each
+    uint32_t traced_code = 0;                                    // where the next stub goes
     const Module *user = nullptr; // when it has started
     bool user_is_ready = false;   // it knows that the first task runs
     uint16_t kernel_psp = 0;
