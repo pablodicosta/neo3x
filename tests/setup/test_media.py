@@ -2,6 +2,7 @@
 import hashlib
 import pathlib
 import shutil
+import struct
 import tempfile
 import unittest
 
@@ -84,12 +85,14 @@ class Installed(Base):
     FILES = ("WIN.COM", "WIN.INI", "SYSTEM.INI", "PROGMAN.EXE", "SYSTEM/KRNL386.EXE", "SYSTEM/USER.EXE",
              "SYSTEM/GDI.EXE")
 
-    def make(self, names):
-        folder = self.tmp / "windows"
+    def make(self, names, version=(3, 10), **contents):
+        folder = self.tmp / f"windows{len(list(self.tmp.iterdir()))}"
+        # As in a real file: something before it, the signature, the structure's own version, the file's
+        said = b"MZ" * 50 + struct.pack("<IIHHHH", 0xfeef04bd, 0x10000, version[1], version[0], 103, 0)
         for name in names:
             path = folder / name.lower()
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b"x")
+            path.write_bytes(contents.get(path.stem, said))
         return folder
 
     def test_found_whatever_the_case(self):
@@ -99,6 +102,18 @@ class Installed(Base):
     def test_lists_missing_files(self):
         with self.assertRaisesRegex(media.MediaError, "SYSTEM/GDI.EXE"):
             media.gather([self.make(self.FILES[:-1])], self.work)
+
+    def test_other_windows_versions_are_refused(self):
+        files = (*self.FILES, "SYSTEM/SETUP.INF")
+        for_workgroups = setup_inf(title="Installing Windows for Workgroups 3.1").encode()
+        self.assertEqual(media.gather([self.make(files, setup=setup_inf().encode())], self.work).kind, "installed")
+        for version, setup, reason in (((3, 11), setup_inf().encode(), "is Windows 3.11; neo3x supports Windows 3.1"),
+                                       ((3, 0), setup_inf().encode(), "is Windows 3.00; neo3x"),
+                                       ((3, 10), for_workgroups, "is Windows for Workgroups; neo3x")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(media.MediaError, reason):
+                media.gather([self.make(files, version, setup=setup)], self.work)
+        with self.assertRaisesRegex(media.MediaError, "SYSTEM/USER.EXE does not say its version"):
+            media.gather([self.make(self.FILES, user=b"MZ")], self.work)
 
 
 @unittest.skipUnless(MTOOLS, "needs mtools")

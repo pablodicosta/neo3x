@@ -21,7 +21,9 @@ setup/toolkit.json: FreeDOS 1.4, kernel 2043 and FreeCOM 0.86a.
    mtools; all files go into one folder. SETUP.INF says which disks exist
    (`[disks]`, each with a marker file such as `DISK3`) and the version
    (`[data] Version`, 3.1.040 on the retail disks): a missing disk is named,
-   and versions other than 3.1 are refused for now.
+   and versions other than 3.1 are refused for now. Of an installed folder,
+   the version is in USER.EXE and GDI.EXE (3.10), and `SYSTEM\SETUP.INF`
+   says if it is Windows for Workgroups.
 2. **Makes the disk** (setup/fat.py): a raw 128 MB image, one FAT16
    partition at sector 63 (16 heads, 63 sectors, as QEMU sees it), the files
    in `C:\W31SETUP`, and `NEO3X.SHH` (setup/shh.py): VGA, PS/2 mouse, US

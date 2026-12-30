@@ -10,6 +10,7 @@ import filecmp
 import pathlib
 import re
 import shutil
+import struct
 
 import fat
 
@@ -60,6 +61,14 @@ def ini_sections(text):
     return sections
 
 
+def _refuse(what, version):
+    raise MediaError(f"{what} Windows {version}; neo3x supports Windows 3.1 for now")
+
+
+def _is_for_workgroups(sections):
+    return "workgroups" in " ".join(sections.get("setup", [])).lower()
+
+
 def _check_setup_inf(merged):
     inf = find(merged, "SETUP.INF")
     if inf is None or find(merged, "SETUP.EXE") is None:
@@ -68,9 +77,10 @@ def _check_setup_inf(merged):
     values = {key.strip().lower(): value.strip().strip('"')
               for key, value in (line.split("=", 1) for line in sections.get("data", []) if "=" in line)}
     version = values.get("version", "")
-    title = " ".join(sections.get("setup", []))
-    if "workgroups" in title.lower() or not re.fullmatch(r"3\.1(\.\d+)?", version):
-        raise MediaError(f"Windows version {version or 'unknown'} found; neo3x supports Windows 3.1 for now")
+    if _is_for_workgroups(sections):
+        _refuse("these are the disks of", f"for Workgroups {version}")
+    if not re.fullmatch(r"3\.1(\.\d+)?", version):
+        _refuse("these are the disks of", version or "of an unknown version")
     disks = []
     for line in sections.get("disks", []):
         number, _, rest = line.partition("=")
@@ -121,10 +131,30 @@ def _from_folders(folders, work, description):
     return Media("disks", merged, version, f"{description}, {disks} disks")
 
 
+def _file_version(file):
+    """(3, 10) for a file of Windows 3.1: from its resource VERSIONINFO, or None."""
+    data = file.read_bytes()
+    at = data.find(struct.pack("<I", 0xfeef04bd))  # VS_FIXEDFILEINFO: this, its own version, the file's
+    if at < 0 or at + 12 > len(data):
+        return None
+    minor, major = struct.unpack_from("<HH", data, at + 8)
+    return major, minor
+
+
 def _installed(folder):
     missing = [name for name in INSTALLED_FILES if find(folder, name) is None]
     if missing:
         raise MediaError(f"{folder} looks like a Windows folder but has no {', '.join(missing)}")
+    # The two that neo3x runs as they are; the update to 3.11 replaced them.
+    for name in ("SYSTEM/USER.EXE", "SYSTEM/GDI.EXE"):
+        version = _file_version(find(folder, name))
+        if version is None:
+            raise MediaError(f"{folder}: {name} does not say its version, as that of Windows 3.1 does")
+        if version != (3, 10):
+            _refuse(f"{folder} ({name}) is", f"{version[0]}.{version[1]:02}")
+    setup_inf = find(folder, "SYSTEM/SETUP.INF")  # Setup leaves it there
+    if setup_inf and _is_for_workgroups(ini_sections(setup_inf.read_text(encoding="cp437"))):
+        _refuse(f"{folder} (SYSTEM/SETUP.INF) is", "for Workgroups")
     return Media("installed", folder, "3.1", f"installed Windows folder {folder}")
 
 

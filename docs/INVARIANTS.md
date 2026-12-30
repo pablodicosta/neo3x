@@ -50,7 +50,7 @@ task databases have segments of their own. Tests without a file name are cases o
 | The user's media are never written | `tests/vmtest_setup.py`, `tests/setup/test_media.py` |
 | The reference VM of a machine starts Windows 3.1 to Program Manager (`refvm launch --machine`), and its interrupt trace shows INT 21h and INT 31h calls; its disk is never written | `tests/vmtest_setup.py` |
 | An installed WINDOWS folder is imported unchanged, and starts | `tests/vmtest_setup.py` |
-| Media are found as image files, a folder of images, one folder per disk or one merged folder, whatever the case of the names; files that differ between disks, a missing disk (named) and versions other than 3.1 are refused | `tests/setup/test_media.py` |
+| Media are found as image files, a folder of images, one folder per disk or one merged folder, whatever the case of the names; files that differ between disks, a missing disk (named) and versions other than 3.1, also of an installed folder, are refused | `tests/setup/test_media.py` |
 | The disk has one FAT16 partition at sector 63 with a correct CHS partition entry; files go in and out unchanged; floppies keep their boot code | `tests/setup/test_fat.py` |
 | Downloads are used only with the pinned SHA-256, and only once; FreeDOS comes from the pinned URLs unless another source is given (a base URL or a local folder), which must have the same files | `tests/setup/test_toolkit.py` |
 | The two Setup questions are answered from their OCR text; error screens are recognized; SETUP.SHH selects VGA, PS/2 mouse, no network, no tutorial, exit to DOS | `tests/setup/test_neo3x_setup.py` |
