@@ -17,5 +17,7 @@ void StoreName(uint8_t *at, std::string_view name, size_t room);
 
 // Of the functions, by the file they are in
 void AddToolhelpInsides(Exports &table); // toolhelp_insides.cpp
+void AddToolhelpNotices(Exports &table); // notices.cpp
+void AddToolhelpCatchers(Exports &table); // catchers.cpp
 
 } // namespace neo3x

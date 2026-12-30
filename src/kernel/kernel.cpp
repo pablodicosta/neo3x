@@ -34,7 +34,8 @@ namespace
 // KERNEL's own data segment
 constexpr unsigned RecoveryTable = 0x10, ErrorMode = 0x18, ScratchText = 0x20, ScratchSize = 0x1e0,
                    StackBottom = 0x200, StackTop = 0x2200, InterruptStackSize = 0x1000,
-                   DataSize = StackTop + Kernel::InterruptLevels * InterruptStackSize;
+                   Notices = StackTop + Kernel::InterruptLevels * InterruptStackSize, NoticesSize = 0x20,
+                   DataSize = Notices + NoticesSize;
 // Where a data segment says how far its stack reaches
 constexpr unsigned StackLimitWord = 0x0a, StackLowestWord = 0x0c, StackStartWord = 0x0e;
 
@@ -168,6 +169,7 @@ bool Kernel::AddKernelModule(std::string &error)
     functions.Add(0, "FaultReturn", FaultReturn);
     functions.Add(0, "BreakReturn", BreakReturn);
     AddAtomFunctions(functions);
+    AddCatcherFunctions(functions);
     AddFileFunctions(functions);
     AddMemoryFunctions(functions);
     AddModuleFunctions(functions);
@@ -223,6 +225,8 @@ bool Kernel::AddKernelModule(std::string &error)
         fault_handlers[number] = default_fault_handlers[number] = FarPointer(code, first_fault + number * Guest::StubSize);
     fault_return = FarPointer(code, built.internal.at("FaultReturn"));
     break_return = FarPointer(code, built.internal.at("BreakReturn"));
+    catcher_return = FarPointer(code, built.internal.at("CatcherReturned"));
+    end_itself = FarPointer(code, built.internal.at("EndItself"));
     own_loader_functions = {FarPointer(code, built.internal.at("MyAlloc")), FarPointer(code, built.internal.at("EntryAddrProc"))};
     return true;
 }
@@ -355,6 +359,21 @@ uint32_t Kernel::Scratch(std::string_view text)
     return FarPointer(data_selector, ScratchText);
 }
 
+uint32_t Kernel::NoticeStructure(std::initializer_list<uint16_t> words, std::string_view name)
+{
+    const uint32_t place = FarPointer(data_selector, Notices);
+    uint8_t *at = guest.At(place, NoticesSize);
+    Store32(at, uint32_t(4 + words.size() * 2));
+    at += 4;
+    for (const uint16_t word : words)
+    {
+        Store16(at, word);
+        at += 2;
+    }
+    at[name.copy(reinterpret_cast<char *>(at), 8)] = 0; // a module's name is no longer
+    return place;
+}
+
 void Kernel::Exit(uint16_t exit_value) { throw TaskEnd{exit_value}; }
 
 void Kernel::ExitKernel(uint16_t code)
@@ -371,7 +390,10 @@ bool Kernel::SegmentMissing(uint16_t selector)
         return false;
     load_failure.clear();
     const unsigned number = SegmentNumber(*module, selector);
-    return number && LoadSegment(*module, number);
+    if (!number || !LoadSegment(*module, number))
+        return false;
+    NotifyLoaded(*module, number);
+    return true;
 }
 
 void Exports::LoadSegmentOf(Kernel &kernel, uint32_t pointer)
@@ -471,6 +493,14 @@ uint16_t Kernel::LeaveFaultHandler(uint16_t at)
 void Kernel::ReturnFromFault() { LeaveFaultHandler(uint16_t(guest.cpu.registers.sp() - 8)); }
 
 bool Kernel::Fault(const Event &event)
+{
+    // A fault that KERNEL, USER or GDI expect is not told.
+    const Registers &r = guest.cpu.registers;
+    return (event.kind == Event::Exception && !RecoveryOffset(r.cs, r.ip()) && GiveToCatcher(event.number, uint16_t(event.error), 0)) ||
+           FaultUncaught(event);
+}
+
+bool Kernel::FaultUncaught(const Event &event)
 {
     const uint32_t handler = event.number < fault_handlers.size() ? fault_handlers[event.number] : 0;
     if ((event.kind != Event::Exception && event.kind != Event::NotPresent) || !handler ||

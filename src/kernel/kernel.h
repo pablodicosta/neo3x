@@ -120,6 +120,55 @@ class Kernel
     uint16_t file_change_task = 0; // who gave that function
     void TellFileChange(uint16_t dos_function, const std::string &path);
 
+    // --- what programs that asked TOOLHELP for it are told (notices.cpp)
+
+    enum class Notice : uint16_t
+    {
+        SegmentLoaded = 1,
+        SegmentFreed = 2,
+        LibraryStarts = 3,
+        TaskStarts = 4,
+        TaskEnds = 5,
+        ModuleGoes = 6,
+        TaskIn = 8, // it runs from now on
+        TaskOut = 9,
+        Text = 11, // OutputDebugString
+        Error = 12,
+        BadParameter = 13,
+    };
+    struct Listener
+    {
+        static constexpr uint16_t WantsSwitches = 1; // a flag
+        uint16_t task = 0;
+        uint32_t function = 0;
+        uint16_t flags = 0;
+    };
+    // Each task has one at most.
+    struct Listeners
+    {
+        bool Add(const Listener &one);
+        bool Remove(uint16_t task);
+        std::vector<Listener> all;
+    };
+    Listeners listeners;
+    // Asks one after the other until one says that it is done.
+    void Notify(Notice what, uint32_t data = 0);
+    void NotifyLoaded(const Module &module, unsigned number);
+    void NotifyLibraryStarts(const Module &library, uint32_t start);
+    void NotifyModuleGoes(const Module &module);
+    void NotifyError(uint16_t error, uint32_t information);
+    void NotifyBadParameter(uint16_t error, uint32_t function, uint32_t value);
+
+    // --- who gets the faults of all programs (catchers.cpp)
+
+    Listeners catchers;
+    // The one that was asked last does not want it: the next one, or KERNEL.
+    void PassOn();
+    // Ends a task as TerminateApp does; the running one at once.
+    void EndOther(const Task &task);
+    // A waiting task goes on here, with its stack as it is, and gets its turn now.
+    bool GoOnAt(uint16_t handle, uint32_t place);
+
     // --- messages for the user, on stderr (messages.cpp)
 
     void Report(const std::string &text) const;
@@ -299,6 +348,9 @@ class Kernel
   private:
     bool SetUp(std::string &error);
     bool AddKernelModule(std::string &error);
+    // Puts a structure for a program where notices have their place. It begins
+    // with its size, which is not in `words`.
+    uint32_t NoticeStructure(std::initializer_list<uint16_t> words, std::string_view name = {});
     uint16_t AddStub(BuiltInModule &built, const Function &function);
     void AddStubs(BuiltInModule &built, const Exports &functions);
     Module *LoadBuiltIn(const BuiltInModule &built, const std::string &path);
@@ -317,6 +369,10 @@ class Kernel
     void ExitThroughUser();
     uint16_t AddEnvironment(std::initializer_list<std::string> variables, const std::string &program);
     bool Fault(const Event &event);
+    bool FaultUncaught(const Event &event); // that nobody of `catchers` wanted
+    void InterruptUncaught(unsigned number);
+    // Calls the function of the first one from this number on; false if none is left.
+    bool GiveToCatcher(unsigned number, uint16_t error, unsigned first);
     bool DefaultFault(const Event &event);
     void EnterFaultHandler(const Event &event, uint32_t handler);
     uint16_t LeaveFaultHandler(uint16_t frame);
@@ -389,6 +445,8 @@ class Kernel
     uint16_t data_selector = 0; // KERNEL's own data segment
     uint16_t bios_selector = 0; // of the BIOS data at 0040:0000
     uint32_t default_local_notify = 0, default_signal_handler = 0;
+    uint32_t catcher_return = 0, end_itself = 0; // where those of `catchers` return to; and what ends a task
+    uint16_t caught_error = 0;                   // the code of the fault that they have now
     uint32_t break_return = 0; // where INT 3 of DebugBreak goes on: it returns to the caller
     std::array<uint32_t, 256> vectors = {};
     std::array<uint32_t, 256> default_vectors = {};

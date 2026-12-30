@@ -346,6 +346,8 @@ void StoreName(uint8_t *at, std::string_view name, size_t room)
 void AddToolhelp(Exports &table)
 {
     AddToolhelpInsides(table);
+    AddToolhelpNotices(table);
+    AddToolhelpCatchers(table);
     table.Add(1, "WEP", Wep);
     table.Add(50, "GLOBALHANDLETOSEL", GlobalHandleToSel);
     table.Add(51, "GLOBALFIRST", GlobalFirst);

@@ -84,6 +84,7 @@ class Exports
 
 // KERNEL's functions, by the file they are in
 void AddAtomFunctions(Exports &table);
+void AddCatcherFunctions(Exports &table);
 void AddFileFunctions(Exports &table);
 void AddMemoryFunctions(Exports &table);
 void AddModuleFunctions(Exports &table);

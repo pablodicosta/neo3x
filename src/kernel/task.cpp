@@ -292,6 +292,8 @@ void Kernel::SwitchTo(Task &task)
 {
     Task *const from = current;
     ucontext_t &leave = from ? from->context : main_context;
+    if (from && FindTask(from->handle))
+        Notify(Notice::TaskOut);
     if (from)
     {
         from->registers = guest.cpu.registers;
@@ -312,6 +314,8 @@ void Kernel::SwitchTo(Task &task)
     swapcontext(&leave, &task.context);
     ArriveOnStack();
     FreeEndedTasks();
+    if (from)
+        Notify(Notice::TaskIn); // it is this task's turn again
 }
 
 void Kernel::Yield(bool wait)
@@ -363,6 +367,8 @@ void Kernel::RunTask()
     {
         try
         {
+            Notify(Notice::TaskIn);
+            Notify(Notice::TaskStarts, FarPointer(guest.cpu.registers.cs, guest.cpu.registers.ip()));
             const Event event = guest.Run();
             Report(guest.Describe(event));
         }
@@ -382,6 +388,9 @@ void Kernel::RunTask()
 void Kernel::EndTask(Task &task, uint16_t exit_value)
 {
     guest.cpu.interrupts_enabled = true;
+    CallSafely([&] { Notify(Notice::TaskEnds, exit_value & 0xff); });
+    listeners.Remove(task.handle);
+    catchers.Remove(task.handle);
     CallSafely([&] { Signal(task, EndSignal, exit_value); });
     UseKernelStack(guest.cpu.registers);
     if (tasks.size() == 1)
@@ -396,8 +405,12 @@ void Kernel::EndTask(Task &task, uint16_t exit_value)
     Remove(task);
     // The program's table keeps the data segment of an instance that lives.
     Module &module = *task.module;
-    if (GlobalHeap::Block *data = task.instance != module.handle ? heap.Find(task.instance) : nullptr)
-        heap.Free(*data);
+    if (task.instance != module.handle && heap.Find(task.instance))
+    {
+        CallSafely([&] { Notify(Notice::SegmentFreed, task.instance | 1u); });
+        if (GlobalHeap::Block *const data = heap.Find(task.instance))
+            heap.Free(*data);
+    }
     for (const Task *other : tasks)
         if (other->module == &module)
             Store16(SegmentEntry(module, Load16(Table(module) + table::DataSegment)) + table::Handle, other->instance);

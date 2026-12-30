@@ -783,6 +783,10 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
         if (!error)
             LoadPreloadedResources(*one);
     }
+    for (const Module *one : added)
+        for (unsigned number = 1; !error && SegmentEntry(*one, number); ++number)
+            if (Load16(SegmentEntry(*one, number) + table::SegmentFlags) & table::Loaded)
+                NotifyLoaded(*one, number);
     if (error)
     {
         const std::string why = load_failure; // USER, which is told, may load segments
@@ -827,6 +831,7 @@ bool Kernel::Start(const std::vector<Module *> &to_start)
         Registers::Low(entry.edi, instance);
         Registers::Low(entry.esi, 0);
         const uint32_t start = FarPointer(uint16_t(Load16(segment + table::Handle) | 1), Load16(header + table::StartIp));
+        NotifyLibraryStarts(*module, start);
         load_failure = module->path + " was ended while it started"; // if the call does not return
         if (!uint16_t(CallGuest(start, entry, {})))
         {
@@ -880,6 +885,7 @@ void Kernel::Remove(Module &module)
         Store16(Table(module) + table::Usage, 1);
         TellUser(module, LibraryUnloaded);
     }
+    NotifyModuleGoes(module);
     const auto found = std::find_if(modules.begin(), modules.end(), [&](const auto &one) { return one.get() == &module; });
     Store16(Table(**(found - 1)) + table::Next, Load16(Table(module) + table::Next));
     heap.FreeOwned(module.handle); // its table too

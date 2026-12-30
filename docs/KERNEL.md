@@ -407,8 +407,8 @@ chapter 10 of UW says where the original takes each value from. Nothing had to b
 - **MemManInfo** is INT 31h 0500h, with the page size always 1000h. In Standard mode only the largest free block means anything (UW 630, PR 3).
 - **StackTraceFirst** finds a waiting task's registers behind the SS:SP of its task database: BP at 10h, IP at 12h, CS at 14h (UW 635).
 
-**What the original answers** (programs `lookups`, `blocks`, `insides`, `stacks` and `classes`), and neo3x's own (`src/kernel/toolhelp*.cpp`)
-too:
+**What the original answers** (programs `lookups`, `blocks`, `insides`, `stacks`, `notices`, `catches` and `classes`), and neo3x's own
+(`src/kernel/toolhelp*.cpp`, `notices.cpp`, `catchers.cpp`) too:
 
 - ModuleFindName tells small letters from capitals. ModuleFindHandle wants the module's own handle, not that of an instance.
 - For the running task, SS and SP are those of its last switch, or of its start.
@@ -419,6 +419,14 @@ too:
   than the list of all has, and one less than the list of the free ones.
 - MemManInfo tells the numbers of INT 31h 0500h. TimerCount gives the same time twice in Standard mode.
 - neo3x's list has its own blocks, at its own addresses, so only its rules are the same.
+- **Notices** (NotifyRegister): 1 a segment was loaded, 2 one is freed, 3 a library starts, 4 a task starts, 5 it ends (with the exit code),
+  6 a module goes, 8 and 9 a task gets its turn and gives it away, 0Bh a text of OutputDebugString, 0Ch and 0Dh LogError and LogParamError. Only 8
+  and 9 have to be asked for, with the flag 1. A library: 1 for each segment that is loaded, in their order, then 3; at the end its WEP,
+  then 6, and 2 for each segment and once more. A program that starts: 1 as the task that starts it, 9, then as the new one 8 and 4.
+  GlobalFree of other memory is not told, and neither is FatalExit, for which the SDK has 7.
+- **Faults** (InterruptRegister): 0, 1, 3, 6, 0Ch, 0Dh and 0Eh. The function runs in the program that made the fault, on its stack, with all its
+  registers; AX comes from MakeProcInstance's thunk. A fault that a `__GP` table expects is not told. INT 3 of DebugBreak shows a place in KERNEL.
+- **TerminateApp** ends a program at once, also one that waits. Its last notices and signals are those of a normal end, with FFh.
 - **Local heaps:** LocalInfo gives 1 for any memory, with 0 blocks where there is no heap; it counts the last block, which only marks the
   end. The heap has the type 1 if it is USER's and 2 if it is GDI's. In GDI's a block has the type of its object, by the mark in it: 1 pen
   (4F47h), 2 brush, 3 font, 4 palette, 5 bitmap, 6 region, 7 device context. 0FFh is a free one, and all others are 0.

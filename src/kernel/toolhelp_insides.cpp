@@ -229,10 +229,7 @@ uint32_t TaskSetCsIp(Kernel &kernel, uint16_t handle, uint16_t cs, uint16_t ip)
 
 uint16_t TaskSwitch(Kernel &kernel, uint16_t handle, uint32_t place)
 {
-    if (!TaskSetCsIp(kernel, handle, uint16_t(place >> 16), uint16_t(place)))
-        return 0;
-    kernel.YieldTo(handle);
-    return 1;
+    return kernel.GoOnAt(handle, place);
 }
 
 // --- USER's window classes: a list in its own segment

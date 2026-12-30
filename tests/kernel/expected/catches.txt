@@ -1,0 +1,122 @@
+InterruptRegister=0001
+InterruptRegister again=0000
+beyond the segment
+ calls=0001
+ number=000D
+ no handle=0000
+ AX=1111
+ BX=2222
+ CS is ours=0001
+ as our task=0001
+ on our stack=0001
+ its flags=0244
+ stack used=0002
+ AX afterwards=1111
+ IP less that of the instruction=0000
+a selector that does not exist
+ calls=0001
+ number=000D
+ no handle=0000
+ AX=1111
+ BX=2222
+ CS is ours=0001
+ as our task=0001
+ on our stack=0001
+ its flags=0244
+ stack used=0004
+ AX afterwards=1111
+a division by zero
+ calls=0001
+ number=0000
+ no handle=0000
+ AX=1111
+ BX=2222
+ CS is ours=0001
+ as our task=0001
+ on our stack=0001
+ its flags=0244
+ stack used=0002
+ AX afterwards=1111
+INT 1
+ calls=0001
+ number=0001
+ no handle=0000
+ AX=1111
+ BX=2222
+ CS is ours=0001
+ as our task=0001
+ on our stack=0001
+ its flags=0244
+ stack used=0002
+ AX afterwards=1111
+INT 3
+ calls=0001
+ number=0003
+ no handle=0000
+ AX=1111
+ BX=2222
+ CS is ours=0001
+ as our task=0001
+ on our stack=0001
+ its flags=0244
+ stack used=0002
+ AX afterwards=1111
+DebugBreak
+ calls=0001
+ number=0003
+ no handle=0000
+ AX=1111
+ BX=2222
+ CS is ours=0000
+ as our task=0001
+ on our stack=0001
+ its flags=0244
+ stack used=0006
+ AX afterwards=1111
+no instruction
+ calls=0001
+ number=0006
+ no handle=0000
+ AX=1111
+ BX=2222
+ CS is ours=0001
+ as our task=0001
+ on our stack=0001
+ its flags=0244
+ stack used=0002
+ AX afterwards=1111
+INT 60h
+ calls=0000
+lstrlen of a bad pointer
+ calls=0000
+a fault of another program, passed on
+ calls=0001
+ number=000D
+ no handle=0000
+ AX=0000
+ BX=0081
+ CS is ours=0001
+ as our task=0000
+ on our stack=0000
+ its flags=0291
+ stack used=FFFC
+ AX afterwards=0000
+the same, ended by TerminateApp
+ calls=0001
+ number=000D
+ no handle=0000
+ AX=0000
+ BX=0081
+ CS is ours=0001
+ as our task=0000
+ on our stack=0000
+ its flags=0291
+ stack used=FFFC
+ AX afterwards=0000
+programs=0002
+TerminateApp of a waiting program
+ calls=0000
+ programs=0001
+InterruptUnRegister=0001
+InterruptUnRegister again=0000
+end

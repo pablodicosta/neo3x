@@ -103,13 +103,18 @@ void UndefinedFunction(Kernel &kernel)
 void OutputDebugString(Kernel &kernel, uint32_t text)
 {
     std::string message;
+    kernel.Notify(Kernel::Notice::Text, text);
     if (kernel.guest.ReadString(text, message))
         kernel.Report(kernel.ProgramName() + " says: " + message);
 }
 
-// The debugging KERNEL shows these; ours, like the ordinary one, does nothing.
-void LogError(Kernel &, uint16_t, uint32_t) {}
-void LogParamError(Kernel &, uint16_t, uint32_t, uint32_t) {}
+// The debugging KERNEL shows these. Ours, like the ordinary one, only tells who
+// wants to know.
+void LogError(Kernel &kernel, uint16_t error, uint32_t information) { kernel.NotifyError(error, information); }
+void LogParamError(Kernel &kernel, uint16_t error, uint32_t function, uint32_t value)
+{
+    kernel.NotifyBadParameter(error, function, value);
+}
 
 // A function that found a bad argument calls this, with the error in BX. If it
 // is no mere warning (bit 15), the function ends here: it goes on at the

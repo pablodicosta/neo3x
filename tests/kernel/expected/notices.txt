@@ -1,0 +1,156 @@
+NotifyRegister=0001
+NotifyRegister again=0000
+nothing yet
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+LoadLibrary
+ told=0001
+  as our task=0001
+  size=0010
+  no selector=0000
+  segment=0001
+  data=0000
+  instances=0000
+  its name=4C49424F4E45
+ told=0001
+  as our task=0001
+  size=0010
+  no selector=0000
+  segment=0002
+  data=0001
+  instances=0000
+  its name=4C49424F4E45
+ told=0003
+  as our task=0001
+  size=000A
+  the library=0001
+  IP=01A4
+LoadLibrary again
+GetProcAddress
+a function in a segment that was not needed yet
+ told=0001
+  as our task=0001
+  size=0010
+  no selector=0000
+  segment=0003
+  data=0000
+  instances=0000
+  its name=4C49424F4E45
+FreeLibrary
+LIBONE ends=0000
+ in use=0000
+FreeLibrary, the last
+ told=0006
+  as our task=0001
+ told=0002
+  as our task=0001
+  no selector=0000
+ told=0002
+  as our task=0001
+  no selector=0000
+ told=0002
+  as our task=0001
+  no selector=0000
+ told=0002
+  as our task=0001
+  no selector=0000
+WinExec
+ told=0001
+  as our task=0001
+  size=0010
+  no selector=0000
+  segment=0002
+  data=0001
+  instances=0001
+  its name=4E4F54494345
+ told=0004
+  as our task=0000
+  IP less that of the start=0000
+ told=0005
+  as our task=0000
+  data=0037
+ told=0002
+  as our task=0000
+  no selector=0000
+until it ended
+a program that calls FatalExit
+ told=0001
+  as our task=0001
+  size=0010
+  no selector=0000
+  segment=0002
+  data=0001
+  instances=0001
+  its name=4E4F54494345
+ told=0004
+  as our task=0000
+  IP less that of the start=0000
+ told=0005
+  as our task=0000
+  data=00FF
+ told=0002
+  as our task=0000
+  no selector=0000
+GlobalFree
+OutputDebugString
+ told=000B
+  as our task=0001
+  its beginning=612074657874
+LogError
+ told=000C
+  as our task=0001
+  the size and the error=0A0000003412
+  the pointer=0001
+LogParamError
+ told=000D
+  as our task=0001
+  the size and the error=0E0000004523
+  the function=0000
+NotifyUnRegister=0001
+NotifyUnRegister again=0000
+NotifyRegister, with the switches of tasks=0001
+a program came and went
+ told=0001
+  as our task=0001
+  size=0010
+  no selector=0000
+  segment=0002
+  data=0001
+  instances=0001
+  its name=4E4F54494345
+ told=0009
+  as our task=0001
+ told=0008
+  as our task=0000
+ told=0004
+  as our task=0000
+  IP less that of the start=0000
+ told=0005
+  as our task=0000
+  data=0037
+ told=0002
+  as our task=0000
+  no selector=0000
+ told=0008
+  as our task=0001
+NotifyRegister, with errors=0001
+OutputDebugString, LogError and LogParamError
+ told=000B
+  as our task=0001
+  its beginning=612074657874
+ told=000C
+  as our task=0001
+  the size and the error=0A0000003412
+  the pointer=0001
+ told=000D
+  as our task=0001
+  the size and the error=0E0000004523
+  the function=0000
+end

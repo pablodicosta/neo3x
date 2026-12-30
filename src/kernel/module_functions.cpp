@@ -101,7 +101,10 @@ uint32_t StartProgram(Kernel &kernel, const std::string &name, const CommandLine
         kernel.Release(*module);
         return Kernel::DidNotStart;
     }
-    const uint16_t instance = UsageOf(kernel, *module) == 1 ? kernel.InstanceOf(*module) : kernel.NewInstance(*module);
+    const bool first = UsageOf(kernel, *module) == 1;
+    const uint16_t instance = first ? kernel.InstanceOf(*module) : kernel.NewInstance(*module);
+    if (!first && instance)
+        kernel.NotifyLoaded(*module, Load16(kernel.Table(*module) + table::DataSegment));
     Task *task = instance ? kernel.AddTask(*module, instance, tail, show, environment) : nullptr;
     if (!task)
     {

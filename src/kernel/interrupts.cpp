@@ -147,7 +147,7 @@ void Kernel::EnterHandler(uint32_t handler)
 void Kernel::DebugBreak()
 {
     constexpr unsigned Breakpoint = 3;
-    if (!HasHandler(Breakpoint))
+    if (!HasHandler(Breakpoint) && catchers.all.empty())
         return;
     // Its function sees that the interrupt was in KERNEL, and behind it on the
     // stack who called KERNEL.
@@ -159,16 +159,23 @@ void Kernel::DebugBreak()
         r.cs = uint16_t(break_return >> 16);
         r.eip = break_return & 0xffff;
     }
-    EnterHandler(Vector(Breakpoint));
+    Interrupt(Breakpoint);
 }
 
 bool Kernel::Interrupt(unsigned number)
+{
+    constexpr unsigned SingleStep = 1, Breakpoint = 3; // the others that TOOLHELP tells are faults
+    if ((number != SingleStep && number != Breakpoint) || !GiveToCatcher(number, 0, 0))
+        InterruptUncaught(number);
+    return true;
+}
+
+void Kernel::InterruptUncaught(unsigned number)
 {
     if (HasHandler(number))
         EnterHandler(Vector(number));
     else
         DefaultInterrupt(number, guest.cpu.registers);
-    return true;
 }
 
 void Kernel::DefaultInterrupt(unsigned number, Registers &r)
