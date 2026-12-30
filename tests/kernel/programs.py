@@ -18,10 +18,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import w31run  # noqa: E402
 
-PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "resource", "handler", "tasks", "errors",
+PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "resource", "handler", "tasks", "errors",
             "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
-LIBRARIES = ("libone", "libtwo", "libbad", "libmiss", "penwin")
+LIBRARIES = ("libone", "libtwo", "libexp", "libbad", "libmiss", "penwin")
 OTHER_PROGRAMS = ("taskb", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "damages", "unseen")
 # These need the original USER and GDI and ask for pictures: only tests/vmtest_setup.py runs them.
 WITH_WINDOWS = {"draws": ("shapes", "bitmaps", "text", "regions"),

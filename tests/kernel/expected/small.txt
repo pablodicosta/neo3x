@@ -126,6 +126,33 @@ GetAppCompatFlags
 IsWinOldApTask
  removes=0002
  AX=0000
+SwapRecording
+ removes=0002
+ AX=0000
+SwapRecording
+ removes=0002
+ AX=0001
+NetBIOSCall: AX=1111
+ the block=7F000000
+DebugBreak
+ removes=0000
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+DebugBreak
+ removes=0000
+ AX=1111
+ DX=4444
+ BX=2222
+ CX=3333
+ our function was called=0001
+ it returns to our code=0000
+ the place less the one after the call=0000
+INT 3
+ our function was called=0002
+ it returns to our code=0001
+ the place less the one after the call=0000
 GetLPErrMode points to=00
 type at the start=0000
 SetSigHandler=0000

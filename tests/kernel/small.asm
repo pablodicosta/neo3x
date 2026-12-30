@@ -22,6 +22,8 @@ SEGMENT_AGAIN 1
     mov cx, 0x3333
     mov dx, 0x4444
     kernel %1
+%%back:
+    %define ASK_RETURN %%back
     mov [result], ax
     mov ax, sp
     mov sp, [before]
@@ -45,6 +47,21 @@ SEGMENT_AGAIN 1
     mov ax, [es:0x26]
     sub ax, handler
     log " offset less ours", ax
+%endmacro
+
+%macro BREAK_HANDLER 2         ; segment and offset of the function for INT 3
+    mov dx, %2
+    push ds
+    push %1
+    pop ds
+    mov ax, 0x2503
+    int 0x21
+    pop ds
+%endmacro
+%macro SHOW_BREAK 0
+    log " our function was called", word [breaks]
+    log " it returns to our code", word [ours]
+    log " the place less the one after the call", word [difference]
 %endmacro
 
 start:
@@ -76,6 +93,33 @@ start:
     ASK IsSharedSelector
     ASK_LONG GetAppCompatFlags
     ASK IsWinOldApTask
+    ASK SwapRecording
+    ASK SwapRecording, 1
+
+    ; ES:BX is a block for NetBIOS, which is not there.
+    push ds
+    pop es
+    mov bx, netbios_block
+    mov ax, 0x1111
+    kernel NetBIOSCall
+    log "NetBIOSCall: AX", ax
+    logm " the block", ds, netbios_block, 4
+
+    ; A breakpoint: nobody has a function for it, then we do.
+    ASK_KEEPS DebugBreak
+    BREAK_HANDLER cs, break_handler
+    mov word [place], after_break
+    mov word [frame], 6             ; behind IP, CS and flags
+    ASK_KEEPS DebugBreak
+    after_break equ ASK_RETURN
+    SHOW_BREAK
+
+    note "INT 3"
+    mov word [place], after_int
+    mov word [frame], 0
+    int3
+after_int:
+    SHOW_BREAK
 
     ; A byte that is 1 while a disk error is shown
     kernel GetLPErrMode
@@ -125,6 +169,26 @@ start:
 handler:
     retf
 
+break_handler:                  ; IP, CS, flags; behind them where KERNEL returns to
+    push bp
+    mov bp, sp
+    pusha
+    push ds
+    MOV_SEGMENT ax, 2
+    mov ds, ax
+    inc word [breaks]
+    mov ax, cs
+    cmp ax, [bp + 4]
+    sete byte [ours]
+    mov si, [frame]
+    mov ax, [bp + si + 2]
+    sub ax, [place]
+    mov [difference], ax
+    pop ds
+    popa
+    pop bp
+    iret
+
 SEGMENT_AGAIN 2
 task: dw 0
 code: dw 0
@@ -135,4 +199,12 @@ memory: dw 0
 owner: dw 0
 old_type: dw 0
 old_handler: dw 0, 0
+breaks: dw 0
+ours: dw 0
+place: dw 0
+frame: dw 0
+difference: dw 0
+netbios_block:
+    db 0x7f                     ; a command that does not exist
+    times 63 db 0
 MODULE_END

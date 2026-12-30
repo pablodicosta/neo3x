@@ -48,6 +48,8 @@ uint16_t LocalNotifyDefault(Kernel &kernel, uint16_t message, uint16_t, uint16_t
 
 void FaultReturn(Kernel &kernel) { kernel.ReturnFromFault(); }
 
+void BreakReturn(Kernel &) {}
+
 } // namespace
 
 Kernel::Kernel(std::filesystem::path drive_c)
@@ -164,6 +166,7 @@ bool Kernel::AddKernelModule(std::string &error)
     }
     functions.Add(0, "LocalNotifyDefault", LocalNotifyDefault);
     functions.Add(0, "FaultReturn", FaultReturn);
+    functions.Add(0, "BreakReturn", BreakReturn);
     AddAtomFunctions(functions);
     AddFileFunctions(functions);
     AddMemoryFunctions(functions);
@@ -218,6 +221,7 @@ bool Kernel::AddKernelModule(std::string &error)
     for (unsigned number = 0; number < default_fault_handlers.size(); ++number)
         fault_handlers[number] = default_fault_handlers[number] = FarPointer(code, first_fault + number * Guest::StubSize);
     fault_return = FarPointer(code, built.internal.at("FaultReturn"));
+    break_return = FarPointer(code, built.internal.at("BreakReturn"));
     return true;
 }
 

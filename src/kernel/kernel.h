@@ -207,6 +207,8 @@ class Kernel
     // One use less; unloads what nobody uses any more.
     void Release(Module &module);
     bool LoadSegment(Module &module, unsigned number);
+    // What LoadSegment does to exported functions, once more: PatchCodeHandle
+    void PatchCode(uint16_t handle);
     // The code touched a segment that is not in memory: loads it, or returns false.
     bool SegmentMissing(uint16_t selector);
     uint16_t NewInstance(Module &module);
@@ -255,6 +257,8 @@ class Kernel
     uint32_t Vector(unsigned number) const;
     bool HasHandler(unsigned number) const { return Vector(number) != default_vectors[number]; }
     void SetVector(unsigned number, uint32_t handler);
+    // INT 3 in KERNEL, on behalf of the function's caller
+    void DebugBreak();
     // KERNEL's own answer to an interrupt nobody took over
     void DefaultInterrupt(unsigned number, Registers &registers);
     void DpmiCall(Registers &registers);
@@ -355,6 +359,7 @@ class Kernel
     uint16_t data_selector = 0; // KERNEL's own data segment
     uint16_t bios_selector = 0; // of the BIOS data at 0040:0000
     uint32_t default_local_notify = 0, default_signal_handler = 0;
+    uint32_t break_return = 0; // where INT 3 of DebugBreak goes on: it returns to the caller
     std::array<uint32_t, 256> vectors = {};
     std::array<uint32_t, 256> default_vectors = {};
     // Functions for the processor's faults (INT 31h 0203h), and KERNEL's own

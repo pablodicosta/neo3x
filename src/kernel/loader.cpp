@@ -526,8 +526,9 @@ bool Kernel::Relocate(Module &module, unsigned number, uint8_t *data, uint32_t s
     return true;
 }
 
-// Exported functions begin by loading their data segment from AX. In a library
-// that is always the library's own; a program's comes from MakeProcInstance.
+// Exported functions begin by loading their data segment from AX. Which one that
+// is depends on the export: the module's own; in a program otherwise the one
+// that MakeProcInstance put there, and in a library that of the caller.
 void Kernel::PatchPrologues(const Module &module, unsigned number, uint8_t *data, uint32_t size)
 {
     static constexpr uint8_t prologues[][3] = {{0x8c, 0xd8, 0x90}, {0x1e, 0x58, 0x90}}; // MOV AX,DS / PUSH DS, POP AX
@@ -535,19 +536,29 @@ void Kernel::PatchPrologues(const Module &module, unsigned number, uint8_t *data
         return;
     for (const Module::Entry &entry : module.entries)
     {
-        if (entry.segment != number || !(entry.flags & 1) || entry.offset + 3u > size)
+        if (entry.segment != number || !entry.flags || entry.offset + 3u > size)
             continue;
         uint8_t *const code = data + entry.offset;
         if (std::memcmp(code, prologues[0], 3) != 0 && std::memcmp(code, prologues[1], 3) != 0)
             continue;
-        if (module.library)
+        if (entry.flags & Module::Entry::OwnData)
         {
-            code[0] = 0xb8;
+            code[0] = 0xb8; // MOV AX, number
             Store16(code + 1, InstanceOf(module) | 1);
         }
+        else if (module.library)
+            std::memcpy(code, prologues[0], 3);
         else
-            std::memset(code, 0x90, 3);
+            std::memset(code, 0x90, 3); // NOP
     }
+}
+
+void Kernel::PatchCode(uint16_t handle)
+{
+    const GlobalHeap::Block *const block = heap.Find(handle);
+    const Module *const module = block && block->code && block->size ? ModuleOf(block->selector) : nullptr;
+    if (module)
+        PatchPrologues(*module, SegmentNumber(*module, block->selector), heap.Data(*block), block->size);
 }
 
 bool Kernel::LoadSegment(Module &module, unsigned number)

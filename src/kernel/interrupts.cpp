@@ -148,6 +148,24 @@ void Kernel::EnterHandler(uint32_t handler)
     r.eip = handler & 0xffff;
 }
 
+void Kernel::DebugBreak()
+{
+    constexpr unsigned Breakpoint = 3;
+    if (!HasHandler(Breakpoint))
+        return;
+    // Its function sees that the interrupt was in KERNEL, and behind it on the
+    // stack who called KERNEL.
+    Registers &r = guest.cpu.registers;
+    if (uint8_t *const stack = guest.At(FarPointer(r.ss, uint16_t(r.sp() - 4)), 4))
+    {
+        Store32(stack, FarPointer(r.cs, r.ip()));
+        Registers::Low(r.esp, uint16_t(r.sp() - 4));
+        r.cs = uint16_t(break_return >> 16);
+        r.eip = break_return & 0xffff;
+    }
+    EnterHandler(Vector(Breakpoint));
+}
+
 bool Kernel::Interrupt(unsigned number)
 {
     if (HasHandler(number))

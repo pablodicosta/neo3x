@@ -93,12 +93,14 @@
 %define KERNEL_ValidateCodeSegments 100
 %define KERNEL_NoHookDOSCall 101
 %define KERNEL_DOS3Call 102
+%define KERNEL_NetBIOSCall 103
 %define KERNEL_GetCodeInfo 104
 %define KERNEL_GetExeVersion 105
 %define KERNEL_SetSwapAreaSize 106
 %define KERNEL_SetErrorMode 107
 %define KERNEL_SwitchStackTo 108
 %define KERNEL_SwitchStackBack 109
+%define KERNEL_PatchCodeHandle 110
 %define KERNEL_GlobalWire 111
 %define KERNEL_GlobalUnWire 112
 %define KERNEL_CONST_AHSHIFT 113
@@ -174,6 +176,8 @@
 %define KERNEL_SetHandleCount 199
 %define KERNEL_ValidateFreeSpaces 200
 %define KERNEL_ReplaceInst 201
+%define KERNEL_DebugBreak 203
+%define KERNEL_SwapRecording 204
 %define KERNEL_AllocSelectorArray 206
 %define KERNEL_IsDBCSLeadByte 207
 %define KERNEL_LocalHandleDelta 310

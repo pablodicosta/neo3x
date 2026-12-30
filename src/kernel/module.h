@@ -36,7 +36,8 @@ struct Module
     struct Entry
     {
         uint8_t segment = 0; // 0: no such entry
-        uint8_t flags = 0;   // 1 exported, 2 uses the module's own data segment
+        uint8_t flags = 0;   // 1 exported, and:
+        static constexpr uint8_t OwnData = 2; // it uses the module's own data segment
         uint16_t offset = 0;
     };
 

@@ -62,6 +62,18 @@ uint16_t SetHandleCount(Kernel &kernel, uint16_t count)
 void Dos3Call(Kernel &kernel) { kernel.DosCall(Caller(kernel)); }
 void NoHookDosCall(Kernel &kernel) { kernel.DosCall(Caller(kernel), false); }
 
+// The program's block for NetBIOS is at ES:BX. Without a network nobody looks at it.
+void NetBiosCall(Kernel &kernel)
+{
+    constexpr unsigned NetBios = 0x5c;
+    kernel.Interrupt(NetBios);
+}
+
+void DebugBreak(Kernel &kernel) { kernel.DebugBreak(); }
+
+// Only did something in real mode.
+uint16_t SwapRecording(Kernel &, uint16_t start) { return start; }
+
 // --- Errors
 
 void FatalExit(Kernel &kernel, uint16_t code)
@@ -156,6 +168,7 @@ void AddSystemFunctions(Exports &table)
     table.Add(100, "VALIDATECODESEGMENTS", Nothing);
     table.Add(101, "NOHOOKDOSCALL", NoHookDosCall);
     table.Add(102, "DOS3CALL", Dos3Call);
+    table.Add(103, "NETBIOSCALL", NetBiosCall);
     table.Add(115, "OUTPUTDEBUGSTRING", OutputDebugString);
     table.Add(120, "UNDEFDYNLINK", UndefinedFunction);
     table.Add(124, "ENABLEKERNEL", Nothing);
@@ -173,6 +186,8 @@ void AddSystemFunctions(Exports &table)
     table.Add(199, "SETHANDLECOUNT", SetHandleCount);
     table.Add(200, "VALIDATEFREESPACES", Nothing);
     table.Add(201, "REPLACEINST", NothingLongWord);
+    table.Add(203, "DEBUGBREAK", DebugBreak);
+    table.Add(204, "SWAPRECORDING", SwapRecording);
     table.Add(319, "FLUSHCACHEDFILEHANDLE", NothingWord);
     table.Add(323, "ISROMMODULE", NoLongWord);
     table.Add(324, "LOGERROR", LogError);

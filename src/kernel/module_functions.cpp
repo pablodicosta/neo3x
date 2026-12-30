@@ -270,6 +270,12 @@ CodeSegment FindCode(const Kernel &kernel, uint32_t function)
     return {};
 }
 
+uint32_t PatchCodeHandle(Kernel &kernel, uint16_t handle)
+{
+    kernel.PatchCode(handle);
+    return FarPointer(handle, handle);
+}
+
 // The selector in DX, the handle in AX; loads the segment.
 uint32_t GetCodeHandle(Kernel &kernel, uint32_t function)
 {
@@ -317,6 +323,7 @@ void AddModuleFunctions(Exports &table)
     table.Add(95, "LOADLIBRARY", LoadLibrary);
     table.Add(96, "FREELIBRARY", FreeLibrary);
     table.AddAlsoInCx(104, "GETCODEINFO", GetCodeInfo);
+    table.Add(110, "PATCHCODEHANDLE", PatchCodeHandle);
     table.Add(105, "GETEXEVERSION", GetExeVersion);
     table.AddAlsoInCx(133, "GETEXEPTR", GetExePtr);
     table.Add(166, "WINEXEC", WinExec);

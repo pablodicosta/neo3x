@@ -1,0 +1,23 @@
+PUSH DS, flags 1=90
+PUSH DS, flags 2=B8
+ its number less the data segment=0000
+PUSH DS, flags 3=B8
+ its number less the data segment=0000
+MOV AX, flags 1=90
+MOV AX, flags 3=B8
+ its number less the data segment=0000
+not exported=1E
+PatchCodeHandle: DX less AX=0000
+PUSH DS, flags 1=90
+PUSH DS, flags 3=B8
+ its number less the data segment=0000
+not exported=1E
+the library's next=8C
+the library's next=B8
+ its number less the data segment=0000
+the library's next=B8
+ its number less the data segment=0000
+the library's next=8C
+the library's next=B8
+ its number less the data segment=0000
+end

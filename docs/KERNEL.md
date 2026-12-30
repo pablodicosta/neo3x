@@ -396,6 +396,23 @@ GlobalMasterHandle. The first two are layouts neo3x keeps; the heap is not. Of t
 programs of Windows 3.1 only Dr. Watson and Object Packager use it. neo3x gets its
 own in phase 2 (docs/PLAN.md).
 
+What its 34 functions do is published: the SDK has the functions, the structures and the callbacks *(PR)*, and
+chapter 10 of UW says where the original takes each value from. Nothing had to be disassembled.
+
+- **Every structure** begins with its size, and another size gives 0; so does a null pointer *(tested for ClassFirst)*.
+- **A handle or a selector** will do in most places: GlobalHandleToSel only sets bit 0 (UW 626).
+- **Notifications** (NotifyRegister) and **faults** (InterruptRegister): one function for each task, and task 0 is the current one. The
+  first that was registered is asked first, and it can keep the event from the others. A function for faults runs as the task that made the
+  fault (UW 627 to 634). What lies on its stack is in PR 2, page 536.
+- **MemManInfo** is INT 31h 0500h, with the page size always 1000h. In Standard mode only the largest free block means anything (UW 630, PR 3).
+- **StackTraceFirst** finds a waiting task's registers behind the SS:SP of its task database: BP at 10h, IP at 12h, CS at 14h (UW 635).
+
+**Window classes.** USER keeps them in a list in its own data segment. TOOLHELP gets the first with USER's
+UserSeeUserDo.216 (5, 0, 0, 0), which UW and WI both describe; it returns the address in AX. Of the structure (UW 403, WI 302), ClassFirst and
+ClassNext give 00h, the next one, 0 at the end; 04h, the name, as an atom of USER's; and 14h, the module that registered it. At 02h are the
+letters `NK`. The newest class comes first. The program `classes` finds all of that on the original, for each of the 14 classes that are
+there when a program is the shell.
+
 ## What KRNL386 answers, measured
 
 The test programs in `tests/kernel` ran on the original in Standard mode; what each wrote is in
@@ -503,6 +520,20 @@ modules it imports, by handle.
 A thunk is 8 bytes that belong to no module: `MOV AX, data segment` and `JMP FAR function`. GetCodeInfo and GetCodeHandle
 look through it, but only at the address where it starts, and answer for the function. GetExePtr of its selector is 0. USER's
 SetWindowsHook needs that to find the module of a hook (program `modules`).
+
+### The beginning of exported functions
+
+An exported function begins with `PUSH DS`, `POP AX`, `NOP` or with `MOV AX, DS`, `NOP`. When its segment is loaded, KERNEL puts there what
+its export's flags ask for (program `exported`):
+
+- 2, the module's own data segment: `MOV AX, number`, in libraries and in programs, also without 1.
+- 1 alone: three `NOP` in a program, where AX comes from MakeProcInstance's thunk; `MOV AX, DS` in a library.
+- PatchCodeHandle.110 does it again for one segment. Functions that are not exported stay as they are.
+
+### DebugBreak
+
+The function for INT 3 finds IP, CS and flags of a place in KERNEL on its stack, and behind them the address DebugBreak returns to, after
+its call (program `small`). neo3x does the same, so that a debugger finds the caller.
 
 ### Resources that come with the module
 
@@ -624,7 +655,9 @@ All keep BX, CX and DX unless the table says so.
 | GetFreeMemInfo.316 | 0 | DX:AX = -1 |
 | GetCurPID.157, which SHELL calls with 5 and 0 | 4 | DX:AX = 0 |
 | SetSwapAreaSize.106 | 2 | DX:AX = the request |
-| SwapRecording.204 | 2 | |
+| SwapRecording.204 | 2 | AX = the request |
+| NetBIOSCall.103, which is INT 5Ch | 0 | all kept, without a network |
+| DebugBreak.203, which is INT 3 | 0 | all kept; without a function for INT 3 nothing happens |
 | GetLpErrMode.99 | 0 | the address of a byte that is 0 |
 | SetSigHandler.140 | 16 | 0; sets 24h and 26h of the task database, and gives the old ones; a handler of 0 puts KERNEL's back |
 
@@ -658,8 +691,10 @@ called. neo3x (`src/kernel/windows.cpp`) does the same:
 - What a program gets back from an empty drive, with and without SetErrorMode(1); it needs a drive A: first.
 - GlobalNotify and discarding were compared by request (GlobalDiscard, GlobalCompact), not with a memory that is really
   full: the reference VM has less of it than neo3x. neo3x's own order of discarding has a test (`global_heap_full`).
-- Not in neo3x, because no module of the installation imports them: 26, 53, 94, 103, 110, 116, 125, 141, 160,
-  203, 204, 311, 314, 318, 328, 329, 332, 341, 343.
+- Not in neo3x, because no module of the installation and no program that we looked at imports them: 26, 53, 94, 116, 125, 141, 160,
+  311, 314, 318, 328, 329, 332, 341, 343.
+- **Programs that load themselves** (0800h in the flags of the NE header; PR 1, chapter 24) are still to come in M7. Until then neo3x
+  loads them like all others, which cannot work: Windows itself only loads their first segment, and that one loads the rest.
 
 A difference with the books to keep in mind: the pseudocode in WI is of the debug and
 retail KRNL386 together, for Enhanced mode too; neo3x needs the retail one in Standard mode.
@@ -694,6 +729,8 @@ retail KRNL386 together, for Enhanced mode too; neo3x needs the retail one in St
 - Wine, `dlls/krnl386.exe16/error.c`: K327.
 - Our own measurements of 2026-12-29: `tools/w31probe.py run`, Windows 3.1
   (3.10.103) in Standard mode, QEMU 11.1.1.
+- *(PR)* Microsoft, *Windows 3.1 Programmer's Reference* (1992), volumes 1 to 3; with the number of the volume. It and both books below
+  are also in the archive of bitsavers.org.
 - *(UW)* Schulman, Maxey and Pietrek, *Undocumented Windows* (Addison-Wesley, 1992),
   chapter 5, KERNEL. The numbers are its pages.
 - *(WI)* Matt Pietrek, *Windows Internals* (Addison-Wesley, 1993): chapters 1 (start),
