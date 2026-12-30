@@ -306,7 +306,8 @@ returns at once for others.
 | LoadLibrary of a file that is not there; a program or library that needs one | File Error | "Cannot find NAME.DLL", without the folder | Close |
 
 - **neo3x adds one box:** a program that ends while it is starting has no queue yet, so USER answers 0 and shows nothing. The program
-  that started it, mostly Program Manager, then shows "NAME ended while it was starting." and the text.
+  that started it, mostly Program Manager, then shows "NAME ended while it was starting." and the text. The box takes three lines and
+  does not wrap long ones: if the text itself has more than one, that sentence is the title. (Of a fault's text, "Choose close..." is never seen.)
 - **While a module named DRWATSON is loaded, the first of these boxes, with "Ignore", does not come.** Dr. Watson shows one like it himself, before
   KERNEL hears of the fault. Any program with that name has this effect.
 - SSSS is the number of the segment. Fault 12 is "a Stack Fault", 6 "an Illegal Instruction". The name for a segment that cannot be loaded, "a

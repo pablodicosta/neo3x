@@ -140,6 +140,18 @@ class ProgramsOnNeo3x(unittest.TestCase):
                                  ("UNSEEN", r"FAULTY ended while it was starting.\0A\0ACall to Undefined Dynalink",
                                   "Application Error")], written + said)
 
+    def test_such_an_error_has_the_whole_box_for_its_text(self):
+        """USER's box has three lines. Of a fault's text the original, too, cuts off the last one."""
+        machine = self.machine("boxes")
+        written, said = programs.run(machine, machine / "drive_c/WINDOWS/UNSEEN.EXE")
+        boxes = re.findall(r" while in=UNSEEN\n(?: argument=\w+\n){3} text=(.*)\n title=(.*)\n", written.split("started")[1])
+        shown = {title: text for text, title in boxes if title.endswith(" ended while it was starting")}
+        self.assertEqual(sorted(title.split()[0] for title in shown), ["FAULTY", "UNSEEN"], written + said)
+        self.assertRegex(shown["FAULTY ended while it was starting"],
+                         r"^FAULTY caused a General Protection Fault in\\0Amodule FAULTY\.EXE at 0001:[0-9A-F]{4}\."
+                         r"\\0A\\0AChoose close\. FAULTY will close\.$")
+        self.assertEqual(shown["UNSEEN ended while it was starting"], r"one\0Atwo\0Athree")
+
     def test_a_program_that_writes_over_kernels_data(self):
         """The lists in its segment lead nowhere then: KERNEL ends its search, and says what it found."""
         machine = self.machine("start")

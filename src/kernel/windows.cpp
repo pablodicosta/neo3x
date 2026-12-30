@@ -169,8 +169,15 @@ bool Kernel::ShowErrorBox(const Registers &entry, const std::string &text, const
 
 void Kernel::ShowErrorOf(uint16_t ended_task)
 {
-    if (const auto error = std::exchange(unshown_error, {}); error.task == ended_task)
-        ShowErrorBox(guest.cpu.registers, error.program + " ended while it was starting.\n\n" + error.text, ErrorTitle);
+    const auto error = std::exchange(unshown_error, {});
+    if (error.task != ended_task)
+        return;
+    // USER's box shows three lines of text, and nothing of a fourth.
+    const std::string what = error.program + " ended while it was starting";
+    if (error.text.find('\n') == std::string::npos)
+        ShowErrorBox(guest.cpu.registers, what + ".\n\n" + error.text, ErrorTitle);
+    else
+        ShowErrorBox(guest.cpu.registers, error.text, what);
 }
 
 bool Kernel::ErrorModeHas(uint16_t flag) const { return current && Load16(Database(*current) + tdb::ErrorMode) & flag; }
