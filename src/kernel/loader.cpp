@@ -664,8 +664,10 @@ std::vector<std::string> Kernel::SearchFolders() const
 
 std::vector<uint8_t> Kernel::ModuleFile(const std::string &path) const
 {
-    const auto replaced = replaced_files.find(path);
-    return replaced == replaced_files.end() ? dos.files.Contents(path) : replaced->second;
+    for (const std::string &one : {path, path.substr(path.rfind('\\') + 1)})
+        if (const auto replaced = replaced_files.find(one); replaced != replaced_files.end())
+            return replaced->second;
+    return dos.files.Contents(path);
 }
 
 // A module and what it imports, not yet connected.

@@ -333,6 +333,14 @@ uint16_t DirectResAlloc(Kernel &kernel, uint16_t handle, uint16_t, uint16_t size
 
 } // namespace
 
+uint16_t Kernel::ResourceType(uint16_t handle) const
+{
+    constexpr unsigned IsNumber = 0x8000;
+    const Resource resource = FindMemory(*this, handle);
+    const unsigned name = resource.offset ? Load16(Table(*resource.module) + resource.type + TypeName) : 0u;
+    return uint16_t(name & IsNumber ? name & ~IsNumber : 0u);
+}
+
 void Kernel::LoadPreloadedResources(Module &module)
 {
     std::vector<Resource> wanted;

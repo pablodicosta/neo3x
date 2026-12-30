@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import w31run  # noqa: E402
 
 PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "resource", "handler", "tasks", "errors",
-            "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves",
+            "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libexp", "libbad", "libmiss", "penwin")
 OTHER_PROGRAMS = ("taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "damages", "unseen")
@@ -93,7 +93,7 @@ def make_machine(folder, program, files):
     windows = pathlib.Path(folder) / "drive_c/WINDOWS"
     (windows / "SYSTEM").mkdir(parents=True)
     (windows / "TEMP").mkdir()
-    for name in ("GDI.EXE", "TIMER.DRV"):  # looked for, never read
+    for name in ("GDI.EXE", "TIMER.DRV", "TOOLHELP.DLL"):  # looked for, never read
         (windows / "SYSTEM" / name).write_bytes(b"")
     boot = "".join(f"{key}={module.lower()}.fon\n" for key, module in FONTS.items())
     (windows / "SYSTEM.INI").write_text(f"[boot]\n{boot}", newline="\r\n")

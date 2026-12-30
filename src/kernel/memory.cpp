@@ -147,8 +147,10 @@ uint16_t GlobalUnWire(Kernel &kernel, uint16_t handle)
     return block && block->locks ? uint16_t(0) : uint16_t(0xffff);
 }
 
+// They also count as GlobalFix and GlobalUnfix.
 uint16_t GlobalPageLock(Kernel &kernel, uint16_t handle)
 {
+    GlobalFix(kernel, handle);
     GlobalHeap::Block *block = kernel.heap.Find(handle);
     return block ? ++block->page_locks : uint16_t(0);
 }
@@ -156,7 +158,10 @@ uint16_t GlobalPageLock(Kernel &kernel, uint16_t handle)
 uint16_t GlobalPageUnlock(Kernel &kernel, uint16_t handle)
 {
     GlobalHeap::Block *block = kernel.heap.Find(handle);
-    return block && block->page_locks ? --block->page_locks : uint16_t(0);
+    if (!block || !block->page_locks)
+        return 0;
+    GlobalUnfix(kernel, handle);
+    return --block->page_locks;
 }
 
 uint32_t GlobalCompact(Kernel &kernel, uint32_t wanted)

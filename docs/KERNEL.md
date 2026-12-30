@@ -407,6 +407,19 @@ chapter 10 of UW says where the original takes each value from. Nothing had to b
 - **MemManInfo** is INT 31h 0500h, with the page size always 1000h. In Standard mode only the largest free block means anything (UW 630, PR 3).
 - **StackTraceFirst** finds a waiting task's registers behind the SS:SP of its task database: BP at 10h, IP at 12h, CS at 14h (UW 635).
 
+**What the original answers** (programs `lookups` and `blocks`), and neo3x's own (`src/kernel/toolhelp.cpp`) too:
+
+- ModuleFindName tells small letters from capitals. ModuleFindHandle wants the module's own handle, not that of an instance.
+- For the running task, SS and SP are those of its last switch, or of its start.
+- **A block that belongs to a program** has its task as the owner, not the PSP, and the flag 100h. The other flags are the high byte of
+  GlobalFlags: 4 for the data segment, 8 for discardable code.
+- A block that was thrown out, or a segment that was not needed yet, is not found.
+- **The list of all blocks** ends with one of the type 9, where the heap ends; so does the list of the free ones. GlobalInfo counts one more
+  than the list of all has, and one less than the list of the free ones.
+- MemManInfo tells the numbers of INT 31h 0500h. TimerCount gives the same time twice in Standard mode.
+- neo3x's list has its own blocks, at its own addresses, so only its rules are the same.
+- A program may bring its own copy of the file: wherever a TOOLHELP.DLL is, neo3x's is loaded in its place.
+
 **Window classes.** USER keeps them in a list in its own data segment. TOOLHELP gets the first with USER's
 UserSeeUserDo.216 (5, 0, 0, 0), which UW and WI both describe; it returns the address in AX. Of the structure (UW 403, WI 302), ClassFirst and
 ClassNext give 00h, the next one, 0 at the end; 04h, the name, as an atom of USER's; and 14h, the module that registered it. At 02h are the
@@ -468,8 +481,8 @@ modules it imports, by handle.
 - Sizes are rounded up to 32 bytes; above 1 MB, to 4 KB, because a limit counts in pages from there.
 - The handle of a movable block is its selector minus 1. GMEM_FIXED in a program gives a movable handle all
   the same; in a library, a fixed one.
-- The lock count (low byte of GlobalFlags) counts GlobalLock only for discardable blocks. GlobalFix and GlobalWire
-  count for all.
+- The lock count (low byte of GlobalFlags) counts GlobalLock only for discardable blocks. GlobalFix, GlobalWire and
+  GlobalPageLock count for all.
 - A block of more than 64 KB has a selector for every 64 KB, 8 apart. Each reaches to the block's end.
   GlobalSize knows only the first.
 - A discarded block keeps its selector, not present: rights 73h (code 7Bh), flags 4100h (code 4900h).

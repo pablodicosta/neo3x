@@ -42,6 +42,16 @@ constexpr unsigned LengthFor(unsigned size, unsigned header) { return std::max(S
 
 } // namespace
 
+bool HasLocalHeap(const Kernel &kernel, uint16_t selector)
+{
+    const auto word = [&](unsigned at) {
+        const uint8_t *const place = kernel.guest.At(FarPointer(selector, uint16_t(at)), 2);
+        return place ? Load16(place) : uint16_t(0);
+    };
+    const uint16_t info = word(HeapWord);
+    return info && word(info + Mark) == HeapMark;
+}
+
 LocalHeap::LocalHeap(Kernel &owner, uint16_t data_segment) : kernel(owner), selector(data_segment)
 {
     Refresh();

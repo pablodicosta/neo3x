@@ -145,5 +145,6 @@ void AddDisplayDriver(Exports &table);
 void AddSoundDriver(Exports &table);
 void AddCommDriver(Exports &table);
 void AddTimerDriver(Exports &table);
+uint32_t Milliseconds(); // since the start, as TIMER tells them
 
 } // namespace neo3x

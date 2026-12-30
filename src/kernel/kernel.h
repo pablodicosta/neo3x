@@ -156,8 +156,15 @@ class Kernel
     // --- what KERNEL calls in USER (windows.cpp). Each does nothing while USER
     // has not started.
 
-    // The percentage of USER's and GDI's memory that is free
-    unsigned FreeResources();
+    // The percentage of USER's and GDI's memory that is free: of the fuller one,
+    // or of one of them
+    enum ResourceHeap : uint16_t
+    {
+        OfBoth,
+        OfGdi,
+        OfUser,
+    };
+    unsigned FreeResources(ResourceHeap heap_of = OfBoth);
     // A library was loaded (before its start function runs), or goes.
     enum LibrarySignal : uint16_t
     {
@@ -248,6 +255,8 @@ class Kernel
     // --- resources (resource.cpp)
 
     void LoadPreloadedResources(Module &module);
+    // Of the resource in this block, as a number; 0 if it is none, or has a name
+    uint16_t ResourceType(uint16_t handle) const;
     uint32_t default_resource_handler = 0;
 
     // --- interrupts (interrupts.cpp)
@@ -279,7 +288,8 @@ class Kernel
     // Makes a module of C++ functions, in place of a file. With `resources` it
     // has those of the file. False if there is no memory.
     bool AddBuiltIn(const std::string &name, const std::string &path, bool resources, void (*add)(Exports &));
-    // The same for a module that Windows loads later: it gets this one then.
+    // The same for a module that Windows loads later: it gets this one then. The
+    // path of the file, or only its name, for wherever a program has it
     void ReplaceFile(const std::string &name, const std::string &path, void (*add)(Exports &));
 
   private:
@@ -291,7 +301,7 @@ class Kernel
     BuiltInModule MakeBuiltIn(const std::string &name, void (*add)(Exports &));
     // From the disk, or neo3x's own in its place
     std::vector<uint8_t> ModuleFile(const std::string &path) const;
-    std::map<std::string, std::vector<uint8_t>> replaced_files; // by path
+    std::map<std::string, std::vector<uint8_t>> replaced_files; // by path or name
     bool StartWindows(std::string &error);
     bool BecomeTask();
     Task *StartShell(const std::string &program, std::string &error);

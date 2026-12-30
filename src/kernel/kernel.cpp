@@ -276,6 +276,7 @@ bool Kernel::SetUp(std::string &error)
         entry.ds = entry.es = entry.ss;
         return uint16_t(CallGuest(function, entry, {block.Handle()})) != 0;
     };
+    ReplaceFile("TOOLHELP", "TOOLHELP.DLL", AddToolhelp);
     return drivers->Start(error);
 }
 

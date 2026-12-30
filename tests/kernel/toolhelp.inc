@@ -37,12 +37,46 @@ MODULE_REFERENCE TOOLHELP, 'TOOLHELP'
 %define TOOLHELP_TaskSetCSIP 81
 %define TOOLHELP_TaskGetCSIP 82
 %define TOOLHELP_TaskSwitch 83
-CLASSENTRY_SIZE  equ 0x108      ; size, owner (4), name (6), next (106h)
-MODULEENTRY_SIZE equ 0x114      ; size, name (4), handle (0Eh), usage (10h), path (12h), next (112h)
-SYSHEAPINFO_SIZE equ 12         ; size, free in USER (4) and GDI (6), their segments (8, 0Ah)
+; Each structure begins with its size, a double word.
+CLASSENTRY_SIZE  equ 0x108      ; owner (4), name (6), next (106h)
+MODULEENTRY_SIZE equ 0x114      ; name (4), handle (0Eh), usage (10h), path (12h), next (112h)
+TASKENTRY_SIZE   equ 0x28       ; task (4), parent (6), instance (8), module (0Ah), SS (0Ch), SP (0Eh), the stack's top (10h),
+                                ; minimum (12h) and bottom (14h), events (16h), queue (18h), name (1Ah), PSP (24h), next (26h)
+GLOBALENTRY_SIZE equ 0x24       ; address (4), size (8), handle (0Ch), locks (0Eh), page locks (10h), flags (12h), has a local
+                                ; heap (14h), owner (16h), type (18h), data (1Ah), next (1Ch), next of its kind (20h)
+GLOBALINFO_SIZE  equ 0x0a       ; blocks (4), free (6), that can be thrown out (8)
+SYSHEAPINFO_SIZE equ 0x0c       ; free in USER (4) and GDI (6), their segments (8, 0Ah)
+MEMMANINFO_SIZE  equ 0x2a       ; nine numbers, the size of a page (28h)
+TIMERINFO_SIZE   equ 0x0c       ; milliseconds since the start (4), of this machine (8)
 %macro toolhelp 1
     CALL_WITH TOOLHELP, TOOLHELP_%1
 %endmacro
 %macro toolhelp 2-*
     CALL_WITH TOOLHELP, TOOLHELP_%1, %{2:-1}
+%endmacro
+; What the programs for it share
+%macro SIZE 2                   ; structure, its size
+    mov word [%1], %2
+    mov word [%1 + 2], 0
+%endmacro
+%macro IS_ZERO 2                ; title, word
+    push ax
+    mov ax, %2
+    test ax, ax
+    setz al
+    mov ah, 0
+    log %1, ax
+    pop ax
+%endmacro
+%macro SAME 3                   ; title, two words: 1 if they are the same
+    push ax
+    push dx
+    mov ax, %2
+    mov dx, %3
+    cmp ax, dx
+    sete al
+    mov ah, 0
+    log %1, ax
+    pop dx
+    pop ax
 %endmacro

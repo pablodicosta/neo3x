@@ -131,7 +131,7 @@ uint16_t Kernel::CallUser(unsigned ordinal, std::initializer_list<uint16_t> argu
     return function ? uint16_t(CallGuest(function, guest.cpu.registers, arguments)) : otherwise;
 }
 
-unsigned Kernel::FreeResources() { return CallUser(GetFreeSystemResources, {0}, 100); }
+unsigned Kernel::FreeResources(ResourceHeap heap_of) { return CallUser(GetFreeSystemResources, {heap_of}, 100); }
 
 void Kernel::TellUser(const Module &library, LibrarySignal signal)
 {

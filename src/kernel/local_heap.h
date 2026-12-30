@@ -109,4 +109,7 @@ class LocalHeap
     unsigned first_block = 0, last_block = 0;
 };
 
+// Whether KERNEL made a local heap in this segment
+bool HasLocalHeap(const Kernel &kernel, uint16_t selector);
+
 } // namespace neo3x

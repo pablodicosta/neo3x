@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <vector>
 #include "cpu/guest.h"
 
 namespace neo3x
@@ -69,6 +70,14 @@ class GlobalHeap
     // Throws out every unlocked discardable block that is not code.
     void DiscardData();
     uint32_t LargestFree() const;
+    // All of it in the order of the addresses: blocks, free places, and the end
+    // of the heap, which has neither a block nor a size
+    struct Piece
+    {
+        uint32_t address = 0, size = 0;
+        const Block *block = nullptr;
+    };
+    std::vector<Piece> Pieces() const;
     uint32_t TotalFree() const;
     void Touch(Block &block) { block.used = ++clock; }
     void MakeOldest(Block &block) { block.used = 0; }

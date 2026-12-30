@@ -58,6 +58,19 @@ uint32_t GlobalHeap::MakeSpace(uint32_t size, bool low, bool from_top)
     return FindSpace(size, low, from_top);
 }
 
+std::vector<GlobalHeap::Piece> GlobalHeap::Pieces() const
+{
+    std::vector<Piece> pieces;
+    pieces.reserve(placed.size() * 2 + 2);
+    for (const auto &[address, block] : placed)
+        pieces.push_back({address, block->size, block});
+    for (const bool low : {true, false})
+        ForEachGap(low, [&](uint32_t start, uint32_t end) { pieces.push_back({start, end - start, nullptr}); });
+    std::sort(pieces.begin(), pieces.end(), [](const Piece &a, const Piece &b) { return a.address < b.address; });
+    pieces.push_back({HighEnd, 0, nullptr});
+    return pieces;
+}
+
 uint32_t GlobalHeap::LargestFree() const
 {
     uint32_t largest = 0;

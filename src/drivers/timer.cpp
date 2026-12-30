@@ -26,13 +26,6 @@ enum Message : uint16_t
 constexpr uint32_t CannotDo = 97; // TIMERR_NOCANDO
 constexpr uint16_t LongestPeriod = 55; // the clock's own, in milliseconds
 
-uint32_t Milliseconds()
-{
-    using Clock = std::chrono::steady_clock;
-    static const Clock::time_point start = Clock::now();
-    return uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count());
-}
-
 uint32_t DriverProc(Kernel &kernel, uint32_t, uint16_t, uint16_t message, uint32_t first, uint32_t second)
 {
     constexpr uint32_t CapabilitiesSize = 4;
@@ -68,6 +61,13 @@ uint32_t DriverProc(Kernel &kernel, uint32_t, uint16_t, uint16_t message, uint32
 uint16_t Wep(Kernel &, uint16_t) { return 1; }
 
 } // namespace
+
+uint32_t Milliseconds()
+{
+    using Clock = std::chrono::steady_clock;
+    static const Clock::time_point start = Clock::now();
+    return uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count());
+}
 
 void AddTimerDriver(Exports &table)
 {

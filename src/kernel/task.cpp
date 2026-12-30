@@ -195,6 +195,8 @@ Task *Kernel::AddTask(Module &module, uint16_t instance, const CommandLine &tail
     r.esi = previous;
     r.edi = instance;
     r.esp = data ? uint16_t((Load16(data + table::Room) + stack) & ~1) : 0u;
+    Store16(database + tdb::StackSegment, r.ss);
+    Store16(database + tdb::StackPointer, r.sp());
     task->fpu = first_fpu;
 
     task->host_stack = mmap(nullptr, HostStackSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK, -1, 0);

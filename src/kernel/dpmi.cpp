@@ -4,6 +4,7 @@
 // reach DOS and the BIOS in real mode, which neo3x does not have. What the
 // original answers is in the program `dpmi`; docs/KERNEL.md says where it is
 // not followed.
+#include "kernel/dpmi.h"
 #include <algorithm>
 #include <cstdint>
 #include <iterator>
@@ -21,8 +22,6 @@ namespace neo3x
 
 namespace
 {
-
-constexpr uint32_t PageSize = 0x1000;
 
 // --- Selectors
 
@@ -125,18 +124,18 @@ void TellMemory(Registers &r, const GlobalHeap::Block &block)
     Registers::Low(r.edi, block.selector);
 }
 
-void TellFreeMemory(const GlobalHeap &heap, uint8_t *at)
+} // namespace
+
+void TellFreeMemory(const GlobalHeap &heap, uint8_t *at, unsigned count)
 {
-    constexpr unsigned LargestBlock = 0, FreePages = 5, FreeAddresses = 7, SwapFile = 8, Count = 12;
+    constexpr unsigned LargestBlock = 0, FreePages = 5, FreeAddresses = 7, SwapFile = 8;
     constexpr uint32_t Unknown = 0xffffffff;
-    for (unsigned i = 0; i < Count; ++i)
+    for (unsigned i = 0; i < count; ++i)
         Store32(at + i * 4, i == LargestBlock                       ? heap.LargestFree()
                             : i == FreePages || i == FreeAddresses ? heap.TotalFree() / PageSize
                             : i == SwapFile                        ? 0
                                                                    : Unknown);
 }
-
-} // namespace
 
 // The registers for it are in a block of 50 bytes. Segments there are those of
 // real mode, so nothing that takes a pointer can be served.
@@ -281,12 +280,13 @@ bool Kernel::ServeDpmi(Registers &r)
         Registers::Low(r.edx, 0x0870);
         return true;
     case 0x0500:
-        if (uint8_t *const place = at_es_di(48))
-        {
-            TellFreeMemory(heap, place);
-            return true;
-        }
-        return false;
+    {
+        constexpr unsigned Count = 12;
+        uint8_t *const place = at_es_di(Count * 4);
+        if (place)
+            TellFreeMemory(heap, place, Count);
+        return place;
+    }
     case 0x0501:
         if (const GlobalHeap::Block *const block = heap.Allocate(std::max(FarPointer(selector, r.cx()), 1u), 0, CurrentPsp()))
         {
