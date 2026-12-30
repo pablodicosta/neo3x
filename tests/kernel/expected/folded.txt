@@ -1,0 +1,7 @@
+its data=the data segment
+ after it=74776963652000747769636520000000
+a segment=6162636461626364616263647878
+ its last text=last
+ the selector there less that of the code=0000
+ its size=0040
+end

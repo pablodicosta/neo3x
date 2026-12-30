@@ -23,7 +23,7 @@ constexpr unsigned Usage = 2, Entries = 4, Next = 6, DataSegmentEntry = 8, LoadI
 // An entry of the segment table
 constexpr unsigned SegmentSize = 10, Sector = 0, Length = 2, SegmentFlags = 4, Room = 6, Handle = 8;
 // Its flags
-constexpr unsigned IsData = 1, Allocated = 2, Loaded = 4, SegmentMoveable = 0x10, Preload = 0x40, HasRelocations = 0x100,
+constexpr unsigned IsData = 1, Allocated = 2, Loaded = 4, Iterated = 8, SegmentMoveable = 0x10, Preload = 0x40, HasRelocations = 0x100,
                    SegmentDiscardable = 0x1000;
 // In a program that loads itself KRNL386 takes the ring away, and marks code.
 constexpr unsigned SegmentRing = 0xc00, OwnLoaderCode = 0x4000;

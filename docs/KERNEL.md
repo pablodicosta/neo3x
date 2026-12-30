@@ -498,6 +498,8 @@ modules it imports, by handle.
 ### The global heap
 
 - Sizes are rounded up to 32 bytes; above 1 MB, to 4 KB, because a limit counts in pages from there.
+- A segment of a module, other than the automatic data segment, gets 2 bytes more than it asks for before that: one of 1Fh bytes has 40h
+  (program `folded`).
 - The handle of a movable block is its selector minus 1. GMEM_FIXED in a program gives a movable handle all
   the same; in a library, a fixed one.
 - The lock count (low byte of GlobalFlags) counts GlobalLock only for discardable blocks. GlobalFix, GlobalWire and
@@ -552,6 +554,11 @@ modules it imports, by handle.
 A thunk is 8 bytes that belong to no module: `MOV AX, data segment` and `JMP FAR function`. GetCodeInfo and GetCodeHandle
 look through it, but only at the address where it starts, and answer for the function. GetExePtr of its selector is 0. USER's
 SetWindowsHook needs that to find the module of a hook (program `modules`).
+
+### Segments in short form
+
+The flag 8 of a segment ("iterated") says that it is stored as records: how often, how many bytes, and the bytes. Its relocations count from
+the beginning of the unfolded segment (program `folded`). Linkers use it for data. Code stored so makes the original fault.
 
 ### The beginning of exported functions
 

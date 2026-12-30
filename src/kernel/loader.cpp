@@ -122,6 +122,24 @@ void AppendEntries(std::vector<uint8_t> &to, const std::vector<Module::Entry> &e
         to.insert(to.end(), 6, 0);
 }
 
+// Contents in short form: records of how often, how many bytes, and the bytes
+bool Unfold(const Reader &file, size_t at, uint32_t length, uint8_t *to, uint32_t room)
+{
+    constexpr unsigned RecordHeader = 4;
+    for (const size_t end = at + length; at < end;)
+    {
+        const uint32_t times = file.Word(at), bytes = file.Word(at + 2), all = times * bytes;
+        at += RecordHeader;
+        if (at + bytes > end || all > room)
+            return false;
+        for (uint32_t i = 0; i < all; ++i)
+            *to++ = uint8_t(file.Byte(at + i % bytes));
+        room -= all;
+        at += bytes;
+    }
+    return true;
+}
+
 uint16_t CheckFile(const Reader &file)
 {
     const size_t header = file.Header();
@@ -462,7 +480,13 @@ bool Kernel::Relocate(Module &module, unsigned number, uint8_t *data, uint32_t s
         return SegmentFails(number, "the file ends before it does");
     if (length > size)
         return SegmentFails(number, "it is larger than its place in memory");
-    std::copy_n(module.file.begin() + long(from), length, data);
+    if (flags & table::Iterated)
+    {
+        if (!Unfold(file, from, length, data, size))
+            return SegmentFails(number, "its contents, stored in short form, are damaged or larger than its place in memory");
+    }
+    else
+        std::copy_n(module.file.begin() + long(from), length, data);
     if (!(flags & table::HasRelocations))
         return true;
 
@@ -579,8 +603,10 @@ bool Kernel::LoadSegment(Module &module, unsigned number)
     const uint8_t *entry = SegmentEntry(module, number);
     GlobalHeap::Block *block = heap.Find(Load16(entry + table::Handle));
     const auto size = [](unsigned word) { return word ? word : WholeSegment; };
-    const uint32_t bytes = std::max(size(Load16(entry + table::Room)),
-                                    Load16(entry + table::Sector) ? size(Load16(entry + table::Length)) : 0);
+    // KRNL386 gives two bytes more, for those who read a word at the end.
+    constexpr uint32_t Spare = 2;
+    const uint32_t bytes = std::min(WholeSegment, Spare + std::max(size(Load16(entry + table::Room)),
+                                                                   Load16(entry + table::Sector) ? size(Load16(entry + table::Length)) : 0));
     if (!block || !heap.Resize(*block, bytes, true))
         return SegmentFails(number, NoMemory);
     uint8_t *const data = heap.Data(*block);

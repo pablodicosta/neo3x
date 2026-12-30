@@ -109,6 +109,8 @@ class Drivers
     void Interrupt();
     // Whether anything can still call one of them
     bool CanInterrupt() const;
+    // Whether Windows, or a program without it, has turned on the keyboard or the mouse
+    bool TakesInput() const { return keyboard.Enabled() || mouse.Enabled(); }
     // Waits until something is due, or may be, and serves it.
     void Wait();
     // While USER shows a system modal box, it locks the task and asks for input

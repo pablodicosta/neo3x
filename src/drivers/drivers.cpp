@@ -96,7 +96,8 @@ void Drivers::Interrupt()
         kernel.dos.CountTick();
         timers.Tick(*this);
     }
-    if (serving_input)
+    // What comes before Windows has started waits.
+    if (serving_input || !TakesInput())
         return;
     const Entered entered(serving_input);
     for (InputEvent event; input->Take(event);)
@@ -111,7 +112,7 @@ void Drivers::Interrupt()
 
 bool Drivers::CanInterrupt() const
 {
-    return timers.AnyRuns() || (input->IsOpen() && (keyboard.Enabled() || mouse.Enabled()));
+    return timers.AnyRuns() || (input->IsOpen() && TakesInput());
 }
 
 void Drivers::Wait()

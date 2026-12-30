@@ -95,7 +95,7 @@ nonresident_end:
 %endmacro
 MODULE_REFERENCE KERNEL, 'KERNEL'
 
-%macro SEGMENT_BEGIN 2      ; number, flags
+%macro SEGMENT_BEGIN 2-3 0  ; number, flags, room in memory if that is more
     %assign segment_count segment_count + 1
     %if %1 != segment_count
         %error segments must be numbered in order
@@ -108,7 +108,7 @@ MODULE_REFERENCE KERNEL, 'KERNEL'
         dw PLACE(%1) >> SHIFT
         dw segment_end%[segment] - segment_begin%[segment]
         dw (%2) | RING3 | (((relocations_end%[segment] - relocations_begin%[segment]) != 0) * 0x100)
-        dw segment_end%[segment] - segment_begin%[segment]
+        dw (%3) + ((%3) == 0) * (segment_end%[segment] - segment_begin%[segment])
     section segment%[segment] start=PLACE(%1) vstart=0
     segment_begin%[segment]:
 %endmacro
