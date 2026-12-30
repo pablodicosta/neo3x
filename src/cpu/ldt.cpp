@@ -57,9 +57,12 @@ bool Ldt::Set(unsigned slot, const Segment &segment, std::string &error)
         error = "no such descriptor: " + std::to_string(slot);
         return false;
     }
+    // Above 1 MB a limit counts pages, and its low 12 bits read as ones.
+    const bool in_pages = segment.limit > 0xfffff;
+    const uint32_t limit = in_pages ? segment.limit | 0xfff : segment.limit;
     // An address outside the guest's memory would open the host's to it. An
     // expand-down segment reaches from its limit up to 64 KB (4 GB if big).
-    const uint64_t top = !segment.expand_down ? uint64_t(segment.limit) + 1 : segment.big ? 1ull << 32 : 0x10000;
+    const uint64_t top = !segment.expand_down ? uint64_t(limit) + 1 : segment.big ? 1ull << 32 : 0x10000;
     if (segment.present && !GuestMemory::Contains(segment.base, top))
     {
         error = "segment outside the guest's memory";
@@ -68,9 +71,8 @@ bool Ldt::Set(unsigned slot, const Segment &segment, std::string &error)
     user_desc d = {};
     d.entry_number = slot;
     d.base_addr = uint32_t(GuestMemory::HostBase) + segment.base;
-    // Above 1 MB a limit counts pages, and its low 12 bits read as ones.
-    d.limit_in_pages = segment.limit > 0xfffff;
-    d.limit = d.limit_in_pages ? segment.limit >> 12 : segment.limit;
+    d.limit_in_pages = in_pages;
+    d.limit = in_pages ? limit >> 12 : limit;
     d.contents = segment.code ? MODIFY_LDT_CONTENTS_CODE
                               : segment.expand_down ? MODIFY_LDT_CONTENTS_STACK : MODIFY_LDT_CONTENTS_DATA;
     d.read_exec_only = segment.code ? !segment.readable : !segment.writable;
@@ -85,8 +87,7 @@ bool Ldt::Set(unsigned slot, const Segment &segment, std::string &error)
         return false;
     }
     slots[slot] = {true, segment};
-    if (d.limit_in_pages)
-        slots[slot].segment.limit |= 0xfff;
+    slots[slot].segment.limit = limit;
     return true;
 }
 

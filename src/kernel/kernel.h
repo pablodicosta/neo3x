@@ -261,6 +261,7 @@ class Kernel
     void DebugBreak();
     // KERNEL's own answer to an interrupt nobody took over
     void DefaultInterrupt(unsigned number, Registers &registers);
+    // INT 31h (dpmi.cpp)
     void DpmiCall(Registers &registers);
     // A function that was called for a fault comes back.
     void ReturnFromFault();
@@ -305,6 +306,8 @@ class Kernel
     uint16_t LeaveFaultHandler(uint16_t frame);
     bool LoadBiosSelector(const Event &event);
     void ServeDos(Registers &registers, bool tell);
+    bool ServeDpmi(Registers &registers);
+    bool RealModeInterrupt(unsigned number, uint8_t *block);
     void MirrorPlace() const;
 
     // Reports it, and shows USER's boxes for it. True: the program goes on
@@ -366,6 +369,10 @@ class Kernel
     std::array<uint32_t, 32> fault_handlers = {};
     std::array<uint32_t, 32> default_fault_handlers = {};
     uint32_t fault_return = 0;
+    // What programs set for real mode, which there is none of (INT 31h 0201h),
+    // and their selectors for its segments (0002h)
+    std::array<uint32_t, 256> real_mode_vectors = {};
+    std::map<uint16_t, uint16_t> real_mode_segments;
     ucontext_t main_context = {};
     user_fpregs_struct first_fpu = {};
     std::unique_ptr<Task> first_task; // KERNEL itself, until the shell runs

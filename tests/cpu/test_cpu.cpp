@@ -548,6 +548,9 @@ void SegmentsStayInside()
     CHECK(ldt.Set(slot, segment, error));
     segment.limit = 0x100;
     CHECK(!ldt.Set(slot, segment, error));
+    segment.base = GuestMemory::Size - 0x100800;
+    segment.limit = 0x100001; // counted in pages: up to 100FFFh
+    CHECK(!ldt.Set(slot, segment, error));
     segment.base = 0xfffff000;
     CHECK(!ldt.Set(slot, segment, error));
     segment.base = 0;

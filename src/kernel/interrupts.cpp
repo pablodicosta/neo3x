@@ -49,10 +49,6 @@ bool ChangesFiles(uint16_t ax)
     }
 }
 
-// INT 2Fh 160Bh, in the registers for an interrupt in real mode: which DOS
-// programs that stay in memory want to know of Windows.
-bool AsksForResidentPrograms(const uint8_t *registers) { return registers && Load16(registers + 0x1c) == 0x160b; }
-
 } // namespace
 
 // Programs reach the BIOS data with the selector 0040h, without asking for
@@ -175,30 +171,6 @@ bool Kernel::Interrupt(unsigned number)
     return true;
 }
 
-// The functions for faults, which GDI uses, and one question of USER's.
-void Kernel::DpmiCall(Registers &r)
-{
-    const unsigned number = r.ebx & 0xff; // of a fault or an interrupt
-    r.eflags &= ~Registers::Carry;
-    if ((r.ax() == 0x0202 || r.ax() == 0x0203) && number >= fault_handlers.size())
-        r.eflags |= Registers::Carry;
-    else if (r.ax() == 0x0203)
-        fault_handlers[number] = FarPointer(r.cx(), r.dx());
-    else if (r.ax() == 0x0202)
-    {
-        Registers::Low(r.ecx, uint16_t(fault_handlers[number] >> 16));
-        Registers::Low(r.edx, uint16_t(fault_handlers[number]));
-    }
-    else if (r.ax() == 0x0300 && number == 0x2f && AsksForResidentPrograms(guest.At(FarPointer(r.es, uint16_t(r.edi)), 50)))
-        return; // there are none: ES:DI stays 0
-    else
-    {
-        ReportMissingFunction("INT 31h (DPMI) function " + Hex(r.ax()));
-        Registers::Low(r.eax, 0x8001);
-        r.eflags |= Registers::Carry;
-    }
-}
-
 void Kernel::DefaultInterrupt(unsigned number, Registers &r)
 {
     switch (number)
@@ -222,6 +194,8 @@ void Kernel::DefaultInterrupt(unsigned number, Registers &r)
             r.eax &= ~0xffu;
         else if (r.ax() == 0x1500) // CD-ROM drives: none
             Registers::Low(r.ebx, 0);
+        else if (r.ax() == 0x1686) // protected mode: yes
+            Registers::Low(r.eax, 0);
         break;
     case 0x31:
         DpmiCall(r);

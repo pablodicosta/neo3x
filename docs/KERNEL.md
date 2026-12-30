@@ -560,7 +560,29 @@ GDI sets one for divisions by zero when it starts. Program `exceptn`:
 - A function that does not want the fault jumps to the one that was there before, with its stack untouched. The last one is
   KERNEL's: a division by zero then goes to the task's INT 0, and anything else ends the task.
 
-neo3x has these two functions of INT 31h, and calls one before it looks at `__GP`.
+neo3x calls such a function before it looks at `__GP`.
+
+### INT 31h, the DPMI host
+
+Programs call it themselves, most often for selectors (0000h to 000Ch) and memory (0500h to 0503h). `src/kernel/dpmi.cpp` answers as the
+original does in Standard mode (program `dpmi`):
+
+- 0400h gives version 0.90 and the flags 000Ah; AX stays as it was when a call fails.
+- 0500h knows four numbers: the largest block in bytes, free pages twice, and 0 for the swap file. The others are FFFFFFFFh.
+- 0501h gives the block's selector twice as its handle. 0600h and 0601h do nothing; 0604h gives 1000h.
+- 0900h to 0902h all say that interrupts are on, and leave them on.
+- 0009h also sets the unit of the limit: without its bit 15, a limit of 2 MB becomes 1FFh.
+- 0204h and 0205h are the vectors of INT 21h 35h and 25h. INT 2Fh 1686h gives 0: protected mode.
+
+**Where neo3x differs:**
+
+- The original's DOS extender crashes when it is asked for a function that it does not know, also 0B11h; its 0503h (another size) and 0000h
+  for no selector do not return. neo3x gives an error, and 0503h works.
+- The original accepts any descriptor. neo3x accepts only ring 3 and nothing of the system, and **a segment ends where the guest's memory
+  ends**: who asks for 4 GB from address 0 on gets 64 MB. Linux marks every segment as used, so bit 0 of the rights is always 1.
+- **Interrupts in real mode** (0300h): there is no real mode, so neo3x answers itself, for INT 2Fh, the functions of DOS that take no pointer
+  (19h, 2Ah, 2Ch, 30h, 36h) and the BIOS and the mouse, where nobody is. For others, and for 0301h to 0304h, it gives an error and says so.
+  0201h only remembers what was set.
 
 ### Coprocessor fixups
 
@@ -687,7 +709,6 @@ called. neo3x (`src/kernel/windows.cpp`) does the same:
   asks for the screen to be drawn again.
 - The module table of the original gives the automatic data segment a least size with stack and heap; neo3x keeps the file's.
 - KbdRst.123, DoSignal.139 and CVWBreak.205, which only the original KEYBOARD.DRV imports; 151 and 344 for WINOLDAP.
-- INT 31h: programs' own calls, besides the functions for faults. It answers with an error, and neo3x says so.
 - What a program gets back from an empty drive, with and without SetErrorMode(1); it needs a drive A: first.
 - GlobalNotify and discarding were compared by request (GlobalDiscard, GlobalCompact), not with a memory that is really
   full: the reference VM has less of it than neo3x. neo3x's own order of discarding has a test (`global_heap_full`).

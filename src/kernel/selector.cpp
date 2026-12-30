@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // KERNEL's functions for selectors.
+#include "kernel/selector.h"
 #include <cstdint>
 #include <string>
 #include "cpu/ldt.h"
@@ -50,14 +51,6 @@ uint16_t AllocSelector(Kernel &kernel, uint16_t selector)
     if (source)
         return Copy(kernel, selector, source->code);
     const unsigned slot = kernel.guest.ldt.Allocate();
-    return slot ? Ldt::Selector(slot) : uint16_t(0);
-}
-
-uint16_t AllocSelectorArray(Kernel &kernel, uint16_t count)
-{
-    const unsigned slot = kernel.guest.ldt.Allocate(count);
-    for (unsigned i = 0; slot && i < count; ++i)
-        Change(kernel, Ldt::Selector(slot + i), Segment{});
     return slot ? Ldt::Selector(slot) : uint16_t(0);
 }
 
@@ -135,24 +128,15 @@ uint16_t SetSelectorLimit(Kernel &kernel, uint16_t selector, uint32_t limit)
     return 0;
 }
 
-// Bits of a descriptor's byte 5 (type) and, above them, byte 6
-constexpr unsigned IsSegment = 0x10, IsCode = 8, ExpandsDown = 4, WriteOrRead = 2, IsBig = 0x4000;
-
-uint16_t SelectorAccessRights(Kernel &kernel, uint16_t selector, uint16_t set, uint16_t rights)
+uint16_t SelectorAccessRights(Kernel &kernel, uint16_t selector, uint16_t set, uint16_t value)
 {
     const Segment *found = kernel.guest.ldt.Find(selector | 4);
     if (!found)
         return 0;
     Segment segment = *found;
     if (!set)
-        return uint16_t(IsSegment | (segment.code ? IsCode | (segment.readable ? WriteOrRead : 0u)
-                                                  : (segment.expand_down ? ExpandsDown : 0u) |
-                                                        (segment.writable ? WriteOrRead : 0u)) |
-                        (segment.big ? IsBig : 0u) | (segment.limit > 0xfffff ? 0x8000u : 0u));
-    segment.code = rights & IsCode;
-    segment.readable = segment.writable = rights & WriteOrRead;
-    segment.expand_down = !segment.code && rights & ExpandsDown;
-    segment.big = rights & IsBig;
+        return RightsOf(segment);
+    SetRights(segment, value);
     Change(kernel, selector, segment);
     return 0;
 }
@@ -170,6 +154,30 @@ uint32_t LongPtrAdd(Kernel &kernel, uint32_t pointer, uint32_t distance)
 }
 
 } // namespace
+
+uint16_t RightsOf(const Segment &segment)
+{
+    using namespace rights;
+    return uint16_t(IsSegment | (segment.code ? IsCode | (segment.readable ? WriteOrRead : 0u)
+                                              : (segment.expand_down ? ExpandsDown : 0u) | (segment.writable ? WriteOrRead : 0u)) |
+                    (segment.big ? IsBig : 0u) | (segment.limit > 0xfffff ? InPages : 0u));
+}
+
+void SetRights(Segment &segment, uint16_t value)
+{
+    segment.code = value & rights::IsCode;
+    segment.readable = segment.writable = value & rights::WriteOrRead;
+    segment.expand_down = !segment.code && value & rights::ExpandsDown;
+    segment.big = value & rights::IsBig;
+}
+
+uint16_t AllocSelectorArray(Kernel &kernel, uint16_t count)
+{
+    const unsigned slot = kernel.guest.ldt.Allocate(count);
+    for (unsigned i = 0; slot && i < count; ++i)
+        Change(kernel, Ldt::Selector(slot + i), Segment{});
+    return slot ? Ldt::Selector(slot) : uint16_t(0);
+}
 
 void AddSelectorFunctions(Exports &table)
 {

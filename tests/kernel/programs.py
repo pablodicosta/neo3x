@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import w31run  # noqa: E402
 
 PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "resource", "handler", "tasks", "errors",
-            "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn",
+            "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libexp", "libbad", "libmiss", "penwin")
 OTHER_PROGRAMS = ("taskb", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "damages", "unseen")
