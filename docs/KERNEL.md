@@ -393,8 +393,8 @@ Instructions that fault in ring 3, so neo3x serves them (docs/CPU.md):
 It works on KRNL386's inside: it puts its own function into 2Ah of every task
 database, reads the segment tables of modules, and takes the global heap from
 GlobalMasterHandle. The first two are layouts neo3x keeps; the heap is not. Of the
-programs of Windows 3.1 only Dr. Watson and Object Packager use it, and neither is
-part of phase 1. It is left out until something needs it, and is then rewritten.
+programs of Windows 3.1 only Dr. Watson and Object Packager use it. neo3x gets its
+own in phase 2 (docs/PLAN.md).
 
 ## What KRNL386 answers, measured
 

@@ -6,7 +6,7 @@ user changes them.
 
 ## Workflow
 
-- Work one milestone of docs/ARCHITECTURE.md at a time. Stop after each one,
+- Work one milestone of docs/PLAN.md at a time. Stop after each one,
   report, and wait for the user before starting the next.
 - A milestone is finished only when tests cover what it delivered, its
   guarantees are listed in docs/INVARIANTS.md, each with the test that

@@ -11,9 +11,10 @@ USER, GDI, Program Manager, File Manager and the other programs. Their
 It takes ideas and some code from [Neo98](https://github.com/horvath456/neo98),
 which runs Windows 98 programs on Linux; see [NOTICE](NOTICE).
 
-**Status:** early. Phase 1 (an installer, then the desktop with Program
-Manager, File Manager and the accessories, in Standard mode) is being built
-milestone by milestone; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Status:** early. Phase 1 is done: an installer, and the desktop with Program
+Manager, File Manager and the accessories, in Standard mode. What comes next
+is in [docs/PLAN.md](docs/PLAN.md), how it works in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Building
 
