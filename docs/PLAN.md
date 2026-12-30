@@ -7,7 +7,7 @@ docs/INVARIANTS.md. Work goes one milestone at a time (CLAUDE.md).
 ## Phase 2: other people's programs
 
 Windows' own programs work; now those that people installed on it (decided by the user, 2026-12-30). What many of them need
-and neo3x does not have: palettes, sound, more drives, TOOLHELP, DPMI calls, and a few functions of KERNEL.
+and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DPMI calls, and a few functions of KERNEL.
 
 7. **M7 TOOLHELP, and the rest of KERNEL:**
    - neo3x's own TOOLHELP.DLL (34 functions besides its WEP). The original reads KRNL386's private tables (docs/KERNEL.md, "TOOLHELP").
@@ -22,6 +22,7 @@ and neo3x does not have: palettes, sound, more drives, TOOLHELP, DPMI calls, and
    - Exit criterion: Object Packager and Dr. Watson work as on the original; test programs for TOOLHELP, INT 31h and a loader of their own
      give the same results as on the original. Only the list of the global heap differs, because the heap is neo3x's own: it has to agree
      with that heap.
+   - Done: docs/INVARIANTS.md, M7. docs/KERNEL.md has what was measured, and the two points that were not.
 8. **M8 256 colours:**
    - A second kind of screen with a palette, chosen when neo3x starts: palettes of programs, the system colours, palette animation.
    - What to compare with: an S3 driver for 256 colours in DOSBox-X, because QEMU has none of the cards that the 256-colour drivers on
