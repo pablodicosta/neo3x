@@ -114,13 +114,67 @@ Not there, for the same reason: 4 to 7.
 
 ## SOUND and COMM
 
-neo3x has neither. The functions take their arguments and answer as the originals do when there is no
-device or the port is not open (program `devices`): SOUND 0 to everything; COMM FFFFh or 8000h for an error,
-0 where the original gives 0. DoBeep (17) takes one word: the type that MessageBeep got, or FFFFh.
+neo3x has no serial ports: COMM's functions take their arguments and answer as the original does when a port is not open (program `devices`),
+with FFFFh or 8000h for an error, and 0 where the original gives 0.
+
+SOUND is, as Setup leaves it, MMSOUND.DRV: its functions for voices do nothing and answer 0. Only DoBeep (17) does something. USER's MessageBeep
+calls it with its own argument (measured on the original with and without a Sound Blaster, by the writes to the speaker's port):
+
+- FFFFh: the PC's speaker, with 1193182 / 1594 = 749 Hz. The original counts in a loop for as long as it lasts, so a faster PC beeps shorter. neo3x
+  takes 0.1 seconds.
+- Anything else: MMSYSTEM's sndPlaySound with the event of [sounds] in WIN.INI (SystemDefault, 10h SystemHand, 20h SystemQuestion, 30h
+  SystemExclamation, 40h SystemAsterisk), without waiting for its end. An event without a sound, or with a file that is not there, gives the default
+  one. Only if nothing can be played, because there is no device, the speaker beeps.
+
+## Sound
+
+MMSYSTEM, the MIDI Mapper and the drivers for MCI are the original's. Below them is one driver of neo3x's, NEO3X.DRV, which is on no disk:
+SYSTEM.INI names no driver for sound after Setup, and neo3x answers MMSYSTEM's questions for `wave=`, `midi=` and `joystick=` in its section
+[drivers] as if this one were there (`Settings::Assume`). Lines that are there win. Control Panel's list of drivers has only what is in the file.
+
+MMSYSTEM loads it, asks for its functions by their names (wodMessage, widMessage, modMessage) and sends them the messages that Microsoft's
+Multimedia DDK describes (its quick reference, `mddkqh.hlp`). The programs `waves`, `records` and `tunes` compare them with the original with a
+Sound Blaster and an Ad Lib card, whose drivers are on Windows' own disks; QEMU has such cards (`tools/w31run.py`). What they found:
+
+- **Whom to tell** (MMSYSTEM's DriverCallback, 31): a window, a task or a function. MMSYSTEM refuses a function that is not in a library, in code that
+  never moves: it is called as an interrupt.
+- **One program at a time** has the device; the next one gets error 4.
+- **A block is done** when it has been heard to its end, not before: MCIWAVE asks for the position at that moment, and Media Player goes back to the
+  beginning only if it is the end.
+- **Positions** are in bytes or samples. A question for milliseconds or SMPTE is answered in samples; MMSYSTEM's callers have to look.
+- **A loop** of n is played n times altogether. Its blocks are given back when it is played for the last time.
+- **Prepare and unprepare:** the driver says that it does not do it (8), and MMSYSTEM does.
+- **Recording:** stopping gives back the buffer that is being filled, however full; the others stay until a reset. QEMU's card has no microphone, so
+  how buffers are filled is as the DDK describes it.
+
+**On the host** (`src/sound/`) a player mixes the blocks, the notes and the beep into 44100 Hz, 16 bits, two channels. Samples of the source at a
+rate that divides this are there unchanged, with straight lines between them. SDL plays it, from the first sound on. The microphone is open only
+while a program records. `--sound FILE` and `--microphone FILE` take files in their place.
+
+SDL gets to the sound through PulseAudio's interface, also with PipeWire. Its direct way to PipeWire got stuck once (SDL 3.4.18, PipeWire 1.6.9),
+when the user changed the output from a USB card to another: one thread of SDL's held the lock of the old device and waited for the new one to be
+ready, and the thread that has to deliver sound for the old one waited for this lock. Neither ran code of neo3x. PipeWire's session manager did not
+answer anyone any more, so no program on the PC had sound until it was started again. SDL knows it (its issues 15075 and 17077) and has corrected it
+for 3.6. With PulseAudio's interface, a program that gets stuck loses only its own sound. Not reproduced: 1,300 changes between two cards of
+`module-null-sink` went well in both ways. When neo3x ends, it leaves SDL's sound alone, because SDL would wait for such a thread for ever.
+
+**MIDI** is played by a synthesizer from Neo98 (`src/sound/synth.cpp`): simple waves with envelopes, without samples of instruments.
+
+- The device calls itself "Ad Lib". The MIDI Mapper's settings (MIDIMAP.CFG) name the devices, and Setup leaves "Ad Lib" chosen. With any other name
+  Media Player says that the setup refers to a device that is not installed.
+- For such a device the MIDI Mapper sends only the simple version of a tune: channels 13 to 16, with the drums on 16. In General MIDI they are on 10,
+  and 16 is a channel like others. The synthesizer takes 16 for drums until there is a note on one of the first twelve channels.
+
+**The volume** belongs to the device: programs ask for it and change it without opening the device, and it stays when one opens it. The drivers on
+Windows' disks refuse both (error 8), so neo3x answers as the DDK describes it (program `volumes`).
+
+**The joystick:** Windows' disks have no driver for one, so the answers are as the DDK describes them (program `sticks`). MMSYSTEM asks for the
+position with message 901h, for the capabilities with 802h. There is one joystick with three axes from 0 to 65535 and four buttons, the first one
+that SDL finds; the cross of a gamepad counts as the stick. Without one the position is answered with 167 (it is not connected).
 
 ## TIMER
 
-Program `clock`. TIMER.DRV is the driver behind MMSYSTEM's timeGetTime. MMSYSTEM is loaded by the `[boot]` line
+Program `clock`. TIMER.DRV is the driver behind MMSYSTEM's timeGetTime and timeSetEvent. MMSYSTEM is loaded by the `[boot]` line
 `drivers=mmsystem.dll` when the first program starts, and opens it with USER's OpenDriver, under the name in the line
 `timer=` of `[drivers]`. The original programs the clock of the PC through its ports. neo3x puts its own module in the
 place of the file when Windows loads it (`Kernel::ReplaceFile`); the file is not read.
@@ -131,13 +185,18 @@ w16 describes the messages (its `ARCHITECTURE.md`, section 21); the program comp
 |---|---|
 | 1 load, 2 enable, 3 open, 5 disable | 1 |
 | 9 install | 2 |
-| 800h end an event | 97 (cannot be done): there is none |
-| 804h begin an event | 0, no event. **neo3x has no timer events yet:** they come with sound |
+| 800h end an event (its number) | 0; 97 if there is none with this number, or it has happened already |
+| 804h begin an event (address) | its number, or 0. At the address: the time in ms, the resolution, the function, a double word of the program's, and 1 if it is to happen again and again |
 | 808h time | milliseconds |
 | 80Ch capabilities (address, 4) | 0, and the shortest and longest time of an event: 1, FFFFh. 97 for another size |
 | 810h, 814h begin and end a period | 0 for 1 to 55 ms, else 97 |
 
 The original answers 97 to all of MMSYSTEM's messages until it has got 1 and 2.
+
+- There can be 15 events at once. Without a time there is none; without a function there is one that calls nobody.
+- The function is called as an interrupt, with interrupts on: its number, 0, the program's double word, and two double words of 0. It may end its event.
+- An event that was due while the function was still at work is made up for afterwards, but for more than a second. Events have a stack of their own,
+  because the timers of SYSTEM may interrupt them.
 
 ## DISPLAY
 
@@ -297,7 +356,7 @@ UpdateColors), and measured:
   first q - (64 - b) / 2; of the dark ones, in the first 2q. Lit parts give the bright or the dark one of the VGA's colours; all three white,
   or 808080h. "First" is the order of the Bayer square that monochrome brushes have, from its end.
 - Program Manager writes its icons into the group files in the form that the screen has.
-- **Open, for M12:** WinG tries several ways of drawing at its first start, and writes the ones it chose into WIN.INI, in the section [WinG]. In one of them it
+- **Open, for M13:** WinG tries several ways of drawing at its first start, and writes the ones it chose into WIN.INI, in the section [WinG]. In one of them it
   calls StretchDIBits with numbers of its palette (the last parameter 1) and a table that it copied from the block of its own bitmap (at 850h), where nothing
   was written. S3's driver shows the right colours at that point. That neo3x has no StretchDIBits of its own is not the reason: with one that leaves it to GDI,
   the table is the same. A program that does the same with a filled table looks as on the original.

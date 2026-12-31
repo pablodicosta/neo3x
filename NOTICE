@@ -25,6 +25,8 @@ The files:
   tools/direct_bridge.S and tools/direct_bridge.h.
 - src/cpu/native_cpu.cpp: the signal handler and the setup of the signals are
   adapted from Neo98's tools/host_direct_cpu.inc; the rest is new.
+- src/sound/synth.cpp and src/sound/synth.h are adapted from Neo98's
+  src/sound_synth.cpp and src/sound_synth.h.
 
 FreeDOS
 -------

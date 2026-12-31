@@ -580,6 +580,21 @@ A thunk is 8 bytes that belong to no module: `MOV AX, data segment` and `JMP FAR
 look through it, but only at the address where it starts, and answer for the function. GetExePtr of its selector is 0. USER's
 SetWindowsHook needs that to find the module of a hook (program `modules`).
 
+### Whose memory it is
+
+GetExePtr, GetModuleHandle (with a handle in place of a name), GetModuleUsage, GetExpWinVer and GetModuleFileName take any handle or
+selector, and agree about whose it is (program `owners`):
+
+- Memory that a program allocates is the program's: fixed, moveable, shared, with its selector turned into one for code, and also when a library
+  allocates it for the program.
+- The task database, the program segment prefix, the environment, the queue, the thunks, further selectors for a segment (AllocSelector,
+  AllocDStoCSAlias), blocks without bytes and freed ones are nobody's: 0.
+
+USER depends on it. Whenever a program ends, it looks at the procedure of every window whose program is for Windows 3.0 or later, asks
+GetCodeInfo and then GetExePtr whose it is, and where the answer is 0 it puts DefWindowProc in its place. When a library goes, the same happens to
+the procedures in that library. Programs in Borland's Pascal make the procedures of their windows in memory of their own: with 0 for that
+memory, their windows are dead as soon as any other program ends, such as MMTASK, which ends after music was closed (program `classes`).
+
 ### Segments in short form
 
 The flag 8 of a segment ("iterated") says that it is stored as records: how often, how many bytes, and the bytes. Its relocations count from

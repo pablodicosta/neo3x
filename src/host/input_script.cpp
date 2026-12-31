@@ -129,6 +129,16 @@ bool ParseLine(const std::string &text, ScriptLine &line, std::string &error)
         line.events = {event};
         return true;
     }
+    // Where it is, from the middle to the right and down, and the buttons as a sum of 1, 2, 4 and 8
+    if (command == "joystick" && values.size() == 3 && std::abs(values[0]) <= 0x7fff && std::abs(values[1]) <= 0x7fff && values[2] >= 0 && values[2] < 16)
+    {
+        event.kind = InputEvent::Stick;
+        event.x = int16_t(values[0]);
+        event.y = int16_t(values[1]);
+        event.code = uint16_t(InputEvent::Connected | values[2]);
+        line.events = {event};
+        return true;
+    }
     if ((command == "idle" || command == "quit") && values.empty())
     {
         line.kind = command == "idle" ? ScriptLine::Idle : ScriptLine::Quit;
@@ -137,9 +147,10 @@ bool ParseLine(const std::string &text, ScriptLine &line, std::string &error)
     error = command == "mouse"     ? "after \"mouse\" come two numbers: how far to the right and down"
             : command == "pointer" ? "after \"pointer\" come two numbers: the pixel, from the left and from the top"
             : command == "buttons" ? "after \"buttons\" comes one number: 0 none, 1 left, 2 right, 3 both"
+            : command == "joystick" ? "after \"joystick\" come three numbers: to the right and down, from -32767 to 32767, and the buttons"
             : command == "idle" || command == "quit"
                 ? "after \"" + command + "\" comes nothing"
-                : "there is no command \"" + command + "\", only keys, mouse, pointer, buttons, idle, picture and quit";
+                : "there is no command \"" + command + "\", only keys, mouse, pointer, buttons, joystick, idle, picture and quit";
     return false;
 }
 

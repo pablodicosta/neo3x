@@ -54,12 +54,16 @@ any colour, which suits most other programs better.
 Leave Windows with File, Exit Windows. Closing the window is like switching the
 PC off: what programs have not saved is lost.
 
+Sound and music play through the host's sound system, and Sound Recorder records from
+its microphone. MIDI music is made of simple tones, without real instruments. The first
+joystick or gamepad that is connected is Windows' joystick.
+
 **What works:** Program Manager, File Manager, Notepad, Write, Paintbrush,
 Calculator, Clock, Cardfile, Calendar, Character Map, Control Panel, Solitaire,
-Minesweeper, Object Packager, Dr. Watson and Help. Some programs that were
+Minesweeper, Object Packager, Dr. Watson, Sound Recorder, Media Player and Help. Some programs that were
 installed on Windows 3.1 run, too.
 
-**What does not, yet:** sound, printing, floppy drives, serial ports and
+**What does not, yet:** printing, floppy drives, serial ports and
 networks, and the MS-DOS Prompt with DOS programs.
 
 If a program fails, the terminal says more than its box: which program, where,

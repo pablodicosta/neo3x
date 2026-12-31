@@ -292,8 +292,9 @@ class ProgramsOnNeo3x(unittest.TestCase):
                              ("mouse 5 1x", '"1x" is not a number'), ("buttons 4", 'after "buttons" comes one number'),
                              ("pointer 5", 'after "pointer" come two numbers'), ("idle 5", 'after "idle" comes nothing'),
                              ("picture", 'after "picture" comes the name of the file'),
-                             ("wheel 1", 'there is no command "wheel", only keys, mouse, pointer, buttons, idle, picture '
-                                         'and quit')):
+                             ("wheel 1", 'there is no command "wheel", only keys, mouse, pointer, buttons, joystick, idle, '
+                                         'picture and quit'),
+                             ("joystick 1 2", 'after "joystick" come three numbers')):
             script.write_text(f"\n{line}\nkeys 1E 9E\n")
             done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", str(script))
             with self.subTest(line=line):

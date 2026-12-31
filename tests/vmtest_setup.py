@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -23,6 +24,7 @@ sys.path[:0] = [str(ROOT / "setup"), str(ROOT / "tools"), str(ROOT / "tests/kern
 import neo3x_setup  # noqa: E402
 import pictures  # noqa: E402
 import programs  # noqa: E402
+import sounds  # noqa: E402
 import w31probe  # noqa: E402
 import w31run  # noqa: E402
 import w31s3  # noqa: E402
@@ -62,6 +64,8 @@ class InstallFromDisks(unittest.TestCase):
         cls.media_before = digests(MEDIA)
         cls.machine = OUT / "machine"
         neo3x_setup.install([MEDIA], cls.machine, quiet=True)
+        (OUT / "sound-drivers").mkdir()
+        cls.sound = w31run.sound_drivers(MEDIA, OUT / "sound-drivers")
 
     def test_windows_installed_in_drive_c(self):
         windows = self.machine / "drive_c" / "WINDOWS"
@@ -162,8 +166,13 @@ class InstallFromDisks(unittest.TestCase):
         if not cls.drawn:
             shown = OUT / "pictures"
             shown.mkdir()
-            made = [programs.assemble_one(shown, name) for name in programs.WITH_WINDOWS]
-            cls.drawn = shown, w31run.run(cls.machine, made, pictures=shown)
+            made = {name: programs.assemble_one(shown, name) for name in programs.WITH_WINDOWS}
+            with_cards = [made[name] for name in made if name in programs.WITH_SOUND_CARDS]
+            without = [made[name] for name in made if name not in programs.WITH_SOUND_CARDS]
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                runs = [pool.submit(w31run.run, cls.machine, some, pictures=shown, sound=cards)
+                        for some, cards in ((with_cards, cls.sound), (without, ()))]
+            cls.drawn = shown, {name: text for run in runs for name, text in run.result().items()}
         return cls.drawn
 
     def test_windows_draws_as_on_the_original(self):
@@ -220,7 +229,8 @@ class InstallFromDisks(unittest.TestCase):
 
         def original(name):
             for _ in range(6):  # it sometimes falls back to DOS after a fault (docs/KERNEL.md)
-                written = w31run.run(self.machine, [made[name]], others[name], pictures=folder / name)[made[name].name]
+                written = w31run.run(self.machine, [made[name]], others[name], pictures=folder / name,
+                                     sound=self.sound if name in programs.WITH_SOUND_CARDS else ())[made[name].name]
                 if written.endswith("end\n"):
                     break
             return written
@@ -253,6 +263,63 @@ class InstallFromDisks(unittest.TestCase):
                 with self.subTest(session=name, picture=picture, options=options):
                     self.assertEqual(pictures.difference(folder / name / f"{picture}.ppm", machine / f"{picture}.ppm",
                                                          inverted=True, but=areas), "")
+
+    @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
+    def test_sound_as_on_the_original(self):
+        """MMSYSTEM with neo3x's drivers, and with those of a Sound Blaster and an Ad Lib card."""
+        folder = OUT / "sound"
+        made = {name: programs.assemble_one(folder, name) for name in (*programs.WITH_SOUND, *programs.WITHOUT_ORIGINAL)}
+        library = programs.assemble_one(folder, programs.SOUND_LIBRARY, "DLL")
+        with_original = [made[name] for name in programs.WITH_SOUND]
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            original = pool.submit(w31run.run, self.machine, with_original, [library], sound=self.sound)
+
+            def neo3x(name, *options):
+                machine = self.copy(f"sound/{name}{''.join(options)}", shell=made[name].name)
+                for file in (made[name], library):
+                    shutil.copy(file, machine / "drive_c/WINDOWS")
+                return programs.run(machine, made[name], timeout=90, options=("--size", "640x480", *options))
+
+            ways = [(name, *options) for name in made for options in ((), ("--move-memory",))]
+            ours = {way: pool.submit(neo3x, *way) for way in ways}
+            heard = folder / "heard.wav"
+            played = pool.submit(neo3x, "waves", "--sound", str(heard))
+            recorded = pool.submit(neo3x, "records", "--microphone", str(self.machine / "drive_c/WINDOWS/TADA.WAV"))
+        for (name, *options), result in ours.items():
+            with self.subTest(program=name, options=options):
+                written, said = result.result()
+                self.assertEqual(said, "exit code 0\n")
+                answers = programs.expected(name) if name in programs.WITHOUT_ORIGINAL else original.result()[made[name].name]
+                self.assertEqual(written.splitlines(), answers.splitlines())
+        with self.subTest("a sound from a file reaches the host as it is"):
+            self.assertEqual(played.result()[1], "exit code 0\n")
+            rate, sound = sounds.read(self.machine / "drive_c/WINDOWS/DING.WAV")
+            self.assertIsNotNone(sounds.place_in(sounds.read(heard)[1], sound, rate))
+        with self.subTest("a microphone fills the buffers"):  # QEMU's cards have none
+            self.assertEqual(recorded.result()[0].splitlines(), programs.expected("records").splitlines())
+
+    def test_a_person_records_and_plays(self):
+        """Sound Recorder saves what the microphone hears, and Media Player plays music, for as long as nobody stops it."""
+        machine = self.copy("recorder")
+        source, heard = machine / "drive_c/WINDOWS/TADA.WAV", machine / "heard.wav"
+        steps = (("@press alt-f r", 1), ("@type SOUNDREC.EXE", 0.5), ("@press enter", 3), ("@press tab tab", 0.5), ("@press space", 3), ("@press space", 1.5),
+                 ("@press alt-f a", 1), ("@type C:\\HEARD.WAV", 0.5), ("@press enter", 2), ("@press alt-f4", 1),
+                 ("@press alt-f r", 1), ("@type mplayer canyon.mid", 0.5), ("@press enter", 3), ("@press space", 6),
+                 ("@press alt-f4", 2), ("@press alt-f x", 1), ("@press enter", 0))
+        with subprocess.Popen([str(programs.NEO3X), "--machine", str(machine), "--headless", "--size", "640x480", "--input-script", "-",
+                               "--microphone", str(source), "--sound", str(heard)], stdin=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as neo3x:
+            time.sleep(4)
+            for wish, seconds in steps:
+                neo3x.stdin.writelines(programs.answer(wish, machine))
+                neo3x.stdin.flush()
+                time.sleep(seconds)
+            said = neo3x.communicate(timeout=30)[1]
+        self.assertEqual((neo3x.returncode, said), (0, ""))
+        (rate, sound), (saved_rate, saved) = sounds.read(source), sounds.read(machine / "drive_c/HEARD.WAV")
+        self.assertEqual((saved_rate, saved[:len(sound)]), (rate, sound))
+        self.assertEqual(set(saved[len(sound):]), {0}, "behind it nothing was to be heard")
+        music = [loud for loud in sounds.loudest(sounds.read(heard)[1], 60) if loud]
+        self.assertGreater(len(music), 6, f"the loudest sample of each second that is not silent: {music}")
 
     def at_the_desktop(self, machine, *wishes):
         """Program Manager gets the input, each part when Windows has nothing to do; then Exit Windows."""

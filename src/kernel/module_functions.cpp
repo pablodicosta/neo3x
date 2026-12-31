@@ -28,7 +28,7 @@ constexpr uint32_t LibraryOnly = 0xffffffff; // LoadModule's second argument
 Module *ByNameOrHandle(const Kernel &kernel, uint32_t name)
 {
     if (!(name >> 16))
-        return kernel.ModuleOf(uint16_t(name));
+        return kernel.ModuleBehind(uint16_t(name));
     std::string text;
     if (!kernel.guest.ReadString(name, text, MostNameLength))
         return nullptr;
@@ -186,13 +186,13 @@ uint32_t GetModuleHandle(Kernel &kernel, uint32_t name)
 
 uint16_t GetModuleUsage(Kernel &kernel, uint16_t handle)
 {
-    const Module *module = kernel.ModuleOf(handle);
+    const Module *module = kernel.ModuleBehind(handle);
     return module ? UsageOf(kernel, *module) : uint16_t(0);
 }
 
 uint16_t GetModuleFileName(Kernel &kernel, uint16_t handle, uint32_t buffer, uint16_t room)
 {
-    const Module *module = kernel.ModuleOf(handle);
+    const Module *module = kernel.ModuleBehind(handle);
     return kernel.guest.WriteString(buffer, module ? module->path : "", room);
 }
 
@@ -210,7 +210,7 @@ uint32_t GetProcAddress(Kernel &kernel, uint16_t handle, uint32_t name)
 
 uint16_t GetExePtr(Kernel &kernel, uint16_t handle)
 {
-    const Module *module = kernel.ModuleOf(handle);
+    const Module *module = kernel.ModuleBehind(handle);
     return module ? module->handle : uint16_t(0);
 }
 
@@ -230,7 +230,7 @@ uint16_t GetInstanceData(Kernel &kernel, uint16_t instance, uint16_t offset, uin
 // A double word: USER looks at DX too.
 uint32_t GetExpWinVer(Kernel &kernel, uint16_t handle)
 {
-    const Module *module = kernel.ModuleOf(handle);
+    const Module *module = kernel.ModuleBehind(handle);
     return module ? Load16(kernel.Table(*module) + table::ExpectedVersion) : 0;
 }
 

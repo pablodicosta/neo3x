@@ -21,9 +21,12 @@ SEGMENT_AGAIN 1
 
 start:
     mov [instance], di
+    mov [previous], si
     kernel InitTask
     kernel WaitEvent, 0
     user InitApp, [instance]
+    cmp word [previous], 0      ; the second one, started below: it only ends
+    jne .second
 
     mov word [heaps], SYSHEAPINFO_SIZE
     toolhelp SystemHeapInfo, ds, heaps
@@ -123,9 +126,56 @@ start:
     log "LocalFirst", ax
     log " type of the heap", word [local + 0x12]
     log " type", word [local + 0x0e]
+
+    ; When a library or a program goes, USER gives the windows whose procedure is in it, or in
+    ; nobody's memory, its own procedure. Memory that a program made its code in is the program's.
+    note "a procedure in memory of the program"
+    kernel GlobalAlloc, 0, dword 0x100
+    mov [procedure + 2], ax
+    mov es, ax
+    mov byte [es:0], 0xea       ; JMP FAR DefWindowProc
+    TEXT 'USER'
+    kernel GetModuleHandle, ds, last_text
+    kernel GetProcAddress, ax, dword 107
+    mov es, [procedure + 2]
+    mov [es:1], ax
+    mov [es:3], dx
+    kernel PrestoChangoSelector, [procedure + 2], [procedure + 2]
+    TEXT 'static'
+    user CreateWindow, ds, last_text, ds, last_text, dword 0, 0, 0, 10, 10, 0, 0, [instance], dword 0
+    mov [window], ax
+    user SetWindowLong, [window], -4, dword [procedure]
+    TEXT 'LZEXPAND.DLL'
+    kernel LoadLibrary, ds, last_text
+    cmp ax, 32
+    seta dl
+    mov dh, 0
+    log "loaded", dx
+    kernel FreeLibrary, ax
+    call same_procedure
+    TEXT 'CLASSES.EXE'
+    kernel WinExec, ds, last_text, 1
+    cmp ax, 32
+    seta dl
+    mov dh, 0
+    log "started", dx
+.wait:
+    user PeekMessage, ds, word entry, 0, 0, 0, 1
+    kernel GetNumTasks
+    cmp ax, 1
+    ja .wait
+    call same_procedure
     note "end"
+.second:
     mov ax, 0x4c00
     int 0x21
+
+same_procedure:
+    user GetWindowLong, [window], -4
+    sub ax, [procedure]
+    sbb dx, [procedure + 2]
+    logd "the window's procedure less the program's", dx, ax
+    ret
 
 ; The entry of GDI's heap whose handle is in [object]; no type if there is none
 find_object:
@@ -152,6 +202,7 @@ find_object:
 
 SEGMENT_AGAIN 2
 instance: dw 0
+previous: dw 0
 user_data: dw 0
 ours: dw 0
 before: dw 0
@@ -161,6 +212,8 @@ entry: times CLASSENTRY_SIZE db 0
 module: times MODULEENTRY_SIZE db 0
 name: times 80 db 0
 object: dw 0
+window: dw 0
+procedure: dd 0
 local: times LOCALENTRY_SIZE db 0
 palette: dw 0x300, 1
     dd 0x000000ff

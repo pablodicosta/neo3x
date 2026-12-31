@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Drivers for what neo3x does not have: SOUND and COMM say that there is no
-// such device.
+// Drivers for what neo3x does not have: SOUND, which can only beep, as Windows'
+// MMSOUND.DRV, and COMM say that there is no such device.
 #include <cstdint>
 #include "drivers/drivers.h"
 #include "kernel/exports.h"
@@ -41,7 +41,7 @@ void AddSoundDriver(Exports &table)
     table.Add(14, "GETTHRESHOLDEVENT", Null<>);
     table.Add(15, "GETTHRESHOLDSTATUS", Always<0>);
     table.Add(16, "SETVOICETHRESHOLD", Always<0, W, W>);
-    table.Add(17, "DOBEEP", Always<0, W>);
+    table.Add(17, "DOBEEP", DoBeep);
 }
 
 void AddCommDriver(Exports &table)

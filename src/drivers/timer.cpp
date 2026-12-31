@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// TIMER, the driver behind MMSYSTEM's timeGetTime. It has no timer events yet:
-// they come with sound. docs/DRIVERS.md, "TIMER", describes the messages.
+// TIMER, the driver behind MMSYSTEM's timeGetTime and timeSetEvent.
+// docs/DRIVERS.md, "TIMER", describes the messages.
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include "cpu/bytes.h"
@@ -8,9 +9,77 @@
 #include "drivers/drivers.h"
 #include "kernel/exports.h"
 #include "kernel/kernel.h"
+#include "kernel/task.h"
 
 namespace neo3x
 {
+
+uint16_t TimerEvents::Set(Event event)
+{
+    const auto free = std::find_if(events.begin(), events.end(), [](const Event &one) { return !one.number; });
+    if (free == events.end() || event.period.count() == 0)
+        return 0;
+    // The original's have the place in the last digit, and others before it each time.
+    event.number = uint16_t(++sequence << 4 | unsigned(free - events.begin() + 1));
+    event.due = Clock::now() + event.period;
+    *free = event;
+    return event.number;
+}
+
+bool TimerEvents::End(uint16_t number)
+{
+    const auto event = std::find_if(events.begin(), events.end(), [&](const Event &one) { return number && one.number == number; });
+    if (event == events.end())
+        return false;
+    *event = {};
+    return true;
+}
+
+bool TimerEvents::AnyRuns() const
+{
+    return std::any_of(events.begin(), events.end(), [](const Event &event) { return event.number; });
+}
+
+TimerEvents::Clock::time_point TimerEvents::Next() const
+{
+    Clock::time_point next = Clock::time_point::max();
+    for (const Event &event : events)
+        if (event.number && !calling)
+            next = std::min(next, event.due);
+    return next;
+}
+
+void TimerEvents::Run(Drivers &drivers)
+{
+    if (calling) // one of the functions takes longer than the time to the next
+        return;
+    constexpr auto MostToMakeUp = std::chrono::seconds(1);
+    const Clock::time_point now = Clock::now();
+    for (Event &event : events)
+    {
+        if (!event.number || event.due > now)
+            continue;
+        const Event due = event;
+        event.due += event.period;
+        if (now - event.due > MostToMakeUp)
+            event.due = now + event.period;
+        if (!event.again)
+            event = {};
+        if (!due.function)
+            continue;
+        const Entered entered(calling);
+        try
+        {
+            drivers.TellOfEvent(due);
+        }
+        catch (const TaskEnd &) // it was ended for a fault, and would be again
+        {
+            End(due.number);
+            throw;
+        }
+    }
+    drivers.Schedule();
+}
 
 namespace
 {
@@ -28,7 +97,8 @@ constexpr uint16_t LongestPeriod = 55; // the clock's own, in milliseconds
 
 uint32_t DriverProc(Kernel &kernel, uint32_t, uint16_t, uint16_t message, uint32_t first, uint32_t second)
 {
-    constexpr uint32_t CapabilitiesSize = 4;
+    constexpr uint32_t CapabilitiesSize = 4, EventSize = 14;
+    constexpr uint16_t Periodic = 1;
     switch (message)
     {
     case Load:
@@ -51,9 +121,22 @@ uint32_t DriverProc(Kernel &kernel, uint32_t, uint16_t, uint16_t message, uint32
     case BeginPeriod: // the time is exact to the millisecond anyway
     case EndPeriod:
         return first >= 1 && first <= LongestPeriod ? 0 : CannotDo;
+    case SetEvent: // its place: delay, resolution, function, the user's double word, flags
+        if (const uint8_t *const place = kernel.guest.At(first, EventSize))
+        {
+            TimerEvents::Event event;
+            event.period = std::chrono::milliseconds(Load16(place));
+            event.function = Load32(place + 4);
+            event.user = Load32(place + 8);
+            event.again = Load16(place + 12) & Periodic;
+            const uint16_t number = kernel.drivers->events.Set(event);
+            kernel.drivers->Schedule();
+            return number;
+        }
+        return 0;
     case KillEvent:
-        return CannotDo;
-    default: // SetEvent among them: no event
+        return kernel.drivers->events.End(uint16_t(first)) ? 0 : CannotDo;
+    default:
         return 0;
     }
 }

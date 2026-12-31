@@ -165,9 +165,17 @@ std::optional<std::string> Settings::Value(const std::string &path, std::string_
     const Range range = FindSection(lines, Trim(section));
     const size_t line = range.found ? FindKey(lines, range, Trim(key)) : range.end;
     if (line == range.end)
-        return std::nullopt;
+    {
+        const auto answer = assumed.find({UpperText(Trim(section)), UpperText(Trim(key))});
+        return answer != assumed.end() && path == PathOf("SYSTEM.INI") ? std::optional(answer->second) : std::nullopt;
+    }
     const std::string_view text = lines[line];
     return Clean(text.substr(0, text.find_last_not_of(LineEnd) + 1).substr(text.find('=') + 1));
+}
+
+void Settings::Assume(const std::string &section, const std::string &key, const std::string &value)
+{
+    assumed[{UpperText(section), UpperText(key)}] = value;
 }
 
 std::optional<std::vector<std::string>> Settings::Keys(const std::string &path, std::string_view section)

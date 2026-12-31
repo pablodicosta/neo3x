@@ -135,6 +135,9 @@ uint16_t OpenFile(Kernel &kernel, uint32_t name, uint32_t structure, uint16_t st
         return succeed(0);
     const DosResult opened = style & Create ? AskDos(kernel, 0x3c00, kernel.Scratch(path))
                                             : AskDos(kernel, uint16_t(0x3d00 | (style & AccessAndSharing)), kernel.Scratch(path));
+    constexpr uint16_t FirstFile = 5; // the lower ones are always open
+    if (opened.failed && style & Exists && kernel.IsReplaced(path))
+        return succeed(FirstFile);
     if (opened.failed)
         return fail(opened.registers.ax());
     const uint16_t file = opened.registers.ax();

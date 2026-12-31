@@ -45,7 +45,15 @@ void InputQueue::WaitUntil(Clock::time_point time)
 {
     std::unique_lock lock(mutex);
     const bool was_open = is_open;
-    changed.wait_until(lock, time, [&] { return !events.empty() || is_open != was_open; });
+    changed.wait_until(lock, time, [&] { return !events.empty() || is_open != was_open || woken; });
+    woken = false;
+}
+
+void InputQueue::Wake()
+{
+    const std::lock_guard lock(mutex);
+    woken = true;
+    changed.notify_all();
 }
 
 void InputQueue::SetResting(bool now)

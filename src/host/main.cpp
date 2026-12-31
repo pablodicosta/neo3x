@@ -15,6 +15,7 @@
 #include <thread>
 #include "drivers/screen.h"
 #include "host/input_script.h"
+#include "host/sound.h"
 #include "host/window.h"
 #include "kernel/kernel.h"
 #include "version.h"
@@ -35,13 +36,17 @@ void Usage(std::FILE *out)
                  "                  without this each pixel can have any colour\n"
                  "\n"
                  "For tests:\n"
-                 "  --headless      opens no window\n"
+                 "  --headless      opens no window, and uses no sound card and no microphone\n"
+                 "  --sound FILE    writes the sound into this .WAV file, and does not play it\n"
                  "  --kernel-only   starts without GDI and USER, and without a window. This runs\n"
                  "                  programs that need only KERNEL, DOS and the drivers.\n"
+                 "  --microphone FILE\n"
+                 "                  a program that records hears this .WAV file\n"
                  "  --input-script FILE\n"
                  "                  does what the lines of a file say, or - for the standard input:\n"
                  "                  \"keys 1E 9E\" (scan codes), \"mouse 5 -3\" (to the right, down),\n"
                  "                  \"pointer 100 50\" (to this pixel), \"buttons 1\" (1 left, 2 right),\n"
+                 "                  \"joystick 0 -32767 1\" (to the right, down, its buttons),\n"
                  "                  \"idle\" (waits until Windows has nothing to do), \"picture FILE\"\n"
                  "                  (writes the screen as a PPM image), \"quit\" (ends neo3x)\n"
                  "  --trace         writes to stderr: each call of KERNEL, the drivers and DOS, and those\n"
@@ -59,7 +64,7 @@ int WrongUsage(const std::string &what)
 
 struct Options
 {
-    std::string machine, program, input_script, size, colors;
+    std::string machine, program, input_script, size, colors, sound, microphone;
     bool headless = false, kernel_only = false, move_memory = false, trace = false;
 };
 
@@ -76,6 +81,8 @@ bool Parse(int count, char **arguments, Options &options, std::string &error)
                        {"--input-script", nullptr, &options.input_script},
                        {"--size", nullptr, &options.size},
                        {"--colors", nullptr, &options.colors},
+                       {"--sound", nullptr, &options.sound},
+                       {"--microphone", nullptr, &options.microphone},
                        {"--headless", &options.headless, nullptr},
                        {"--kernel-only", &options.kernel_only, nullptr},
                        {"--move-memory", &options.move_memory, nullptr},
@@ -202,7 +209,18 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "neo3x: cannot read the input script %s: %s\n", options.input_script.c_str(), std::strerror(errno));
         return 2;
     }
-    if (options.headless || options.kernel_only)
+    const bool silent = options.headless || options.kernel_only;
+    if (!neo3x::StartSound(kernel.drivers->wave_out.player, options.sound, silent))
+    {
+        std::fprintf(stderr, "neo3x: cannot write the sound into %s: %s\n", options.sound.c_str(), std::strerror(errno));
+        return 2;
+    }
+    if (!neo3x::StartMicrophone(kernel.drivers->wave_in.recorder, options.microphone, silent, error))
+    {
+        std::fprintf(stderr, "neo3x: cannot read the sound file %s: %s\n", options.microphone.c_str(), error.c_str());
+        return 2;
+    }
+    if (silent)
         return RunWindows(kernel, options.program);
     int exit_code = 0;
     bool closed = false;

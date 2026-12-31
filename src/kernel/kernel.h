@@ -91,6 +91,8 @@ class Kernel
     enum InterruptLevel : unsigned
     {
         TimerLevel,
+        EventLevel,
+        SoundLevel,
         InputLevel,
         FaultLevel,
         InterruptLevels
@@ -248,6 +250,9 @@ class Kernel
     Module *FindFile(std::string_view name) const;
     // Of its handle, an instance, or any segment of it
     Module *ModuleOf(uint16_t handle) const;
+    // The same for functions that take any handle in place of a module's: memory
+    // that a program allocated stands for the program.
+    Module *ModuleBehind(uint16_t handle) const;
     // Of a program the latest; of a library without data the module's handle
     uint16_t InstanceOf(const Module &module) const;
     // A far pointer (FFFFh:value for a constant), or 0.
@@ -275,6 +280,8 @@ class Kernel
     uint16_t NewInstance(Module &module);
     void CallExitFunction(Module &module, uint16_t reason);
     std::string SearchFile(std::string_view name, DosError &error) const;
+    // Whether neo3x has its own in place of this file, which may be on no disk
+    bool IsReplaced(const std::string &path) const { return replaced_files.contains(path); }
     std::vector<std::string> SearchFolders() const; // where a name without a folder is looked for
 
     // --- tasks (task.cpp)

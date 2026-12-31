@@ -34,12 +34,14 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "setup"))
+sys.path[:0] = [str(ROOT / "setup"), str(ROOT / "tools")]
 
 import fat  # noqa: E402
 import freedos  # noqa: E402
+import media  # noqa: E402
 import neo3x_setup  # noqa: E402
 import qemu  # noqa: E402
+import szdd  # noqa: E402
 
 DONE = "NEO3X_RESULTS_COMPLETE"
 RESULT = "C:\\RESULT.TXT"
@@ -52,6 +54,31 @@ KEYS = ("esc 1 2 3 4 5 6 7 8 9 0 minus equal backspace tab q w e r t y u i o p b
 SCAN_CODES = {name: code for code, name in enumerate(KEYS, 1)} | {
     "home": 0xE047, "up": 0xE048, "pgup": 0xE049, "left": 0xE04B, "right": 0xE04D, "end": 0xE04F, "down": 0xE050,
     "pgdn": 0xE051, "insert": 0xE052, "delete": 0xE053}
+
+
+# A Sound Blaster and an Ad Lib card, with the drivers on Windows' own disks: the lines
+# of SYSTEM.INI, by section, and QEMU's devices. Nobody hears them.
+SOUND_DRIVERS = {"SNDBLST2.DRV": "SNDBLST2.DR_", "MSADLIB.DRV": "MSADLIB.DR_"}
+SOUND_SETTINGS = {"drivers": "wave=sndblst2.drv\nmidi=msadlib.drv\n", "sndblst.drv": "port=220\nint=5\ndmachannel=1\n"}
+SOUND_CARDS = ("-audiodev", "none,id=sound", "-device", "sb16,audiodev=sound,version=0x0200", "-device", "adlib,audiodev=sound")
+
+
+def sound_drivers(disks, folder):
+    """The drivers for `sound` of run, from the disks of Windows 3.1, in this folder."""
+    with tempfile.TemporaryDirectory(prefix="neo3x-disks-") as work:
+        found = media.gather([disks], work)
+        for name, packed in SOUND_DRIVERS.items():
+            (pathlib.Path(folder) / name).write_bytes(szdd.expand(media.find(found.root, packed).read_bytes()))
+    return [pathlib.Path(folder) / name for name in SOUND_DRIVERS]
+
+
+def with_settings(text, settings):
+    """SYSTEM.INI with these lines at the beginning of their sections"""
+    for section, lines in settings.items():
+        heading = f"[{section}]\n"
+        place = text.lower().find(heading.lower())
+        text = text[:place + len(heading)] + lines + text[place + len(heading):] if place >= 0 else f"{text.rstrip()}\n\n{heading}{lines}"
+    return text
 
 
 def shell_ini(machine, program):
@@ -79,7 +106,7 @@ def autoexec(programs, system=None):
     return "\n".join(lines + [f"ECHO {DONE}>COM1"]) + "\n"
 
 
-def make_floppy(path, machine, programs, files, system):
+def make_floppy(path, machine, programs, files, system, settings):
     commands = autoexec([p.name.upper() for p in programs],
                         {name.upper(): [file.name.upper() for file in own] for name, own in system.items()})
     freedos.boot_floppy(path, neo3x_setup.REFERENCE_CONFIG, commands, "TESTS", log=lambda _: None)
@@ -94,7 +121,7 @@ def make_floppy(path, machine, programs, files, system):
         for file in own:
             fat.write_file(path, 0, f"SYS{number}\\{file.name.upper()}", file.read_bytes())
         fat.write_file(path, 0, f"INI\\{number}.INI",
-                       shell_ini(machine, program.name.upper()).replace("\n", "\r\n").encode("cp437"))
+                       with_settings(shell_ini(machine, program.name.upper()), settings).replace("\n", "\r\n").encode("cp437"))
 
 
 def steps(line):
@@ -168,19 +195,21 @@ def split_results(text):
     return results
 
 
-def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None):
+def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None, sound=()):
     """{program: the text of its RESULT.TXT}. timeout: seconds without a sign of life.
     system: {program's file name: files that replace those in C:\\WINDOWS\\SYSTEM for it}
-    pictures: the folder for the pictures that programs ask for"""
+    pictures: the folder for the pictures that programs ask for
+    sound: the files of sound_drivers, for a PC with sound cards"""
     qemu.require_tools(("qemu-system-i386", "nasm", "mformat", "mcopy"))
     programs, files = [pathlib.Path(p) for p in programs], [pathlib.Path(f) for f in files]
     with tempfile.TemporaryDirectory(prefix="neo3x-w31run-") as folder:
         folder = pathlib.Path(folder)
-        make_floppy(folder / "tests.img", machine, programs, files, system or {})
+        system = {program.name: [*(system or {}).get(program.name, ()), *sound] for program in programs}
+        make_floppy(folder / "tests.img", machine, programs, files, system, SOUND_SETTINGS if sound else {})
         vm = qemu.Machine(folder / "vm")
         disk = (pathlib.Path(machine) / "reference/disk.img").resolve()
         vm.launch([*qemu.qemu_args(run_dir=vm.run_dir, disk=disk, floppy=folder / "tests.img", boot="a",
-                                   disk_snapshot=True, accel="kvm"),
+                                   disk_snapshot=True, accel="kvm"), *(SOUND_CARDS if sound else ()),
                    "-debugcon", f"file:{folder / 'debug.log'}"])
         try:
             text, last, asked = "", time.monotonic(), 0

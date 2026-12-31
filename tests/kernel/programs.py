@@ -20,7 +20,7 @@ import w31run  # noqa: E402
 
 PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "folded", "turned", "tail", "resource", "handler", "tasks", "errors",
             "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
-            "insides", "stacks", "notices", "catches", "leaves",
+            "insides", "stacks", "notices", "catches", "leaves", "owners",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libexp", "libbad", "libmiss", "penwin")
 OTHER_PROGRAMS = ("taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "several", "damages", "unseen", "whole")
@@ -54,12 +54,15 @@ FREE_SPACE = (9, 455, 240, 475)  # and less space on it;
 STATUS = (9, 455, 500, 475)  # and C:\WINDOWS holds other test files
 PACKAGE = (24, 46, 64, 94)  # Object Packager's icon in Write has a red of 1, which is black on a VGA
 TEMPORARY = (176, 6, 384, 22)  # the name of the file that it makes for another program is a random one
+RECORD_BUTTON = (271, 143, 286, 158)  # the original's card cannot record as finely as the file is
+DRIVER_LIST = (42, 92, 228, 168)  # Control Panel names the card's drivers, which neo3x does not have
 SESSIONS = {
+    "sounding": {**dict.fromkeys(("recorder", "played"), (RECORD_BUTTON,)), **dict.fromkeys(("player", "ended", "tune", "devices"), ())},
     "writing": dict.fromkeys(("notepad", "saveas", "saved", "write", "reopened", "cardfile", "calendar", "month", "again"), ()),
     "painting": {"paint": (PALETTE,), "types": (PALETTE,), "loaded": (HIGHER_PALETTE,)},
     "games": dict.fromkeys(("clock", "digital", "sol", "turned", "dealt"), ()),
     "panel": dict.fromkeys(("color", "fonts", "ports", "mouse", "keyboard", "date", "printers", "intl", "drivers", "sound",
-                            "hotdog"), ()) | {"desk": (BLINKING,), "german": (CARET,)},
+                            "hotdog"), ()) | {"desk": (BLINKING,), "german": (CARET,), "printers": (DRIVER_LIST,)},
     "folders": {**dict.fromkeys(("newdir", "copy"), (DRIVES, TREE, STATUS)), "copied": (DRIVES, TREE, FREE_SPACE),
                 **dict.fromkeys(("details", "rename", "renamed", "delete", "sure", "deleted"), (DRIVES,)),
                 **dict.fromkeys(("progman", "new", "group", "item", "made", "closed", "again", "notes"), ())},
@@ -70,6 +73,13 @@ SESSIONS = {
     "trouble": dict.fromkeys(("choice", "fault", "before", "stack", "stack2", "exit", "instruction", "division", "missing",
                               "after"), ()),
 }
+WITH_SOUND_CARDS = ("sounding", "panel", "desktop")  # the original has some for these: without one, Control Panel has less to show
+# Those that use MMSYSTEM. For the first ones the original has sound cards (w31run.sound_drivers); QEMU's has no
+# microphone, so nothing is ever recorded there. The original has no driver for a joystick, and none that can
+# change its volume: expected/ has what Microsoft's description of such drivers says.
+WITH_SOUND = ("waves", "tunes", "records", "tells")
+WITHOUT_ORIGINAL = ("sticks", "volumes")
+SOUND_LIBRARY = "libtold"
 # What a session logs with 256 colours in place of what it does on a VGA, by the number of the line: a file
 # with 16 colours has the light grey before the dark one then, as with S3's driver (program bits).
 SESSION_LINES_256 = {"painting": {4: " =000000808000800000008000800080800000C0C0C000808080000000FF0000FF", 19: " sum=3B4C"}}

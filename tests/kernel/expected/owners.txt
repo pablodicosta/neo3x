@@ -1,0 +1,155 @@
+LIBONE starts, AX=0001
+ CX=0300
+ SI=0000
+ ES=0000
+ DS less DI=0001
+ DS less DX=0000
+ start of its data=00000000000000000000000000000000
+ its data segment=0000
+ LocalInit=0001
+LIBTWO starts, AX=0001
+ CX=0000
+ DS less DI=0000
+ its code segment=0000
+the module
+ GetExePtr=0001
+ GetModuleHandle=0001
+ GetModuleUsage=0001
+ GetExpWinVer=030A
+ GetModuleFileName=0015
+the instance
+ GetExePtr=0001
+ GetModuleHandle=0001
+ GetModuleUsage=0001
+ GetExpWinVer=030A
+ GetModuleFileName=0015
+the code
+ GetExePtr=0001
+ GetModuleHandle=0001
+ GetModuleUsage=0001
+ GetExpWinVer=030A
+ GetModuleFileName=0015
+the stack
+ GetExePtr=0001
+ GetModuleHandle=0001
+ GetModuleUsage=0001
+ GetExpWinVer=030A
+ GetModuleFileName=0015
+the task
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+its program segment prefix
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+its environment
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+its queue
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+the code of its thunks
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+fixed memory
+ GetExePtr=0001
+ GetModuleHandle=0001
+ GetModuleUsage=0001
+ GetExpWinVer=030A
+ GetModuleFileName=0015
+its selector
+ GetExePtr=0001
+ GetModuleHandle=0001
+ GetModuleUsage=0001
+ GetExpWinVer=030A
+ GetModuleFileName=0015
+as code
+ GetExePtr=0001
+ GetModuleHandle=0001
+ GetModuleUsage=0001
+ GetExpWinVer=030A
+ GetModuleFileName=0015
+moveable memory
+ GetExePtr=0001
+ GetModuleHandle=0001
+ GetModuleUsage=0001
+ GetExpWinVer=030A
+ GetModuleFileName=0015
+shared memory
+ GetExePtr=0001
+ GetModuleHandle=0001
+ GetModuleUsage=0001
+ GetExpWinVer=030A
+ GetModuleFileName=0015
+memory without bytes
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+memory that was freed
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+memory that the library allocates
+ GetExePtr=0001
+ GetModuleHandle=0001
+ GetModuleUsage=0001
+ GetExpWinVer=030A
+ GetModuleFileName=0015
+another selector for the data
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+the data as code
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+a thunk
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+the library
+ GetExePtr=0002
+ GetModuleHandle=0002
+ GetModuleUsage=0001
+ GetExpWinVer=030A
+ GetModuleFileName=0015
+nothing
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+the memory of the BIOS
+ GetExePtr=0000
+ GetModuleHandle=0000
+ GetModuleUsage=0000
+ GetExpWinVer=0000
+ GetModuleFileName=0000
+end
+LIBTWO ends=0001
+LIBONE ends=0001
+ in use=0001

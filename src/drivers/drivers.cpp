@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <utility>
 #include "cpu/native_cpu.h"
 #include "drivers/input.h"
 #include "kernel/exports.h"
 #include "kernel/kernel.h"
+#include "kernel/module.h"
 #include "kernel/profile.h"
 #include "kernel/strings.h"
 
@@ -26,12 +28,13 @@ constexpr auto MostToMakeUp = 1s;  // the ticks of a longer time are lost, as on
 constexpr unsigned TimesWithoutInput = 1000; // far more than USER needs to draw a box
 constexpr uint32_t DirectionFlag = 0x400;
 
-void Interrupting(Kernel &kernel, uint32_t function, Registers registers, Kernel::InterruptLevel level)
+void Interrupting(Kernel &kernel, uint32_t function, Registers registers, Kernel::InterruptLevel level,
+                  std::initializer_list<uint16_t> arguments = {})
 {
     kernel.UseInterruptStack(registers, level);
     registers.ds = registers.es = registers.ss;
     registers.eflags &= ~DirectionFlag;
-    kernel.CallGuest(function, registers, {});
+    kernel.CallGuest(function, registers, arguments);
     kernel.guest.cpu.interrupts_enabled = true;
 }
 
@@ -39,7 +42,12 @@ void Interrupting(Kernel &kernel, uint32_t function, Registers registers, Kernel
 
 Drivers::Drivers(Kernel &owner) : kernel(owner) {}
 
-Drivers::~Drivers() { input->Notify({}); }
+Drivers::~Drivers()
+{
+    input->Notify({});
+    wave_out.player->Notify({});
+    wave_in.recorder->Notify({});
+}
 
 bool Drivers::Start(std::string &error)
 {
@@ -68,12 +76,22 @@ bool Drivers::Start(std::string &error)
             return false;
         }
     }
-    // MMSYSTEM loads this one.
+    // MMSYSTEM loads these.
     kernel.ReplaceFile("TIMER", path_of("drivers", "timer", "TIMER.DRV"), AddTimerDriver);
+    constexpr const char *Multimedia = "NEO3X.DRV";
+    kernel.ReplaceFile("NEO3X", std::string(Kernel::SystemDirectory) + "\\" + Multimedia, AddMultimediaDriver);
+    for (const char *const kind : {"wave", "midi", "joystick"})
+        kernel.settings->Assume("drivers", kind, Multimedia);
     kernel.dos.SetTicks();
     next_tick = Clock::now() + Tick;
-    kernel.guest.cpu.BreakIn(Tick);
+    Schedule();
     input->Notify([this] { kernel.guest.cpu.Break(); });
+    const auto interrupt = [this] {
+        input->Wake();
+        kernel.guest.cpu.Break();
+    };
+    wave_out.player->Notify(interrupt);
+    wave_in.recorder->Notify(interrupt);
     return true;
 }
 
@@ -85,16 +103,29 @@ bool Drivers::TickIsDue()
     next_tick += Tick;
     if (now - next_tick > MostToMakeUp)
         next_tick = now + Tick;
-    kernel.guest.cpu.BreakIn(std::max<std::chrono::nanoseconds>(next_tick - now, LeastPause));
     return true;
+}
+
+void Drivers::Schedule()
+{
+    kernel.guest.cpu.BreakIn(std::max<std::chrono::nanoseconds>(NextDue() - Clock::now(), LeastPause));
 }
 
 void Drivers::Interrupt()
 {
-    if (TickIsDue())
+    const bool tick = TickIsDue();
+    Schedule();
+    events.Run(*this);
+    if (tick)
     {
         kernel.dos.CountTick();
         timers.Tick(*this);
+    }
+    if (!telling_of_sound)
+    {
+        const Entered entered(telling_of_sound);
+        wave_out.Run();
+        wave_in.Run(true);
     }
     // What comes before Windows has started waits.
     if (serving_input || !TakesInput())
@@ -105,6 +136,8 @@ void Drivers::Interrupt()
         EndAsking();
         if (event.kind == InputEvent::Key)
             keyboard.Key(*this, event.code);
+        else if (event.kind == InputEvent::Stick)
+            joystick.Event(event);
         else
             mouse.Event(*this, event);
     }
@@ -112,12 +145,12 @@ void Drivers::Interrupt()
 
 bool Drivers::CanInterrupt() const
 {
-    return timers.AnyRuns() || (input->IsOpen() && TakesInput());
+    return timers.AnyRuns() || events.AnyRuns() || wave_out.AnyPlays() || wave_in.IsRecording() || (input->IsOpen() && TakesInput());
 }
 
 void Drivers::Wait()
 {
-    input->WaitUntil(next_tick);
+    input->WaitUntil(NextDue());
     Interrupt();
 }
 
@@ -139,6 +172,28 @@ void Drivers::EndAsking()
 void Drivers::TellAtTimer(uint32_t function, const Registers &registers) const
 {
     Interrupting(kernel, function, registers, Kernel::TimerLevel);
+}
+
+void Drivers::TellOfEvent(const TimerEvents::Event &event) const
+{
+    Interrupting(kernel, event.function, kernel.guest.cpu.registers, Kernel::EventLevel,
+                 {event.number, 0, uint16_t(event.user >> 16), uint16_t(event.user), 0, 0, 0, 0});
+}
+
+uint32_t Drivers::MmsystemFunction(unsigned ordinal) const
+{
+    const Module *const mmsystem = kernel.FindModule("MMSYSTEM");
+    return mmsystem ? kernel.EntryPoint(*mmsystem, ordinal) : 0;
+}
+
+void Drivers::TellOfSound(std::initializer_list<uint16_t> arguments, bool interrupting) const
+{
+    constexpr unsigned DriverCallback = 31;
+    const uint32_t function = MmsystemFunction(DriverCallback);
+    if (function && interrupting)
+        Interrupting(kernel, function, kernel.guest.cpu.registers, Kernel::SoundLevel, arguments);
+    else if (function)
+        kernel.CallGuest(function, kernel.guest.cpu.registers, arguments);
 }
 
 void Drivers::TellOfInput(uint32_t function, const Registers &registers) const

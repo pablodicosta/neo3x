@@ -20,6 +20,7 @@
 #include "kernel/kernel.h"
 #include "kernel/module.h"
 #include "kernel/strings.h"
+#include "kernel/task.h"
 
 namespace neo3x
 {
@@ -227,6 +228,15 @@ Module *Kernel::ModuleOf(uint16_t handle) const
     const auto found = std::find_if(modules.begin(), modules.end(),
                                     [&](const auto &module) { return module->handle == block->owner; });
     return found == modules.end() ? nullptr : found->get();
+}
+
+Module *Kernel::ModuleBehind(uint16_t handle) const
+{
+    if (Module *const module = ModuleOf(handle))
+        return module;
+    const GlobalHeap::Block *const block = heap.Find(handle);
+    const Task *const task = block && block->size ? TaskOfPsp(block->owner) : nullptr;
+    return task ? task->module : nullptr;
 }
 
 uint16_t Kernel::InstanceOf(const Module &module) const
@@ -650,6 +660,8 @@ uint16_t Kernel::NewInstance(Module &module)
 std::string Kernel::SearchFile(std::string_view name, DosError &error) const
 {
     const auto exists = [&](const std::string &path) {
+        if (IsReplaced(path))
+            return NoError;
         std::filesystem::path host;
         const DosError result = dos.files.Locate(path, host);
         return result == NoError && dos.files.IsDirectory(path) ? FileNotFound : result;

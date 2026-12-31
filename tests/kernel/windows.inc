@@ -66,6 +66,7 @@ MODULE_REFERENCE USER, 'USER'
 %define USER_ExitWindows 7
 %define USER_SetTimer 10
 %define USER_KillTimer 12
+%define USER_CreateWindow 41
 %define USER_GetActiveWindow 60
 %define USER_GetDC 66
 %define USER_ReleaseDC 68
@@ -77,6 +78,9 @@ MODULE_REFERENCE USER, 'USER'
 %define USER_DrawIcon 84
 %define USER_DrawText 85
 %define USER_GetMessage 108
+%define USER_PeekMessage 109
+%define USER_GetWindowLong 135
+%define USER_SetWindowLong 136
 %define USER_SetCaretBlinkTime 168
 %define USER_LoadIcon 174
 %define USER_GrayString 185

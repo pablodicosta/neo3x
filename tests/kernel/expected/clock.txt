@@ -17,4 +17,36 @@ a period of 55=00000000
 a period of 56=00000061
  its end=00000061
 the time is in milliseconds
+an event of 100 ms, once
+ it has a number=0001
+ called at once=0000
+ after 6 ticks called=0001
+ its number less that=0000
+ message=0000
+ the user's=12345678
+ two more=0000000000000000
+ interrupts on=0001
+ ended afterwards=00000061
+every 20 ms
+  as often as it should be
+ ended=00000000
+ called after that=0000
+ ended again=00000061
+every 5 ms with a resolution of 5
+ begin a period of 5=00000000
+  as often as it should be
+ ended=00000000
+ end the period=00000000
+it stops itself
+ called=0003
+ stopped=0000
+that cannot be
+ no time=0000
+ no function has a number=0001
+ ended=00000000
+ end number 0=00000061
+ end number 7777h=00000061
+as many as there can be
+ number of events=000F
+ ended=000F
 end

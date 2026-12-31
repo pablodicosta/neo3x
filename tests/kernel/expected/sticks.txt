@@ -1,0 +1,14 @@
+devices=0001
+capabilities=0000
+ name=neo3x joystick
+ x, y, z from and to=0000FFFF0000FFFF0000FFFF
+ buttons, periods=04000A00E803
+none is connected=00A7
+  x, y, z, buttons=0000000000000000
+in the middle=0000
+  x, y, z, buttons=0080008000800000
+left and half down, buttons 1 and 3=0000
+  x, y, z, buttons=010000C000800500
+the second one=00A5
+  x, y, z, buttons=010000C000800500
+end

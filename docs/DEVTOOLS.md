@@ -97,7 +97,8 @@ of its Esc. A session does not know when a program is ready: it waits a fixed ti
 
     dist/neo3x --machine DIR [--program 'C:\WINDOWS\NAME.EXE'] [options]
 
-- `--headless` opens no window; tests always use it or `--kernel-only`.
+- `--headless` opens no window and uses no sound card; tests always use it or `--kernel-only`.
+- `--sound FILE` writes what would be heard into a .WAV file, and `--microphone FILE` gives a program that records this sound.
 - `--kernel-only` starts without GDI and USER, for programs that need only KERNEL, DOS and the
   drivers, such as most of those in `tests/kernel`.
 - `--trace` writes each call of KERNEL and the drivers with its arguments, the place that called and

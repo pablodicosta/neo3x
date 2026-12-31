@@ -19,6 +19,12 @@ using namespace neo3x;
 namespace
 {
 
+// The joysticks of the PC that the test runs on have no part in it.
+int WithoutRealJoysticks(void *, SDL_Event *event)
+{
+    return event->type != SDL_JOYDEVICEADDED || SDL_JoystickIsVirtual(event->jdevice.which);
+}
+
 struct Session
 {
     std::shared_ptr<Screen> screen = std::make_shared<Screen>();
@@ -30,6 +36,7 @@ struct Session
     {
         setenv("SDL_VIDEODRIVER", display, 1);
         screen->SetSize(Screen::LeastWidth, Screen::LeastHeight);
+        SDL_SetEventFilter(WithoutRealJoysticks, nullptr);
         return RunInWindow(screen, input, work, closed, error);
     }
 
@@ -208,11 +215,53 @@ void ATrailFollowsThePointerAndGoesWhenItRests()
     CHECK(dots() == (std::vector{60}));
 }
 
+// A gamepad that SDL makes up, with the names that it gives to the parts of a real one
+void AGamepadIsTheJoystick()
+{
+    Session session;
+    CHECK(session.Run([&] {
+        const int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
+        CHECK(index >= 0);
+        InputEvent event = session.Next();
+        EQUAL(event.kind, InputEvent::Stick);
+        EQUAL(event.code, InputEvent::Connected);
+        SDL_Joystick *const pad = SDL_JoystickOpen(index);
+        const auto next = [&] {
+            event = session.Next();
+            EQUAL(event.kind, InputEvent::Stick);
+            return event;
+        };
+        SDL_JoystickSetVirtualAxis(pad, SDL_CONTROLLER_AXIS_LEFTX, -20000);
+        EQUAL(next().x, -20000);
+        SDL_JoystickSetVirtualAxis(pad, SDL_CONTROLLER_AXIS_LEFTY, 10000);
+        EQUAL(next().y, 10000);
+        EQUAL(event.x, -20000);
+        SDL_JoystickSetVirtualAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX, 5000);
+        EQUAL(next().z, 5000);
+        SDL_JoystickSetVirtualButton(pad, SDL_CONTROLLER_BUTTON_A, 1);
+        EQUAL(next().code, InputEvent::Connected | 1);
+        SDL_JoystickSetVirtualButton(pad, SDL_CONTROLLER_BUTTON_Y, 1);
+        EQUAL(next().code, InputEvent::Connected | 9);
+        SDL_JoystickSetVirtualButton(pad, SDL_CONTROLLER_BUTTON_A, 0);
+        EQUAL(next().code, InputEvent::Connected | 8);
+        SDL_JoystickSetVirtualButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 1);
+        EQUAL(next().x, 0x7fff);
+        EQUAL(event.y, 0);
+        SDL_JoystickSetVirtualButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 0);
+        EQUAL(next().x, 0);
+        SDL_JoystickClose(pad);
+        SDL_JoystickDetachVirtual(index);
+        while (next().code != 0) // first the buttons are released
+            EQUAL(event.code & InputEvent::Connected, InputEvent::Connected);
+    }));
+}
+
 const Test tests[] = {
     {"keys", KeysArriveAsScanCodes},
     {"focus", KeysAreReleasedWhenTheWindowLosesTheFocus},
     {"mouse", TheMouseArrivesAsPlacesAndButtons},
     {"trail", ATrailFollowsThePointerAndGoesWhenItRests},
+    {"gamepad", AGamepadIsTheJoystick},
     {"closing", ClosingItEndsAtOnceWhateverRuns},
     {"no_display", WithoutADisplayTheReasonIsGiven},
 };

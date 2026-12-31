@@ -127,7 +127,7 @@ all memory moving. Tests without a file name are cases of `tests/cpu/test_cpu.cp
 | KEYBOARD's tables and conversions for every key and character: ToAscii, VkKeyScan, OemKeyScan, MapVirtualKey, GetKeyNameText, ANSI and OEM | program `keys` |
 | Keys and mouse movements reach the functions that USER gives, with the original's codes: Shift, Num Lock and the number pad, extended keys, Pause, Print Screen, buttons | program `input` |
 | The BIOS' byte 0040:0017 shows Shift, Ctrl, Alt and the locks as the original driver keeps them, also after ToAscii | programs `input` and `keys` |
-| SOUND and COMM answer as without a device; the drivers are found under their module and file names | program `devices` |
+| COMM and the functions of SOUND for voices answer as without a device; the drivers are found under their module and file names | program `devices` |
 | What KERNEL calls in USER and when: order of the start, FinalUserInit, SignalProc 40h and 80h, UserYield, GetFreeSystemResources, IsUserIdle, ExitWindows | program `boot` |
 | A program's function for processor faults (INT 31h 0202h, 0203h) gets the original's frame, and can go on elsewhere or give the fault on | program `exceptn` |
 | The original GDI and USER of an installed Windows 3.1 start up to where USER asks for the display driver, and call the same functions of KERNEL in the same order from the same places as on KRNL386 | `tests/vmtest_setup.py` |
@@ -152,7 +152,7 @@ Programs are in `tests/kernel`, as for M3 and M4. Tests without a file name are 
 | Device-independent bitmaps: all formats, in and out, in parts, compressed | program `dibs` |
 | KERNEL's functions leave in CX, DX and ES what the original leaves there | program `results` |
 | Resources that come with the module get to the function from SetResourceHandler at their first use, once | program `handler` |
-| TIMER answers MMSYSTEM's messages as the original does, but for timer events | program `clock` |
+| TIMER answers MMSYSTEM's messages as the original does | program `clock` |
 | Keys arrive as a PC's scan codes by their place on the keyboard; those that are down are released when the window loses the focus | `keys`, `focus` |
 | The mouse arrives as places on the screen, never outside it, and buttons | `mouse` |
 | Closing the window ends neo3x whatever Windows does, as soon as changed settings are written (M6); without a display neo3x says why it cannot open a window | `closing`, `no_display` |
@@ -237,3 +237,26 @@ DOSBox-X, and Microsoft's driver for the VGA (docs/DRIVERS.md).
 | Stretched bitmaps show the pixels that GDI chooses, on both kinds of screen, and keep the colours that never change | programs `scaled`, `bits` |
 | The desktop and the programs of Windows look and work as on the original, on both kinds of screen | program `desktop`; all sessions |
 | Programs run on the original with S3's driver, with their keys and exact pictures | `tests/tools/test_w31s3.py`, `tests/vmtest_setup.py` |
+
+## M9: sound
+
+MMSYSTEM and all above it are the original's; the drivers below are neo3x's own. The original that says what is right has a Sound Blaster and an Ad Lib
+card, with the drivers from Windows' own disks.
+
+| Guarantee | Test |
+|---|---|
+| Timer events come once or again and again, as often as they should, to the function with its arguments; they end when the program says so; 15 at once | program `clock` |
+| Wave output: results, errors, flags, positions, who is told what and when, pause, loops, reset, sounds from files | program `waves` |
+| A block is reported only when it has been heard to its end; the position is then the end | program `waves`, `tests/sound/test_sound.cpp` |
+| What programs play reaches the host sample by sample, without a gap between blocks | `tests/sound/test_sound.cpp`, `tests/vmtest_setup.py` |
+| Recording: results, errors, flags, who is told; buffers are filled one after the other with what the microphone hears, and nothing is lost | program `records`, `tests/vmtest_setup.py` |
+| The microphone is open only while a program records | `tests/sound/test_sound.cpp` |
+| MIDI output, to the device and through the MIDI Mapper as Setup leaves it: results, errors, who is told | program `tunes` |
+| Notes have their pitch and end; the drums are on channel 10, or on 16 in the MIDI Mapper's simple version of a tune | `tests/sound/test_sound.cpp` |
+| Sound Recorder and Media Player play .WAV and .MID files and look as on the original; Control Panel shows what it shows with a sound card | sessions `sounding`, `panel` |
+| What MCI tells a program about music that is closed or stopped while it plays, is started again, or comes to its end | program `tells` |
+| The volume of a device can be asked for and changed without opening it, stays when it is opened, and is what one hears | program `volumes`, `tests/sound/test_sound.cpp` |
+| The joystick: not connected, in the middle, and where it is, with its buttons | program `sticks` |
+| A gamepad is that joystick: its stick or its cross, and its buttons in their order | `tests/host/test_window.cpp` |
+| Memory that a program allocated is the program's for every function that takes a module's handle; a window keeps a procedure made there when a library or another program goes | programs `owners`, `classes` |
+| No file of Windows is changed for this: neo3x answers for the lines that SYSTEM.INI does not have | `tests/vmtest_setup.py` |

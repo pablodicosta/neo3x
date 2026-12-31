@@ -7,14 +7,20 @@
 // instructions of 16-bit code: Interrupt() calls the functions that USER gave
 // to the drivers.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include "cpu/native_cpu.h"
 #include "drivers/display.h"
 #include "drivers/input.h"
+#include "drivers/joystick.h"
+#include "drivers/midi.h"
+#include "drivers/wave.h"
+#include "drivers/wave_in.h"
 #include "kernel/exports.h"
 
 namespace neo3x
@@ -63,6 +69,33 @@ class Timers
     bool calling = false;
 };
 
+// TIMER's events: functions called after a time, once or again and again (timer.cpp)
+class TimerEvents
+{
+  public:
+    using Clock = InputQueue::Clock;
+    struct Event
+    {
+        uint16_t number = 0; // 0: free
+        uint32_t function = 0, user = 0;
+        std::chrono::milliseconds period = {};
+        bool again = false;
+        Clock::time_point due;
+    };
+    // Its number, or 0: without a time, or if there is no place left
+    uint16_t Set(Event event);
+    bool End(uint16_t number);
+    bool AnyRuns() const;
+    Clock::time_point Next() const;
+    // Calls the functions of those that are due, each once.
+    void Run(Drivers &drivers);
+
+  private:
+    std::array<Event, 15> events;
+    unsigned sequence = 0;
+    bool calling = false;
+};
+
 // KEYBOARD (keyboard.cpp; its tables are in keyboard_layout.cpp)
 class Keyboard
 {
@@ -107,6 +140,8 @@ class Drivers
     // Calls the functions for all that is due. Only while the guest has
     // interrupts on.
     void Interrupt();
+    // Has the guest interrupted when the next one is due.
+    void Schedule();
     // Whether anything can still call one of them
     bool CanInterrupt() const;
     // Whether Windows, or a program without it, has turned on the keyboard or the mouse
@@ -121,11 +156,21 @@ class Drivers
     // These call a function as an interrupt does: on a stack of its own, and the
     // program that runs finds all as it was.
     void TellAtTimer(uint32_t function, const Registers &registers) const;
+    void TellOfEvent(const TimerEvents::Event &event) const;
+    // The place of a function in MMSYSTEM, or 0 if that is not loaded
+    uint32_t MmsystemFunction(unsigned ordinal) const;
+    // MMSYSTEM's DriverCallback, which tells the program; as an interrupt or not
+    void TellOfSound(std::initializer_list<uint16_t> arguments, bool interrupting) const;
     void TellOfInput(uint32_t function, const Registers &registers) const;
 
     Kernel &kernel;
     const std::shared_ptr<InputQueue> input = std::make_shared<InputQueue>();
     Timers timers;
+    TimerEvents events;
+    WaveOut wave_out{*this};
+    MidiOut midi_out{*this, wave_out.player};
+    WaveIn wave_in{*this};
+    Joystick joystick;
     Keyboard keyboard;
     Mouse mouse;
     Display display;
@@ -133,10 +178,11 @@ class Drivers
   private:
     using Clock = InputQueue::Clock;
     bool TickIsDue();
+    Clock::time_point NextDue() const { return std::min(next_tick, events.Next()); }
 
     Clock::time_point next_tick;
     unsigned asked = 0; // times, since the last input
-    bool serving_input = false;
+    bool serving_input = false, telling_of_sound = false;
 };
 
 // The functions of the modules
@@ -145,8 +191,10 @@ void AddKeyboardDriver(Exports &table);
 void AddMouseDriver(Exports &table);
 void AddDisplayDriver(Exports &table);
 void AddSoundDriver(Exports &table);
+uint16_t DoBeep(Kernel &kernel, uint16_t kind); // SOUND's
 void AddCommDriver(Exports &table);
 void AddTimerDriver(Exports &table);
+void AddMultimediaDriver(Exports &table);
 uint32_t Milliseconds(); // since the start, as TIMER tells them
 
 } // namespace neo3x

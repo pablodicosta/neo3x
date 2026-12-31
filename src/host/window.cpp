@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 #include "drivers/input.h"
 #include "drivers/screen.h"
@@ -150,8 +151,108 @@ class MonitorWindow
     uint16_t buttons = 0;
 };
 
+// The first joystick or gamepad that is there. SDL knows what most gamepads have where:
+// the left stick or the cross is the stick, and the four buttons for the right thumb
+// are 1 to 4: below, right, left, above.
+class HostJoystick
+{
+  public:
+    explicit HostJoystick(std::shared_ptr<InputQueue> queue) : input(std::move(queue)) {}
+    void Serve(const SDL_Event &event)
+    {
+        if (event.type == SDL_JOYDEVICEADDED && !joystick && !gamepad)
+            Open(event.jdevice.which);
+        else if ((!joystick && !gamepad) || event.type == SDL_JOYDEVICEADDED || event.jdevice.which != number || !Change(event))
+            return;
+        state.kind = InputEvent::Stick;
+        input->Put(state);
+    }
+
+  private:
+    void Open(int which)
+    {
+        if (SDL_IsGameController(which))
+            gamepad.reset(SDL_GameControllerOpen(which));
+        else
+            joystick.reset(SDL_JoystickOpen(which));
+        number = SDL_JoystickGetDeviceInstanceID(which);
+        state = {};
+        state.code = joystick || gamepad ? InputEvent::Connected : 0;
+    }
+
+    // Whether the event says something new
+    bool Change(const SDL_Event &event)
+    {
+        switch (event.type)
+        {
+        case SDL_JOYDEVICEREMOVED:
+            joystick.reset();
+            gamepad.reset();
+            state = {};
+            return true;
+        case SDL_CONTROLLERAXISMOTION: return gamepad && Axis(event.caxis.axis, event.caxis.value);
+        case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP: return gamepad && GamepadButton(event.cbutton.button, event.cbutton.state == SDL_PRESSED);
+        case SDL_JOYAXISMOTION: return joystick && Axis(event.jaxis.axis, event.jaxis.value);
+        case SDL_JOYHATMOTION:
+        {
+            const uint8_t hat = event.jhat.value;
+            return joystick && Cross(hat & SDL_HAT_LEFT, hat & SDL_HAT_RIGHT, hat & SDL_HAT_UP, hat & SDL_HAT_DOWN);
+        }
+        default: return joystick && Button(event.jbutton.button, event.jbutton.state == SDL_PRESSED);
+        }
+    }
+
+    // The first three, which are the left stick and the right one's first in both views
+    bool Axis(unsigned axis, int16_t value)
+    {
+        if (axis > 2)
+            return false;
+        int16_t &place = axis == 0 ? state.x : axis == 1 ? state.y : state.z;
+        return std::exchange(place, value) != value;
+    }
+
+    bool Button(unsigned button, bool pressed)
+    {
+        if (button > 3)
+            return false;
+        const auto bit = uint16_t(1U << button);
+        state.code = uint16_t(pressed ? state.code | bit : state.code & ~bit);
+        return true;
+    }
+
+    bool Cross(bool left, bool right, bool up, bool down)
+    {
+        constexpr int16_t Most = 0x7fff;
+        const auto place = [](bool less, bool more) { return int16_t(less == more ? 0 : less ? -Most : Most); };
+        state.x = place(left, right);
+        state.y = place(up, down);
+        return true;
+    }
+
+    bool GamepadButton(unsigned button, bool pressed)
+    {
+        if (button < SDL_CONTROLLER_BUTTON_DPAD_UP || button > SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
+            return Button(button, pressed); // SDL's first four are the ones for the thumb
+        const auto is_down = [&](SDL_GameControllerButton one) { return SDL_GameControllerGetButton(gamepad.get(), one) != 0; };
+        return Cross(is_down(SDL_CONTROLLER_BUTTON_DPAD_LEFT), is_down(SDL_CONTROLLER_BUTTON_DPAD_RIGHT), is_down(SDL_CONTROLLER_BUTTON_DPAD_UP),
+                     is_down(SDL_CONTROLLER_BUTTON_DPAD_DOWN));
+    }
+
+    struct Close
+    {
+        void operator()(SDL_Joystick *one) const { SDL_JoystickClose(one); }
+        void operator()(SDL_GameController *one) const { SDL_GameControllerClose(one); }
+    };
+    std::shared_ptr<InputQueue> input;
+    std::unique_ptr<SDL_Joystick, Close> joystick; // one of the two
+    std::unique_ptr<SDL_GameController, Close> gamepad;
+    SDL_JoystickID number = 0;
+    InputEvent state;
+};
+
 // Serves the window until it is closed (true) or the work is done.
-bool Serve(MonitorWindow &window, uint32_t changed, uint32_t done)
+bool Serve(MonitorWindow &window, HostJoystick &joystick, uint32_t changed, uint32_t done)
 {
     bool due = true;
     uint32_t last = 0;
@@ -184,6 +285,15 @@ bool Serve(MonitorWindow &window, uint32_t changed, uint32_t done)
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
                 window.ReleaseKeys();
             break;
+        case SDL_JOYDEVICEADDED:
+        case SDL_JOYDEVICEREMOVED:
+        case SDL_JOYAXISMOTION:
+        case SDL_JOYHATMOTION:
+        case SDL_JOYBUTTONDOWN:
+        case SDL_JOYBUTTONUP:
+        case SDL_CONTROLLERAXISMOTION:
+        case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP: joystick.Serve(event); break;
         default: break;
         }
     }
@@ -208,6 +318,8 @@ bool RunInWindow(const std::shared_ptr<Screen> &screen, const std::shared_ptr<In
         return false;
     }
     {
+        SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER); // without it there is no joystick, and that is all
+        HostJoystick joystick(input);
         MonitorWindow window(*screen, *input);
         if (!window.Open(error))
         {
@@ -221,14 +333,16 @@ bool RunInWindow(const std::shared_ptr<Screen> &screen, const std::shared_ptr<In
             work();
             PushEvent(done);
         });
-        closed = Serve(window, changed, done);
+        closed = Serve(window, joystick, changed, done);
         screen->Notify({});
         if (closed)
             worker.detach();
         else
             worker.join();
     }
-    SDL_Quit();
+    // Not the sound: SDL would wait for its threads, and one may have got stuck
+    // (docs/DRIVERS.md). It ends with neo3x.
+    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
     return true;
 }
 

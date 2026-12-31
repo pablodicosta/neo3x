@@ -1,0 +1,58 @@
+devices=0001
+11025 Hz, 8 bits=0000
+a kind that nobody knows=0020
+two buffers
+ open=0000
+  told=03BE
+    the program's=12345678
+ open once more=0004
+ one that is not prepared=0022
+ prepare=0000
+ prepare=0000
+ prepare=0000
+  flags of buffer 0=00000002
+ add=0000
+ add=0000
+  flags of buffer 0=00000012
+  buffer 0: 0 empty, 1 in part, 2 full=0000
+ close with buffers=0021
+ start=0000
+ again=0000
+  told=03C0
+    buffer=0000
+    the program's=12345678
+  told=03C0
+    buffer=0001
+    the program's=12345678
+  flags of buffer 0=00000003
+  buffer 0: 0 empty, 1 in part, 2 full=0002
+  buffer 1: 0 empty, 1 in part, 2 full=0002
+stopped in the middle
+ add=0000
+ add=0000
+ stop=0000
+  told=03C0
+    buffer=0000
+    the program's=12345678
+  flags of buffer 0=00000003
+  buffer 0: 0 empty, 1 in part, 2 full=0001
+  flags of buffer 1=00000012
+ again=0000
+reset
+ reset=0000
+  told=03C0
+    buffer=0001
+    the program's=12345678
+  flags of buffer 1=00000003
+  buffer 1: 0 empty, 1 in part, 2 full=0000
+ position=0000
+  it is=00000000
+the end
+ unprepare=0000
+ unprepare=0000
+ unprepare=0000
+ close=0000
+  told=03BF
+    the program's=12345678
+ again=0005
+end

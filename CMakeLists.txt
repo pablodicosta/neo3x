@@ -28,19 +28,20 @@ target_include_directories(neo3x_cpu PUBLIC src)
 add_library(neo3x_kernel STATIC
     src/dos/dos.cpp src/dos/files.cpp src/dos/late_writer.cpp
     src/drivers/absent.cpp src/drivers/dib.cpp src/drivers/display.cpp src/drivers/drawing.cpp src/drivers/palette.cpp
-    src/drivers/drivers.cpp src/drivers/input.cpp src/drivers/keyboard.cpp src/drivers/keyboard_layout.cpp
-    src/drivers/mouse.cpp src/drivers/raster.cpp src/drivers/screen.cpp src/drivers/surface.cpp
-    src/drivers/system.cpp src/drivers/text.cpp src/drivers/timer.cpp
+    src/drivers/drivers.cpp src/drivers/input.cpp src/drivers/joystick.cpp src/drivers/keyboard.cpp src/drivers/keyboard_layout.cpp
+    src/drivers/midi.cpp src/drivers/mouse.cpp src/drivers/raster.cpp src/drivers/screen.cpp src/drivers/surface.cpp
+    src/drivers/sound.cpp src/drivers/sound_client.cpp src/drivers/system.cpp src/drivers/text.cpp src/drivers/timer.cpp src/drivers/wave.cpp src/drivers/wave_in.cpp
     src/kernel/atom.cpp src/kernel/call_log.cpp src/kernel/catchers.cpp src/kernel/dpmi.cpp src/kernel/file.cpp src/kernel/global_heap.cpp src/kernel/interrupts.cpp
     src/kernel/kernel.cpp src/kernel/loader.cpp src/kernel/local_heap.cpp src/kernel/memory.cpp
     src/kernel/messages.cpp src/kernel/module_functions.cpp src/kernel/ne_builder.cpp src/kernel/notices.cpp src/kernel/own_loader.cpp src/kernel/profile.cpp
     src/kernel/resource.cpp
     src/kernel/selector.cpp src/kernel/strings.cpp src/kernel/system.cpp src/kernel/task.cpp src/kernel/toolhelp.cpp src/kernel/toolhelp_insides.cpp
-    src/kernel/windows.cpp)
+    src/kernel/windows.cpp
+    src/sound/player.cpp src/sound/recorder.cpp src/sound/synth.cpp)
 target_link_libraries(neo3x_kernel PUBLIC neo3x_cpu Threads::Threads)
 
 # The window, or a script in its place
-add_library(neo3x_host STATIC src/host/input_script.cpp src/host/window.cpp)
+add_library(neo3x_host STATIC src/host/input_script.cpp src/host/sound.cpp src/host/window.cpp)
 target_link_libraries(neo3x_host PUBLIC neo3x_kernel PkgConfig::SDL2 Threads::Threads)
 
 add_executable(neo3x src/host/main.cpp)
@@ -93,6 +94,11 @@ add_executable(test_window tests/host/test_window.cpp)
 target_link_libraries(test_window PRIVATE neo3x_host)
 target_include_directories(test_window PRIVATE tests)
 add_test(NAME window_tests COMMAND test_window)
+
+add_executable(test_sound tests/sound/test_sound.cpp)
+target_link_libraries(test_sound PRIVATE neo3x_kernel)
+target_include_directories(test_sound PRIVATE tests)
+add_test(NAME sound_tests COMMAND test_sound)
 
 add_test(NAME python_tests COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tests/run_tests.py)
 set_tests_properties(python_tests PROPERTIES ENVIRONMENT "NEO3X_BINARY=$<TARGET_FILE:neo3x>")
