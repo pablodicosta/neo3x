@@ -29,13 +29,15 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
      Windows' own disks are for. A short trial comes first.
    - Exit criterion: the drawing tests give what that driver gives; the desktop works in both kinds.
    - Done: docs/INVARIANTS.md, M8; `--colors 256`. docs/DRIVERS.md has how such a driver works, where S3's is wrong, and what is open for WinG
-     (M12).
+     (M13).
 9. **M9 Sound:**
    - Timer events first (timeSetEvent), which playing MIDI files needs. Then wave output, MIDI, wave input and the joystick, as drivers for
      the original MMSYSTEM; sounds for events; the PC's speaker, for SOUND and MessageBeep.
    - SYSTEM.INI names no device for sound after Setup and stays as it is: neo3x answers as if its `wave=` and `midi=` lines were there.
    - MIDI is played by a synthesizer adapted from Neo98: simple tones, without a sound font.
    - Exit criterion: Sound Recorder and Media Player play .WAV and .MID files; what reaches the host is compared as data, not by ear.
+   - Done: docs/INVARIANTS.md, M9. docs/DRIVERS.md, "Sound", has how the drivers work and what they are compared with. The instruments of MIDI are
+     simple ones; a sound font could come later.
 10. **M10 Drives:**
     - Folders and images of the host as more drives: a floppy drive whose disk can be changed while Windows runs, a CD-ROM drive (also its
       audio tracks, for MCI), and what programs ask to find them. So far DOS knows only drive C:.
@@ -47,14 +49,60 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
       products for TCP/IP. No access to the network without the user's choice when neo3x starts.
     - Exit criterion: a test program resolves a name, connects, sends and receives, also with WSAAsyncSelect; a browser of the
       time shows a page from a server on the same computer.
-12. **M12 Real programs:**
+12. **M12 Accuracy: where neo3x still differs from the original** (was M13 in phase 3; moved here and extended by the user, 2026-12-31):
+    - Why now: what programs stumble over is often not a missing function, but a known one with a kind of argument that no test had. GetExePtr was
+      in five test programs, and none asked about memory that a program had allocated (docs/KERNEL.md, "Whose memory it is").
+    - First a debug mode, because the rest of this milestone and M13 use it. An option of neo3x writes a log into a file, and costs so little
+      that a person can play a game with it. `--trace` stays for every single call; its tens of thousands of lines hide the one that matters.
+      - The error handling of KERNEL, DOS, DPMI and the drivers logs each time that it refuses something, gives up, or answers "none": which
+        function, with which arguments, who called it, and why.
+      - An answer for a kind of argument that no test has compared with the original is marked as such.
+      - Each line has the time and the program. A person can mark the moment in which something went wrong, with a key.
+      - Around such a mark and before a fault, the log has all calls of the last moments, as `--trace` shows them.
+      - A tool sums the log up: each finding once, how often, and which program had it first.
+    - **What is compared: all that neo3x puts in the place of the original's** (decided by the user, 2026-12-31), one part after the other, each
+      with a table of its own that says what was compared, against what, and what differs:
+
+      | Part | Compared with |
+      |---|---|
+      | KERNEL, DOS (INT 21h), DPMI (INT 31h), TOOLHELP | the originals in the reference VM |
+      | SYSTEM, KEYBOARD, MOUSE, TIMER, SOUND (which only beeps) | the originals in the reference VM |
+      | DISPLAY: colours, pens and brushes, BitBlt, lines, text, DIBs, palettes, the pointer | the VGA's driver there; S3's in DOSBox-X for 256 colours |
+      | Sound: wave output, recording, MIDI, timer events, MCI on top of them | the drivers for a Sound Blaster and an Ad Lib card there |
+      | What has no original here: joystick, volume, recording that hears something | what the SDK and the DDK say |
+      | COMM: neo3x has no serial ports | the original, when no port is open |
+
+      USER, GDI, MMSYSTEM and the other libraries are the original's on both sides. Their functions are called too, because they reach neo3x's
+      parts in the ways in which programs do.
+    - **1. Every function with every kind of input, on both systems, without a person.** About 25 kinds of handles, selectors and pointers: a
+      program's own memory (fixed, moveable, shared, as code), freed, thrown out, a library's, another program's, a task, its queue and prefix,
+      a module, an instance, a thunk, an alias, null, past the end, ... Every function that takes one is called with each of them, and the
+      answers, registers and errors are compared. Program `owners` does this for five functions, and would have found GetExePtr's mistake.
+      For the drivers the kinds are others: for DISPLAY bitmaps of each depth, the screen, areas that reach beyond source or target, clipping, all
+      ROP3, each kind of pen, brush and font; for sound each format, length, flag, state of the device, and way of being told.
+    - **2. What real sessions use.** `tools/w31probe.py` logs the calls of KERNEL with their answers on the original; it learns to do the same for
+      DOS, DPMI and the drivers. From sessions with many programs comes a list of the pairs of a function and a kind of input that programs use.
+      Those that no test has compared get a test, the most frequent ones first. The same list sets the marks in the log of the debug mode.
+    - **3. Random arguments** and random orders of calls on both; every difference is a finding, and is made as short as possible.
+    - **4. The documentation:** all functions that the original modules export and what the SDK, the DDK and the books say about them, against
+      neo3x's.
+    - Not: rare states of the computer, such as a full disk or too little memory (decided by the user, 2026-12-31).
+    - All of this compares behaviour and published descriptions. Not: leaked source code of Windows, or disassembly of KRNL386 (CLAUDE.md).
+    - Result: a list of the gaps in every part with their weight, and which are fixed when.
+    - Exit criterion: with the mistake in GetExePtr put back, the log alone names it. In every part, all pairs of a function and a kind of input
+      give the same on both, or the difference is in the list; and no pair from the sessions is without a test.
+13. **M13 Real programs:**
     - A small list, fixed before the milestone starts: office and graphics programs, and a few key games.
     - The games are chosen by how they work, one for each way, not by number: WinG, palette animation, mixed sounds (WaveMix), MIDI, video
       (MSVIDEO), full screen (DISPDIB), Visual Basic, a CD in the drive. First comes how each one works, then the test.
     - Known already, for WinG with 256 colours: it runs, and a game that uses it looks right. But in the test that it does at its first
       start, the pattern is right only at the beginning, and black with green dots from about 10 % on. With 24 bits it is right all
       the time. In that way of drawing it gives StretchDIBits a table of colours that nothing has filled (docs/DRIVERS.md).
+    - Known already: some games ask KERNEL which mode Windows runs in, and want a 486 in Enhanced Mode. neo3x says Standard Mode, as it is
+      one (docs/ARCHITECTURE.md).
     - Each program gets a script that starts and uses it; what breaks is fixed, and becomes a test of its cause. A person plays the games.
+    - All of them run in the debug mode of M12, also when a person plays, and each run keeps its log in a file. The logs are read even when a
+      program seems to work: what was refused or never compared there is looked at.
     - The programs come from the user's own media and are not in the repository.
     - Exit criterion: all of the list work.
 
@@ -63,12 +111,6 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
 M16 to M20 and the menu bar of M15 were added by the user, 2026-12-30. M16 to M20 each begin with a trial, a measurement or a decision,
 because they touch what neo3x is built on.
 
-13. **M13 Research: where neo3x still differs from the original:**
-    - All functions that KRNL386 exports and what the SDK, the DDK and the books say about them, against neo3x's.
-    - The same calls with random arguments on the original in the reference VM and on neo3x; every difference is a finding.
-    - Low memory and full disks, which phase 1 did not compare.
-    - Not: leaked source code of Windows (CLAUDE.md).
-    - Result: a list of the gaps with their weight, and which are fixed when.
 14. **M14 AppImage:** one file that runs on common Linux distributions, with an entry for the application menu, made for each release.
 15. **M15 A menu bar, and a window for the settings:**
     - An assistant for the first start: choose the disks or an installed folder, watch Setup, start Windows.
