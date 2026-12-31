@@ -18,7 +18,7 @@ BUILD ?= build
 -include test.local.mk
 export NEO3X_DOS_FLOPPY NEO3X_WIN31_MEDIA NEO3X_LIZARD
 
-.PHONY: all build dist test test-vm lint fix check milestone clean
+.PHONY: all build strict-build dist test test-vm lint fix check milestone clean
 
 all: dist
 
@@ -41,23 +41,24 @@ test-vm: build
 	python3 -I tests/run_tests.py --vm
 
 # From here on a compiler warning stops the build: $(BUILD) keeps the setting.
-lint: $(BUILD)/build.ninja
+strict-build: $(BUILD)/build.ninja
 	cmake -S . -B $(BUILD) -DCMAKE_COMPILE_WARNING_AS_ERROR=ON > $(BUILD)/configure.log || { cat $(BUILD)/configure.log; exit 1; }
 	cmake --build $(BUILD)
+
+lint: strict-build
 	python3 -I tools/lint.py --build $(BUILD)
 
 # Without building: a missing include may be why it does not build.
 fix: $(BUILD)/build.ninja
 	python3 -I tools/lint.py --build $(BUILD) --fix
 
-# The Python tests run once, outside ctest, which would accept skipped ones.
+# All parts run, also after one that failed; the end lists what failed.
 check milestone: export NEO3X_BINARY = $(abspath $(BUILD))/neo3x
-check: lint
-	ctest --test-dir $(BUILD) --output-on-failure --exclude-regex '^python_tests$$'
-	python3 -I tests/run_tests.py --strict
+check: strict-build
+	python3 -I tools/run_checks.py --build $(BUILD)
 
-milestone: check
-	python3 -I tests/run_tests.py --vm --strict
+milestone: strict-build
+	python3 -I tools/run_checks.py --build $(BUILD) --vm
 
 clean:
 	rm -rf dist
