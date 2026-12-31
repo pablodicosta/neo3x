@@ -132,6 +132,7 @@ all memory moving. Tests without a file name are cases of `tests/cpu/test_cpu.cp
 | A program's function for processor faults (INT 31h 0202h, 0203h) gets the original's frame, and can go on elsewhere or give the fault on | program `exceptn` |
 | The original GDI and USER of an installed Windows 3.1 start up to where USER asks for the display driver, and call the same functions of KERNEL in the same order from the same places as on KRNL386 | `tests/vmtest_setup.py` |
 | When every task waits, neo3x waits for a timer or input, and ends with the reason only when neither can come | `tests/kernel/test_kernel.py`, programs `timers` and `boot` |
+| If several libraries are missing, there is a box for each, as on the original, and the terminal lists them all with the file that needs each | program `boxes`, `tests/kernel/test_kernel.py` |
 | A missing part of Windows and a wrong line of an input script are reported with the reason and the place | `tests/kernel/test_kernel.py` |
 | The tools give a program of the reference VM the input it asks for, and its own files in `C:\WINDOWS\SYSTEM` for its session only | `tests/tools/test_w31run.py`, `tests/vmtest_setup.py` |
 

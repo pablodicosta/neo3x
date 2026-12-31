@@ -132,6 +132,15 @@ class ProgramsOnNeo3x(unittest.TestCase):
         self.assertIn("it needs USER, a part of Windows that was not started, because of --kernel-only",
                       self.why_not_started(machine, "DRAWS.EXE"))
 
+    def test_all_libraries_that_are_missing_are_listed(self):
+        """Each once, with the first file that needs it. (The boxes: program boxes.)"""
+        self.assertIn("it needs the library FIRST.DLL, which is not in C:\\WINDOWS or C:\\WINDOWS\\SYSTEM\n"
+                      "       3 libraries are missing:\n"
+                      "         FIRST.DLL, for C:\\WINDOWS\\SEVERAL.EXE\n"
+                      "         MISSING.DLL, for C:\\WINDOWS\\LIBMISS.DLL\n"
+                      "         LAST.DLL, for C:\\WINDOWS\\SEVERAL.EXE",
+                      self.why_not_started(self.machine("start"), "SEVERAL.EXE"))
+
     def test_what_a_running_program_misses(self):
         machine = self.machine("start")
         _, said = programs.run(machine, machine / "drive_c/WINDOWS/BROKEN.EXE")

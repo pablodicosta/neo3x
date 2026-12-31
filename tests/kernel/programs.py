@@ -23,7 +23,7 @@ PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings
             "insides", "stacks", "notices", "catches", "leaves",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libexp", "libbad", "libmiss", "penwin")
-OTHER_PROGRAMS = ("taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "damages", "unseen", "whole")
+OTHER_PROGRAMS = ("taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "several", "damages", "unseen", "whole")
 # Those that call the display driver, on a screen with 256 colours. The originals are a
 # driver of S3 (expected/NAME.256.txt) and the VGA's (expected/NAME.txt): each line has to be
 # as from one of them, but for these numbers of lines (docs/DRIVERS.md, "256 colours"):

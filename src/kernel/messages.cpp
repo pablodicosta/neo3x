@@ -8,6 +8,8 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 #include "cpu/bytes.h"
 #include "cpu/guest.h"
 #include "cpu/instruction.h"
@@ -29,6 +31,7 @@ constexpr const char *NextLine = "\n       "; // below the text after "neo3x: "
 // The parts of Windows that a program can import from without a file
 // NAME.DLL, because Windows starts them before any program.
 constexpr std::string_view WindowsParts[] = {"USER", "GDI"};
+bool IsWindowsPart(std::string_view name) { return std::find(std::begin(WindowsParts), std::end(WindowsParts), name) != std::end(WindowsParts); }
 
 // IN, OUT, INS and OUTS
 bool UsesPort(uint8_t opcode)
@@ -367,9 +370,23 @@ std::string Kernel::WhyNotFound(std::string_view name, DosError error) const
 
 std::string Kernel::WhyLibraryMissing(const std::string &name) const
 {
-    if (std::find(std::begin(WindowsParts), std::end(WindowsParts), name) != std::end(WindowsParts))
+    if (IsWindowsPart(name))
         return "it needs " + name + ", a part of Windows that was not started, because of --kernel-only";
     return "it needs the library " + name + ".DLL, which is not in " + SearchedFolders();
+}
+
+// Each once, if there are several
+std::string Kernel::ListMissing(const MissingLibraries &libraries) const
+{
+    std::string text;
+    std::vector<std::string> listed;
+    for (const auto &[name, importer] : libraries)
+        if (!IsWindowsPart(name) && std::find(listed.begin(), listed.end(), name) == listed.end())
+        {
+            text.append(NextLine).append("  ").append(name).append(".DLL, for ").append(importer);
+            listed.push_back(name);
+        }
+    return listed.size() > 1 ? NextLine + std::to_string(listed.size()) + " libraries are missing:" + text : "";
 }
 
 std::string Kernel::SearchedFolders() const

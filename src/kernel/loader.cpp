@@ -696,8 +696,9 @@ std::vector<uint8_t> Kernel::ModuleFile(const std::string &path) const
     return dos.files.Contents(path);
 }
 
-// A module and what it imports, not yet connected.
-uint16_t Kernel::AddWithImports(const std::string &path, Module *&module, std::vector<Module *> &added)
+// A module and what it imports, not yet connected. It goes on after a library
+// that is not there: there is a box for each. One that cannot be used goes at once.
+uint16_t Kernel::AddWithImports(const std::string &path, Module *&module, std::vector<Module *> &added, MissingLibraries &missing)
 {
     uint16_t error = 0;
     module = AddModule(path, ModuleFile(path), error);
@@ -707,6 +708,11 @@ uint16_t Kernel::AddWithImports(const std::string &path, Module *&module, std::v
         return error;
     const Reader file(module->file);
     const size_t header = file.Header();
+    std::string why; // the first reason
+    const auto fails = [&](const std::string &reason) {
+        if (why.empty())
+            why = reason;
+    };
     for (unsigned i = 0; i < file.Word(header + table::ImportCount); ++i)
     {
         const unsigned offset = file.Word(header + file.Word(header + table::Imports) + i * 2);
@@ -714,20 +720,34 @@ uint16_t Kernel::AddWithImports(const std::string &path, Module *&module, std::v
         Module *imported = FindModule(name);
         if (!imported)
         {
-            DosError missing;
-            const std::string library = SearchFile(name + ".DLL", missing);
-            if (missing)
+            DosError not_found;
+            const std::string library = SearchFile(name + ".DLL", not_found);
+            if (not_found)
             {
+                fails(WhyLibraryMissing(name));
+                missing.emplace_back(name, path);
                 ShowMissingFile(name + ".DLL");
-                return LoadFails(FileNotFound, WhyLibraryMissing(name));
+                continue;
             }
-            if (AddWithImports(library, imported, added))
-                return LoadFails(FileNotFound, "it needs " + library + ", which cannot be loaded: " + load_failure);
+            const size_t before = added.size();
+            if (AddWithImports(library, imported, added, missing))
+            {
+                fails("it needs " + library + ", which cannot be loaded: " + load_failure);
+                RemoveAfter(added, before);
+                continue;
+            }
         }
         module->imports.push_back(imported);
         Store16(Table(*module) + Load16(Table(*module) + table::Imports) + i * 2, imported->handle);
     }
-    return 0;
+    return why.empty() ? uint16_t(0) : LoadFails(FileNotFound, why);
+}
+
+// Takes away the last ones that were added, down to `count`.
+void Kernel::RemoveAfter(std::vector<Module *> &added, size_t count)
+{
+    for (; added.size() > count; added.pop_back())
+        Remove(*added.back());
 }
 
 // The module and everything it needs, each once; importers first.
@@ -761,16 +781,17 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
         return false;
     };
     std::vector<Module *> added;
+    MissingLibraries missing;
     uint16_t error = 0;
     if (!module)
     {
-        DosError missing;
-        const std::string path = SearchFile(name, missing);
-        if (missing)
+        DosError not_found;
+        const std::string path = SearchFile(name, not_found);
+        if (not_found)
         {
             if (only_library)
                 ShowMissingFile(UpperText(name.substr(name.find_last_of("\\/:") + 1)));
-            return LoadFails(missing, WhyNotFound(name, missing));
+            return LoadFails(not_found, WhyNotFound(name, not_found));
         }
         const std::vector<uint8_t> bytes = ModuleFile(path);
         const Reader file(bytes);
@@ -781,7 +802,7 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
             return LoadFails(IsProgram, a_program);
         if (!library && !enough_resources())
             return OutOfMemory;
-        error = AddWithImports(path, module, added);
+        error = AddWithImports(path, module, added, missing);
     }
     else if (only_library && !module->library)
         return LoadFails(IsProgram, a_program);
@@ -816,9 +837,8 @@ uint16_t Kernel::Load(const std::string &name, bool only_library, Module *&modul
     if (error)
     {
         const std::string why = load_failure; // USER, which is told, may load segments
-        for (auto one = added.rbegin(); one != added.rend(); ++one)
-            Remove(**one);
-        return LoadFails(error, why);
+        RemoveAfter(added, 0);
+        return LoadFails(error, why + ListMissing(missing));
     }
     for (Module *one : Closure(*module))
         Store16(Table(*one) + table::Usage, Load16(Table(*one) + table::Usage) + 1);

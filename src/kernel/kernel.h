@@ -7,6 +7,7 @@
 // tables (exports.h). This class is what those files share.
 #pragma once
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -392,6 +393,8 @@ class Kernel
     std::string TextOf(const CallLog::Record &call) const;
     std::string WhyNotFound(std::string_view name, DosError error) const;
     std::string WhyLibraryMissing(const std::string &name) const;
+    using MissingLibraries = std::vector<std::pair<std::string, std::string>>; // name, the file that needs it
+    std::string ListMissing(const MissingLibraries &libraries) const;
     std::string SearchedFolders() const;
     // Keep the reason; return the error, or false.
     uint16_t LoadFails(uint16_t error, std::string why);
@@ -409,7 +412,8 @@ class Kernel
         uint32_t alloc = 0, entry_address = 0;
     } own_loader_functions; // of KERNEL, for them
     Module *AddModule(const std::string &path, std::vector<uint8_t> file, uint16_t &error);
-    uint16_t AddWithImports(const std::string &path, Module *&module, std::vector<Module *> &added);
+    uint16_t AddWithImports(const std::string &path, Module *&module, std::vector<Module *> &added, MissingLibraries &missing);
+    void RemoveAfter(std::vector<Module *> &added, size_t count);
     void Remove(Module &module);
     void CallSafely(const std::function<void()> &step) const;
     void AllocateSegments(Module &module, uint16_t &error);

@@ -51,8 +51,9 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
     - A small list, fixed before the milestone starts: office and graphics programs, and a few key games.
     - The games are chosen by how they work, one for each way, not by number: WinG, palette animation, mixed sounds (WaveMix), MIDI, video
       (MSVIDEO), full screen (DISPDIB), Visual Basic, a CD in the drive. First comes how each one works, then the test.
-    - Known already, for WinG with 256 colours: it runs, and a game that uses it looks right. But the pattern of the test that it does at its first
-      start is nearly black. In that way of drawing it gives StretchDIBits a table of colours that nothing has filled (docs/DRIVERS.md).
+    - Known already, for WinG with 256 colours: it runs, and a game that uses it looks right. But in the test that it does at its first
+      start, the pattern is right only at the beginning, and black with green dots from about 10 % on. With 24 bits it is right all
+      the time. In that way of drawing it gives StretchDIBits a table of colours that nothing has filled (docs/DRIVERS.md).
     - Each program gets a script that starts and uses it; what breaks is fixed, and becomes a test of its cause. A person plays the games.
     - The programs come from the user's own media and are not in the repository.
     - Exit criterion: all of the list work.

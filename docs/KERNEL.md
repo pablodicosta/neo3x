@@ -325,8 +325,9 @@ returns at once for others.
 - SSSS is the number of the segment. Fault 12 is "a Stack Fault", 6 "an Illegal Instruction". The name for a segment that cannot be loaded, "a
   Segment Load Failure", comes from the books; it was not measured.
 - WinExec of a program that is not there shows nothing: the caller does that.
-- If a program needs several libraries that are not there, the original shows this box for each of them, one after the other (seen with two). neo3x
-  shows it for the first. (For M13.)
+- If a program needs several libraries that are not there, there is a box for each, in the order in which the file names them; those that a library
+  needs come when it is its turn. One that two files need has two boxes. A library that is there but cannot be used is taken away before the next box
+  (SignalProc 80h). The error is 2, as with one. neo3x also lists them all on the terminal, each once and with the first file that needs it.
 - **SetErrorMode** counts for the task that calls it; a program does not get it from the one that starts it. 2 leaves out the second box
   of a fault, not the first. 8000h leaves out those for missing files. 1 changes nothing here.
 - **Ignore** goes on behind the instruction, and nothing else: registers and stack stay as they were, also for POP. Only some

@@ -76,6 +76,45 @@ USER SysErrorBox
  text=Cannot find MISSING.DLL
  title=File Error
   gives=0002
+WinExec SEVERAL.EXE
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SysErrorBox
+ while in=BOXES
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Cannot find FIRST.DLL
+ title=File Error
+USER SysErrorBox
+ while in=BOXES
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Cannot find MISSING.DLL
+ title=File Error
+USER SignalProc
+ while in=BOXES
+ argument=0080
+ argument=0000
+ module=LIBMISS
+ in use=0001
+USER SysErrorBox
+ while in=BOXES
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Cannot find MISSING.DLL
+ title=File Error
+USER SysErrorBox
+ while in=BOXES
+ argument=0000
+ argument=8008
+ argument=0000
+ text=Cannot find LAST.DLL
+ title=File Error
+  gives=0002
 WinExec FAULTY.EXE p
 USER GetFreeSystemResources
  while in=BOXES
@@ -237,6 +276,17 @@ WinExec MISSES.EXE
 USER GetFreeSystemResources
  while in=BOXES
  argument=0000
+  gives=0002
+WinExec SEVERAL.EXE
+USER GetFreeSystemResources
+ while in=BOXES
+ argument=0000
+USER SignalProc
+ while in=BOXES
+ argument=0080
+ argument=0000
+ module=LIBMISS
+ in use=0001
   gives=0002
 WinExec FAULTY.EXE p
 USER GetFreeSystemResources
