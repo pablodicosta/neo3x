@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <vector>
 #include "check.h"
+#include "cpu/bytes.h"
+#include "dos/disk.h"
 #include "sound/format.h"
 #include "sound/player.h"
 #include "sound/recorder.h"
@@ -162,6 +164,68 @@ void TheVolumeStaysWhenTheDeviceIsOpened()
     EQUAL(frame[1], Sample(192) / 4);
 }
 
+// Sector n of this CD has n on the left and -n on the right.
+bool NumberedSector(uint32_t sector, uint8_t *at)
+{
+    for (unsigned i = 0; i < neo3x::CdTrack::SectorBytes / 4; ++i)
+    {
+        neo3x::Store16(at + size_t(i) * 4, uint16_t(sector));
+        neo3x::Store16(at + size_t(i) * 4 + 2, uint16_t(-int(sector)));
+    }
+    return true;
+}
+
+void ACdPlaysFromHereToThere()
+{
+    constexpr size_t Sector = neo3x::CdTrack::SectorBytes / 4;
+    Player player;
+    player.cd.Play(10, 12, NumberedSector);
+    CHECK(player.cd.Now().playing);
+    std::vector<int> left = Heard(player, Sector);
+    EQUAL(left[0], 10);
+    EQUAL(left[Sector - 1], 10);
+    EQUAL(player.cd.Now().position, 11u);
+    left = Heard(player, Sector + 5);
+    EQUAL(left[Sector - 1], 11);
+    EQUAL(left[Sector], 0); // and then nothing
+    CHECK(!player.cd.Now().playing && !player.cd.Now().paused);
+    CHECK(!player.cd.Resume());
+}
+
+void ACdWaitsAndGoesOn()
+{
+    Player player;
+    player.cd.Play(100, 200, NumberedSector);
+    Heard(player, 600);
+    player.cd.Stop();
+    EQUAL(Heard(player, 100)[50], 0);
+    CHECK(player.cd.Now().paused);
+    EQUAL(player.cd.Now().position, 101u);
+    CHECK(player.cd.Resume());
+    EQUAL(Heard(player, 100)[50], 101);
+    player.cd.Stop();
+    player.cd.Stop(); // now it forgets
+    CHECK(!player.cd.Resume());
+    player.cd.Play(5, 5, NumberedSector); // only goes there
+    CHECK(!player.cd.Now().playing);
+    EQUAL(player.cd.Now().position, 5u);
+}
+
+void ACdHasItsOwnLoudnessAndEndsWhenItIsTakenOut()
+{
+    Player player;
+    bool is_in = true;
+    player.cd.SetVolume({0, 0xff});
+    player.cd.Play(200, 300, [&](uint32_t sector, uint8_t *at) { return is_in && NumberedSector(sector, at); });
+    std::vector<int16_t> frames(20);
+    player.Mix(frames.data(), 10);
+    EQUAL(frames[0], 0);
+    EQUAL(frames[1], -200);
+    is_in = false;
+    Heard(player, 1000);
+    CHECK(!player.cd.Now().playing);
+}
+
 void NotesHaveTheirPitch()
 {
     Player player;
@@ -232,6 +296,9 @@ const Test tests[] = {
     {"pause", PauseAndReset},
     {"stereo", SixteenBitsAndTwoChannels},
     {"volume", TheVolumeStaysWhenTheDeviceIsOpened},
+    {"cd", ACdPlaysFromHereToThere},
+    {"cd_waits", ACdWaitsAndGoesOn},
+    {"cd_loudness", ACdHasItsOwnLoudnessAndEndsWhenItIsTakenOut},
     {"notes", NotesHaveTheirPitch},
     {"drums", DrumsAreOnTenOrSixteen},
     {"speaker", TheSpeakerBeeps},

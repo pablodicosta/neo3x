@@ -10,12 +10,13 @@
 #include <iterator>
 #include <string>
 #include <string_view>
-#include <utility>
 #include "cpu/bytes.h"
 #include "cpu/guest.h"
 #include "cpu/instruction.h"
 #include "cpu/ldt.h"
 #include "cpu/native_cpu.h"
+#include "dos/disk.h"
+#include "drivers/devices.h"
 #include "drivers/drivers.h"
 #include "kernel/exports.h"
 #include "kernel/global_heap.h"
@@ -53,9 +54,10 @@ void BreakReturn(Kernel &) {}
 
 } // namespace
 
-Kernel::Kernel(std::filesystem::path drive_c)
-    : dos(guest, std::move(drive_c)), drivers(new Drivers(*this)), settings(new Settings(*this))
+Kernel::Kernel(const std::filesystem::path &drive_c, const Devices &devices)
+    : dos(guest, drive_c), drivers(new Drivers(*this, devices)), settings(new Settings(*this))
 {
+    dos.on_disk_error = [this](unsigned drive, DosError error) { return AskForDisk(drive, error); };
     dos.on_change = [this](const std::string &path) { settings->Forget(path); };
 }
 Kernel::~Kernel() = default;

@@ -15,6 +15,8 @@
 #include <memory>
 #include <string>
 #include "cpu/native_cpu.h"
+#include "drivers/cd_rom.h"
+#include "drivers/devices.h"
 #include "drivers/display.h"
 #include "drivers/input.h"
 #include "drivers/joystick.h"
@@ -129,7 +131,7 @@ class Mouse
 class Drivers
 {
   public:
-    explicit Drivers(Kernel &owner);
+    Drivers(Kernel &owner, const Devices &devices);
     ~Drivers();
     Drivers(const Drivers &) = delete;
     Drivers &operator=(const Drivers &) = delete;
@@ -164,12 +166,13 @@ class Drivers
     void TellOfInput(uint32_t function, const Registers &registers) const;
 
     Kernel &kernel;
-    const std::shared_ptr<InputQueue> input = std::make_shared<InputQueue>();
+    const std::shared_ptr<InputQueue> input;
     Timers timers;
     TimerEvents events;
-    WaveOut wave_out{*this};
+    WaveOut wave_out;
     MidiOut midi_out{*this, wave_out.player};
-    WaveIn wave_in{*this};
+    WaveIn wave_in;
+    CdRom cd_rom{kernel, wave_out.player};
     Joystick joystick;
     Keyboard keyboard;
     Mouse mouse;

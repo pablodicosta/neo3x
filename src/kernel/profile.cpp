@@ -8,6 +8,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "dos/disk.h"
 #include "dos/files.h"
 #include "kernel/exports.h"
 #include "kernel/kernel.h"

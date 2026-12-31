@@ -172,6 +172,26 @@ Windows' disks refuse both (error 8), so neo3x answers as the DDK describes it (
 position with message 901h, for the capabilities with 802h. There is one joystick with three axes from 0 to 65535 and four buttons, the first one
 that SDL finds; the cross of a gamepad counts as the stick. Without one the position is answered with 167 (it is not connected).
 
+## The CD-ROM drive
+
+`src/drivers/cd_rom.cpp`, adapted from Neo98, answers as MSCDEX 2.25 with its driver does; program `cds` compares them.
+
+- **INT 2Fh with AH = 15h:** 1500h gives AL = FFh, one drive in BX and its number in CX; 150Bh BX = ADADh, and AX is not 0 for a CD-ROM drive; 150Ch the
+  version, 0219h. A drive that is none gives error 0Fh, an unknown function error 1, with the carry flag. Functions with a buffer do nothing
+  in protected mode: DOSX does not translate the pointer.
+- **With addresses of real mode** (INT 31h 0300h) these work too: 150Dh the letters, 1508h reads sectors, 1505h the descriptors, and 1510h sends a request to
+  the drive. MCICDA.DRV, the original's driver for audio CDs, does everything with 1500h, 150Ch, 150Dh and 1510h.
+- **Requests** have their status at 3: 0100h done, 0200h more while music plays, 8102h without a CD, 8103h for an unknown request, 810Ch for one that cannot be, such
+  as playing a track with data. Places on the CD are sectors, or times (minutes, seconds, 1/75) that begin at 2 seconds.
+- Without a CD-ROM drive nobody answers, as on a PC without MSCDEX.
+
+The drive plays by itself (`src/sound/cd_player.cpp`): its sectors go to the host with all other sound, and it stops when the CD is taken out. Setup names
+MCICDA.DRV in SYSTEM.INI but leaves the file on the disks; neo3x's installer adds it. On a machine from before that, Control Panel does it: Drivers, Add, "[MCI] CD
+Audio", with the disks in drive A:.
+
+QEMU's drive plays no music, so what MCI answers (program `albums`) was compared with the original in DOSBox-X, with the image of the same CD. DOSBox-X
+fails where neo3x does as Microsoft describes: `play` goes on after `pause`, and `status position` works after `seek`.
+
 ## TIMER
 
 Program `clock`. TIMER.DRV is the driver behind MMSYSTEM's timeGetTime and timeSetEvent. MMSYSTEM is loaded by the `[boot]` line
@@ -371,6 +391,9 @@ mouse movements, and Windows runs in another. So the window answers whatever Win
 - Keys go by their place on the keyboard, as scan codes; Windows' own layout makes characters of them.
 - **The mouse** goes to USER as an absolute place (flag 8000h, 0 to 65535 across the screen), so Windows' pointer
   is always where the host's is, without acceleration.
+- **The bar below Windows' screen** (`status_bar.cpp`) has a floppy and a CD with the names of the disks that are in. neo3x draws it itself, with the letters
+  of SSERIFE.FON from the user's Windows, so it needs no toolkit until M15. For files it asks the desktop's portal
+  (`org.freedesktop.portal.FileChooser`), which shows KDE's or GNOME's own dialog. The host's pointer is seen only over the bar.
 - When the window loses the focus, all keys that are down are released, so that Alt does not stay down after Alt+Tab.
 - Its size can be changed: the picture keeps its shape, and is sharp when each pixel becomes a whole number of the monitor's.
 - **Closing it is like switching the PC off:** neo3x ends as soon as changed settings are written; what programs have not saved is lost.

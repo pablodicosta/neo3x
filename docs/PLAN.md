@@ -41,9 +41,11 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
 10. **M10 Drives:**
     - Folders and images of the host as more drives: a floppy drive whose disk can be changed while Windows runs, a CD-ROM drive (also its
       audio tracks, for MCI), and what programs ask to find them. So far DOS knows only drive C:.
-    - The box for an empty drive, a way to change the disk before M15 brings a menu, and Windows starting again when a setup program asks
-      for it.
+    - The box for an empty drive, a bar below Windows' screen to change the disks (decided by the user, 2026-12-31; M15 makes it anew, with real
+      widgets), and Windows starting again when a setup program asks for it.
     - Exit criterion: programs are installed from the images of their floppies, with changes of the disk, and one runs from the image of its CD.
+    - Done: docs/INVARIANTS.md, M10. docs/KERNEL.md, "Drives and their disks" and "Windows starts again", has what was measured. Open: programs
+      of DOS that a setup program wants between two starts of Windows are only named on the terminal (M18).
 11. **M11 Networking:**
     - neo3x's own WINSOCK.DLL (Windows Sockets 1.1, a published specification) on the host's sockets. Windows 3.1 had none itself; it came with
       products for TCP/IP. No access to the network without the user's choice when neo3x starts.
@@ -115,6 +117,12 @@ because they touch what neo3x is built on.
 15. **M15 A menu bar, and a window for the settings:**
     - An assistant for the first start: choose the disks or an installed folder, watch Setup, start Windows.
     - The machines: make, choose, remove.
+    - Real widgets of a toolkit, which has the window, with Windows' picture as one widget in it; SDL stays for sound and gamepads. Proposed: Qt 6
+      (native on KDE, also without a screen for the tests). It is chosen when this milestone starts.
+    - Open, to be decided when this milestone starts: a menu bar as below, or everything in the bar below Windows' screen (the user's idea,
+      2026-12-31): a button that opens the menu, and the drives, sound and network beside it. Windows' programs have menus of their own at the
+      top. In both cases what M10 drew by itself goes away: `status_bar.cpp`, `canvas.cpp` and, if the toolkit has its own dialog for files,
+      `file_chooser.cpp`.
     - A menu bar in neo3x's window, after the example of Neo98's. In full screen it is hidden, and a key shows it.
       - File: open a program, settings, quit.
       - Edit: cut, copy, paste (with M16).

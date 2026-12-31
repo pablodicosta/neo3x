@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -14,6 +15,7 @@
 #include "cpu/guest.h"
 #include "cpu/instruction.h"
 #include "cpu/native_cpu.h"
+#include "dos/disk.h"
 #include "dos/files.h"
 #include "drivers/drivers.h"
 #include "kernel/call_log.h"
@@ -314,7 +316,7 @@ bool Kernel::ShowFault(const Event &event)
         if (ShowErrorBox(entry,
                          "An error has occurred in your application.\nIf you choose Ignore, you should save your work in a new "
                          "file.\nIf you choose Close, your application will terminate.",
-                         program, true))
+                         program, Buttons::CloseOrIgnore))
         {
             Report(program + " goes on after its mistake in " + place + ", because \"Ignore\" was chosen");
             r.eip = uint16_t(r.ip() + length);
@@ -355,8 +357,10 @@ std::string Kernel::WhyNotFound(std::string_view name, DosError error) const
     const std::string full = dos.FullPathOf(name, invalid);
     if (invalid)
         return "\"" + std::string(name) + "\" is not a name that a DOS file can have";
-    if (full[0] != 'C')
-        return std::string("there is no drive ") + full[0] + ":, only C:";
+    if (const auto drive = unsigned(full[0] - 'A'); dos.files.KindOf(drive) == Files::Kind::None)
+        return std::string("there is no drive ") + full[0] + ": (neo3x gets more with --floppy, --cd and --drive)";
+    else if (std::shared_ptr<Disk> disk; dos.files.DiskIn(drive, disk))
+        return std::string("there is no disk in drive ") + full[0] + ":";
     if (dos.files.IsDirectory(full))
         return full + " is a folder";
     std::filesystem::path host;

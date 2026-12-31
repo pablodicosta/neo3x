@@ -74,6 +74,11 @@ screen as a PPM file in the folder `--pictures` and then presses Esc (`tests/ker
 the next line. `tests/kernel/pictures.py` compares such a file with one of neo3x. With `run(..., system=)`, a
 program gets files in place of those in `C:\WINDOWS\SYSTEM`, as `boot` does for GDI and USER.
 
+**Disks:** `@disk NAME` puts NAME.img from the folder `--disks` into drive A:, `@disk none` takes it out, and `@disk back` has to come before the
+program ends, because DOS goes on from the first one (`tests/kernel/drives.inc`). With `--dos BOOT.img`, a boot disk of Windows 98 (`NEO3X_DOS_FLOPPY` in
+`test.local.mk`), Windows runs on MS-DOS in place of FreeDOS and has a CD-ROM drive with MSCDEX, for `--cd IMAGE` and `@cd NAME`.
+`tests/kernel/disks.py` makes such images. For DOS itself, this is the better original.
+
 It needs KVM (`/dev/kvm`): **QEMU's own emulation does not check segment limits,** so
 bad pointers get other answers there than on a processor. `refvm.py` and `w31probe.py`
 use the emulation; do not trust them for faults.

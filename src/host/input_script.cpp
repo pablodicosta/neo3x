@@ -21,6 +21,7 @@
 #include <vector>
 #include "drivers/input.h"
 #include "drivers/screen.h"
+#include "host/disks.h"
 
 namespace neo3x
 {
@@ -102,14 +103,23 @@ bool ParseLine(const std::string &text, ScriptLine &line, std::string &error)
     std::string command;
     if (!(words >> command))
         return true;
-    if (command == "picture")
+    static constexpr struct
     {
-        line.kind = ScriptLine::Picture;
-        std::getline(words >> std::ws, line.file);
-        if (line.file.empty())
-            error = "after \"picture\" comes the name of the file to write";
-        return !line.file.empty();
-    }
+        const char *command;
+        ScriptLine::Kind kind;
+        const char *missing;
+    } with_text[] = {{"picture", ScriptLine::Picture, "the name of the file to write"},
+                     {"disk", ScriptLine::PutDisk, "an image or a folder"},
+                     {"eject", ScriptLine::Eject, "the letter of the drive"}};
+    for (const auto &one : with_text)
+        if (command == one.command)
+        {
+            line.kind = one.kind;
+            std::getline(words >> std::ws, line.file);
+            if (line.file.empty())
+                error = "after \"" + command + "\" comes " + one.missing;
+            return !line.file.empty();
+        }
     std::vector<long> values;
     if (!ParseNumbers(words, command == "keys" ? 16 : 10, values, error))
         return false;
@@ -139,30 +149,31 @@ bool ParseLine(const std::string &text, ScriptLine &line, std::string &error)
         line.events = {event};
         return true;
     }
-    if ((command == "idle" || command == "quit") && values.empty())
+    const bool is_single = command == "idle" || command == "quit" || command == "next-disk";
+    if (is_single && values.empty())
     {
-        line.kind = command == "idle" ? ScriptLine::Idle : ScriptLine::Quit;
+        line.kind = command == "idle" ? ScriptLine::Idle : command == "quit" ? ScriptLine::Quit : ScriptLine::NextDisk;
         return true;
     }
     error = command == "mouse"     ? "after \"mouse\" come two numbers: how far to the right and down"
             : command == "pointer" ? "after \"pointer\" come two numbers: the pixel, from the left and from the top"
             : command == "buttons" ? "after \"buttons\" comes one number: 0 none, 1 left, 2 right, 3 both"
             : command == "joystick" ? "after \"joystick\" come three numbers: to the right and down, from -32767 to 32767, and the buttons"
-            : command == "idle" || command == "quit"
+            : is_single
                 ? "after \"" + command + "\" comes nothing"
-                : "there is no command \"" + command + "\", only keys, mouse, pointer, buttons, joystick, idle, picture and quit";
+                : "there is no command \"" + command + "\", only keys, mouse, pointer, buttons, joystick, disk, next-disk, eject, idle, picture and quit";
     return false;
 }
 
 bool StartInputScript(const std::string &path, const std::shared_ptr<InputQueue> &input, const std::shared_ptr<Screen> &screen,
-                      const std::function<void()> &quit)
+                      const std::shared_ptr<Disks> &disks, const std::function<void()> &quit)
 {
     std::ifstream file(path == "-" ? "/dev/stdin" : path);
     if (!file)
         return false;
     input->SetOpen(true);
     // It may still wait for a line when neo3x ends, so nobody waits for it.
-    std::thread([file = std::move(file), path, input, screen, quit]() mutable {
+    std::thread([file = std::move(file), path, input, screen, disks, quit]() mutable {
         std::string text;
         for (unsigned number = 1; std::getline(file, text); ++number)
         {
@@ -180,6 +191,13 @@ bool StartInputScript(const std::string &path, const std::shared_ptr<InputQueue>
             else if (line.kind == ScriptLine::Picture && !WritePicture(line.file, *screen))
                 std::fprintf(stderr, "neo3x: line %u of the input script %s: cannot write the picture %s: %s\n", number, path.c_str(),
                              line.file.c_str(), std::strerror(errno));
+            else if (line.kind == ScriptLine::PutDisk && !disks->Replace({line.file}, error))
+                std::fprintf(stderr, "neo3x: line %u of the input script %s: %s\n", number, path.c_str(), error.c_str());
+            else if (line.kind == ScriptLine::NextDisk)
+                disks->PutInNext();
+            else if (line.kind == ScriptLine::Eject && !disks->Eject(line.file[0]))
+                std::fprintf(stderr, "neo3x: line %u of the input script %s: %s is no drive with a disk that can be taken out\n", number, path.c_str(),
+                             line.file.c_str());
             else if (line.kind == ScriptLine::Quit)
                 quit();
         }

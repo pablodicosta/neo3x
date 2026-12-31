@@ -44,6 +44,7 @@ setup/toolkit.json: FreeDOS 1.4, kernel 2043 and FreeCOM 0.86a.
      C:\WINDOWS\CONFIG.WIN": OK.
    Any other stop (a known error text, or no completion within the time
    limit) fails the install and shows the last screen.
+   Then it adds MCICDA.DRV, the driver for audio CDs: Setup names it in SYSTEM.INI but leaves it on the disks.
 5. **Extracts** `C:\WINDOWS` into `drive_c/WINDOWS` and checks that the
    files neo3x needs are there.
 6. **Keeps the reference VM**: the disk, and a FreeDOS floppy whose

@@ -8,6 +8,7 @@
 #include <string>
 #include "cpu/bytes.h"
 #include "cpu/native_cpu.h"
+#include "dos/disk.h"
 #include "dos/files.h"
 #include "kernel/exports.h"
 #include "kernel/kernel.h"
@@ -70,12 +71,12 @@ uint32_t LSeek(Kernel &kernel, uint16_t file, uint32_t distance, uint16_t origin
 uint32_t HRead(Kernel &kernel, uint16_t file, uint32_t buffer, uint32_t count)
 {
     uint32_t done = 0;
-    return kernel.dos.Read(file, buffer, count, done) ? 0xffffffff : done;
+    return kernel.dos.WithDisk([&] { return kernel.dos.Read(file, buffer, count, done); }) ? 0xffffffff : done;
 }
 uint32_t HWrite(Kernel &kernel, uint16_t file, uint32_t buffer, uint32_t count)
 {
     uint32_t done = 0;
-    return kernel.dos.Write(file, buffer, count, done) ? 0xffffffff : done;
+    return kernel.dos.WithDisk([&] { return kernel.dos.Write(file, buffer, count, done); }) ? 0xffffffff : done;
 }
 uint16_t DeletePathname(Kernel &kernel, uint32_t name) { return AskDos(kernel, 0x4100, name).ax(); }
 
@@ -92,6 +93,7 @@ enum Style : unsigned
     DeleteFile = 0x200,
     Verify = 0x400,
     Create = 0x1000,
+    Prompt = 0x2000,
     Exists = 0x4000,
     Reopen = 0x8000,
 };
@@ -124,10 +126,14 @@ uint16_t OpenFile(Kernel &kernel, uint32_t name, uint32_t structure, uint16_t st
     }
     kernel.guest.WriteString(structure + Path, path, PathRoom);
     if (error)
+    {
+        if (style & Prompt)
+            kernel.ShowMissingFile(path.substr(path.rfind('\\') + 1));
         return fail(error);
+    }
     const auto succeed = [&](uint16_t result) {
         *field(0) = uint8_t(Path + path.size());
-        *field(HardDisk) = 1;
+        *field(HardDisk) = kernel.dos.files.KindOf(unsigned(path[0] - 'A')) != Files::Kind::Floppy;
         Store16(field(ErrorCode), 0);
         return result;
     };

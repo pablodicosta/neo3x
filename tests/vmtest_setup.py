@@ -8,6 +8,7 @@ import concurrent.futures
 import contextlib
 import hashlib
 import io
+import itertools
 import json
 import os
 import pathlib
@@ -32,6 +33,7 @@ import w31s3  # noqa: E402
 OUT = ROOT / "build/tmp/vmtest-setup"
 MEDIA = os.environ.get("NEO3X_WIN31_MEDIA", "")
 WITH_256_COLORS = ("--colors", "256")
+DOS_FLOPPY = os.environ.get("NEO3X_DOS_FLOPPY", "")
 S3_DRIVERS = os.environ.get("NEO3X_S3_DRIVERS", "")
 NO_PLUGIN = "build/w31probe.so is not built: needs glib-2.0 and qemu-plugin.h"
 TOOLS = ("qemu-system-i386", "qemu-img", "tesseract", "mformat", "mcopy", "nasm")
@@ -73,6 +75,7 @@ class InstallFromDisks(unittest.TestCase):
         self.assertGreater(len(list(windows.rglob("*"))), 200)
         for group in ("MAIN.GRP", "ACCESSOR.GRP", "GAMES.GRP", "STARTUP.GRP"):
             self.assertTrue((windows / group).is_file(), group)
+        self.assertEqual((windows / "SYSTEM/MCICDA.DRV").read_bytes()[:2], b"MZ", "the driver for audio CDs, from the disks")
         system_ini = (windows / "SYSTEM.INI").read_text(encoding="cp437")
         self.assertIn("display.drv=vga.drv", system_ini)
         self.assertIn("shell=progman.exe", system_ini)
@@ -263,6 +266,10 @@ class InstallFromDisks(unittest.TestCase):
                 with self.subTest(session=name, picture=picture, options=options):
                     self.assertEqual(pictures.difference(folder / name / f"{picture}.ppm", machine / f"{picture}.ppm",
                                                          inverted=True, but=areas), "")
+            if name == "panel":
+                with self.subTest("the drivers that both have", options=options):
+                    self.assertTrue(pictures.part(machine / "printers.ppm", programs.SAME_DRIVERS) ==
+                                    pictures.part(folder / name / "printers.ppm", programs.SAME_ON_ORIGINAL), machine / "printers.ppm")
 
     @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
     def test_sound_as_on_the_original(self):
@@ -297,6 +304,70 @@ class InstallFromDisks(unittest.TestCase):
             self.assertIsNotNone(sounds.place_in(sounds.read(heard)[1], sound, rate))
         with self.subTest("a microphone fills the buffers"):  # QEMU's cards have none
             self.assertEqual(recorded.result()[0].splitlines(), programs.expected("records").splitlines())
+
+    @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
+    @unittest.skipUnless(DOS_FLOPPY and pathlib.Path(DOS_FLOPPY).is_file(), "set NEO3X_DOS_FLOPPY to a boot disk of Windows 98 (in test.local.mk)")
+    def test_drives_as_on_the_original(self):
+        """Floppies that are changed, a CD-ROM drive, the boxes for an empty drive, and File Manager with both."""
+        folder = OUT / "drives"
+        images = programs.make_disks(folder / "images")
+        before = digests(images)
+        cd = images / f"{programs.CD}.iso"
+        made = {name: programs.assemble_one(folder, name) for name in (*programs.WITH_DISKS, *programs.DISK_SESSIONS)}
+
+        def original(name):  # each with a PC of its own: they take out the CD
+            return w31run.run(self.machine, [made[name]], pictures=folder, disks=images, dos=DOS_FLOPPY, cd=cd)[made[name].name].splitlines()
+
+        def neo3x(name, *options):
+            machine = self.copy(f"drives/{name}{''.join(options)}", shell=made[name].name)
+            shutil.copy(made[name], machine / "drive_c/WINDOWS")
+            return machine, *programs.run(machine, made[name], timeout=90, images=images, options=("--size", "640x480", "--cd", str(cd), *options))
+
+        ways = [(name, *options) for name in programs.DISK_SESSIONS for options in ((), ("--move-memory",))]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            originals = {name: pool.submit(original, name) for name in made}
+            ours = {way: pool.submit(neo3x, *way) for way in ways}
+        for name in programs.WITH_DISKS:
+            with self.subTest(program=name):
+                self.assertEqual(originals[name].result(), programs.expected(name).splitlines())
+        for (name, *options), result in ours.items():
+            machine, written, said = result.result()
+            with self.subTest(session=name, options=options):
+                self.assertEqual(written.splitlines(), originals[name].result(), said)
+            for picture in programs.DISK_SESSIONS[name]:
+                with self.subTest(session=name, picture=picture, options=options):
+                    self.assertEqual(pictures.difference(folder / f"{picture}.ppm", machine / f"{picture}.ppm", inverted=True), "")
+        self.assertEqual(digests(images), before, "nobody writes to an image")
+
+    @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
+    def test_windows_starts_again_as_on_the_original(self):
+        folder = OUT / "restarts"
+        program, of_dos = programs.assemble_one(folder, "restarts"), programs.assemble_one(folder, "nothing", "COM")
+        expected = w31run.run(self.machine, [program], [of_dos])[program.name]
+        machine = self.copy("restarts/neo3x", shell=program.name)
+        shutil.copy(program, machine / "drive_c/WINDOWS")
+        written, said = programs.run(machine, program, timeout=60, options=("--size", "640x480"))
+        self.assertEqual(written.splitlines(), expected.splitlines())
+        self.assertEqual(said, "exit code 0\nneo3x: before Windows starts again, a program of DOS should run, which neo3x cannot do yet: "
+                               "C:\\WINDOWS\\NOTHING.COM one two\n")
+
+    def test_a_cd_with_music(self):
+        """MCI plays its tracks with the original's driver, which the installer took from Windows' disks."""
+        images = programs.make_disks(OUT / "music")
+        machine = self.copy("music/neo3x")
+        program = programs.assemble_one(machine / "drive_c", "albums", of="WINDOWS")
+        heard = machine / "heard.wav"
+        written, said = programs.run(machine, program, timeout=60, options=(
+            "--size", "640x480", "--cd", str(images / f"{programs.MUSIC_CD}.cue"), "--sound", str(heard)))
+        self.assertEqual((written.splitlines(), said), (programs.expected("albums").splitlines(), "exit code 0\n"))
+        samples = sounds.read(heard)[1]
+        # Of each track the left side has its number times 1000 (disks.py).
+        pieces = [(left // 1000, sum(1 for _ in same) / 44100) for left, same in itertools.groupby(samples)]
+        played = [(track, round(seconds, 1)) for track, seconds in pieces if track and seconds > 0.2]
+        self.assertEqual([track for track, _ in played], [2, 4, 3, 2])
+        self.assertEqual(played[1], (4, 3.0), "the last track to its end")
+        for (_, seconds), wanted in zip(played[::2], (1.6, 1.1), strict=True):  # 30 and 20 ticks
+            self.assertAlmostEqual(seconds, wanted, delta=0.3)
 
     def test_a_person_records_and_plays(self):
         """Sound Recorder saves what the microphone hears, and Media Player plays music, for as long as nobody stops it."""

@@ -1,0 +1,152 @@
+GetDriveType 0=0002
+GetDriveType 1=0000
+GetDriveType 2=0003
+GetDriveType 25=0000
+GetTempDrive=3A43
+GetTempDrive, this one=3A41
+--- disk: first
+sectors in a cluster=0001
+    free=0B1C
+    bytes in a sector=0200
+    clusters=0B1F
+can be changed: works
+    it gives=0000
+on a network=0000
+parameters: works
+    they=00070000500000000201010002E000400BF009001200020000000000
+parameters: works
+    they=01070000500000000201010002E000400BF009001200020000000000
+block=3200
+the label: works
+    it=FIRST
+files: works
+    name=SUB
+    attributes=10
+    size=00000000
+    name=HELLO.TXT
+    attributes=20
+    size=19000000
+    the end=0012
+label by a block=1100
+    it=464952535420202020202008
+change directory: works
+directory: works
+    it=SUB
+open by the directory: works
+close: works
+root: works
+drive=0000
+a file on it: works
+a missing one: error=0002
+in a missing directory: error=0003
+directory: works
+    it=
+open: works
+information: works
+    it gives=0040
+read: works
+    it gives=0019
+    it=48656C6C6F206672
+close: works
+OpenFile finds it
+    length, hard disk, error=14000000
+    path=A:\HELLO.TXT
+error of OpenFile=0000
+LoadLibrary=0002
+WinExec=0002
+    carry=0000
+    carry=0000
+first sector=EB3C904E454F3358202020
+--- disk: second
+sectors in a cluster=0001
+    free=0B1D
+    bytes in a sector=0200
+    clusters=0B1F
+can be changed: works
+    it gives=0000
+on a network=0000
+parameters: works
+    they=00070000500000000201010002E000400BF009001200020000000000
+parameters: works
+    they=01070000500000000201010002E000400BF009001200020000000000
+block=3200
+the label: works
+    it=SECOND
+files: works
+    name=OTHER.TXT
+    attributes=20
+    size=1A000000
+    name=HELLO.TXT
+    attributes=20
+    size=06000000
+    the end=0012
+label by a block=1100
+    it=5345434F4E44202020202008
+change directory: error=0003
+directory: works
+    it=
+open by the directory: error=0002
+root: works
+drive=0000
+a file on it: works
+a missing one: error=0002
+in a missing directory: error=0003
+directory: works
+    it=
+open: works
+information: works
+    it gives=0040
+read: works
+    it gives=0006
+    it=7365636F6E640000
+close: works
+OpenFile finds it
+    length, hard disk, error=14000000
+    path=A:\HELLO.TXT
+error of OpenFile=0000
+LoadLibrary=0002
+WinExec=0002
+    carry=0000
+    carry=0000
+first sector=EB3C904E454F3358202020
+--- disk: none
+sectors in a cluster=FFFF
+can be changed: works
+    it gives=0000
+on a network=0000
+parameters: works
+    they=00070000500000000201010002E000400BF009001200020000000000
+parameters: error=0005
+block=32FF
+the label: error=0003
+files: error=0003
+label by a block=11FF
+change directory: error=0003
+directory: error=000F
+open by the directory: error=0003
+root: error=0003
+drive=0000
+a file on it: error=0003
+a missing one: error=0003
+in a missing directory: error=0003
+directory: error=000F
+open: error=0003
+error of OpenFile=0003
+LoadLibrary=0003
+WinExec=0003
+    carry=0001
+    carry=0001
+first sector=0000000050000000020101
+create: error=0003
+create new: error=0003
+make a directory: error=0003
+_lcreat=FFFF
+--- disk: locked
+create: error=0005
+create new: error=0005
+make a directory: error=0005
+_lcreat=FFFF
+open for writing: works
+close: works
+--- disk: back
+end

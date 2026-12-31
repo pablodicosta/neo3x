@@ -79,6 +79,7 @@ MODULE_REFERENCE USER, 'USER'
 %define USER_DrawText 85
 %define USER_GetMessage 108
 %define USER_PeekMessage 109
+%define USER_DispatchMessage 114
 %define USER_GetWindowLong 135
 %define USER_SetWindowLong 136
 %define USER_SetCaretBlinkTime 168
@@ -87,6 +88,7 @@ MODULE_REFERENCE USER, 'USER'
 %define USER_TabbedTextOut 196
 %define USER_ScrollDC 221
 %define USER_SetWindowPos 232
+%define USER_ExitWindowsExec 246
 %define USER_GetAsyncKeyState 249
 %define USER_DrawFocusRect 466
 %macro gdi 1

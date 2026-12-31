@@ -49,8 +49,13 @@ uint16_t GetSystemDirectory(Kernel &kernel, uint32_t buffer, uint16_t room)
     return WriteDirectory(kernel, Kernel::SystemDirectory, buffer, room);
 }
 
-uint16_t GetDriveType(Kernel &, uint16_t drive) { return Files::DriveKind(drive); }
-uint16_t GetTempDrive(Kernel &, uint16_t) { return ':' << 8 | 'C'; }
+uint16_t GetDriveType(Kernel &kernel, uint16_t drive) { return uint16_t(kernel.dos.files.KindOf(drive)); }
+// The hard disk, unless the drive that is asked for has to be it
+uint16_t GetTempDrive(Kernel &, uint16_t drive)
+{
+    constexpr unsigned ThisOne = 0x80;
+    return uint16_t(':' << 8 | (drive & ThisOne ? drive & 0x7f : 'C'));
+}
 
 uint16_t SetHandleCount(Kernel &kernel, uint16_t count)
 {

@@ -16,9 +16,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import disks  # noqa: E402
 import w31run  # noqa: E402
 
-PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "folded", "turned", "tail", "resource", "handler", "tasks", "errors",
+PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "folded", "turned", "tail", "resource", "named", "handler", "tasks", "errors",
             "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
             "insides", "stacks", "notices", "catches", "leaves", "owners",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
@@ -48,14 +49,14 @@ LOWER_PALETTE = (366, 306, 546, 331)  # when a program opens it with a picture
 SELECTED_TOOL = (36, 46, 51, 53)  # its yellow is inverted, and a VGA does that in another way (docs/DRIVERS.md)
 BLINKING = (348, 356, 356, 372)  # the caret that shows its speed in Control Panel,
 CARET = (86, 91, 92, 107)  # and the one in a dialog after that
-DRIVES = (9, 66, 326, 86)  # File Manager's: the reference VM has a drive A:,
-TREE = (9, 86, 200, 440)  # and other folders on C:,
+TREE = (9, 86, 200, 440)  # File Manager's: the reference VM has other folders on C:,
 FREE_SPACE = (9, 455, 240, 475)  # and less space on it;
 STATUS = (9, 455, 500, 475)  # and C:\WINDOWS holds other test files
 PACKAGE = (24, 46, 64, 94)  # Object Packager's icon in Write has a red of 1, which is black on a VGA
 TEMPORARY = (176, 6, 384, 22)  # the name of the file that it makes for another program is a random one
 RECORD_BUTTON = (271, 143, 286, 158)  # the original's card cannot record as finely as the file is
-DRIVER_LIST = (42, 92, 228, 168)  # Control Panel names the card's drivers, which neo3x does not have
+DRIVER_LIST = (42, 92, 228, 181)  # Control Panel names the card's two drivers, which neo3x does not have;
+SAME_DRIVERS, SAME_ON_ORIGINAL = (42, 104, 304, 156), (42, 130, 304, 182)  # those after them, but for the selected one, are the same
 SESSIONS = {
     "sounding": {**dict.fromkeys(("recorder", "played"), (RECORD_BUTTON,)), **dict.fromkeys(("player", "ended", "tune", "devices"), ())},
     "writing": dict.fromkeys(("notepad", "saveas", "saved", "write", "reopened", "cardfile", "calendar", "month", "again"), ()),
@@ -63,9 +64,8 @@ SESSIONS = {
     "games": dict.fromkeys(("clock", "digital", "sol", "turned", "dealt"), ()),
     "panel": dict.fromkeys(("color", "fonts", "ports", "mouse", "keyboard", "date", "printers", "intl", "drivers", "sound",
                             "hotdog"), ()) | {"desk": (BLINKING,), "german": (CARET,), "printers": (DRIVER_LIST,)},
-    "folders": {**dict.fromkeys(("newdir", "copy"), (DRIVES, TREE, STATUS)), "copied": (DRIVES, TREE, FREE_SPACE),
-                **dict.fromkeys(("details", "rename", "renamed", "delete", "sure", "deleted"), (DRIVES,)),
-                **dict.fromkeys(("progman", "new", "group", "item", "made", "closed", "again", "notes"), ())},
+    "folders": {**dict.fromkeys(("newdir", "copy"), (TREE, STATUS)), "copied": (TREE, FREE_SPACE),
+                **dict.fromkeys(("details", "rename", "renamed", "delete", "sure", "deleted", "progman", "new", "group", "item", "made", "closed", "again", "notes"), ())},
     "packages": {**dict.fromkeys(("packager", "imported"), ()), **dict.fromkeys(("pasted", "selected", "menu", "closed"), (PACKAGE,)),
                  "opened": (PACKAGE, TEMPORARY)},
     "unpack": {"painted": (TEMPORARY, LOWER_PALETTE, SELECTED_TOOL)},
@@ -73,6 +73,15 @@ SESSIONS = {
     "trouble": dict.fromkeys(("choice", "fault", "before", "stack", "stack2", "exit", "instruction", "division", "missing",
                               "after"), ()),
 }
+# Those that ask for disks (disks). The original has MS-DOS and a CD-ROM drive for them, from the user's boot disk
+# of Windows 98 (tools/w31run.py, dos=); expected/ has what it wrote.
+WITH_DISKS = ("floppies", "cds")
+DISK_SESSIONS = {"nodisk": ("cdfree", "cdopen", "open", "dos", "exists", "exec", "missing", "create"),
+                 "diskbar": ("floppy", "folder", "cd", "cddetails", "changed")}
+CD = "cd"  # the one that is in the drive at first
+# A CD with music: expected/albums.txt is from the original with the CD-ROM drive of DOSBox-X, which cannot go on after a pause
+# (51 and 53) and does not say where it is after "seek" (66 and 67): there neo3x does as Microsoft's description of MCI says.
+MUSIC_CD, MUSIC_SECONDS = "music", (5, 4, 3)
 WITH_SOUND_CARDS = ("sounding", "panel", "desktop")  # the original has some for these: without one, Control Panel has less to show
 # Those that use MMSYSTEM. For the first ones the original has sound cards (w31run.sound_drivers); QEMU's has no
 # microphone, so nothing is ever recorded there. The original has no driver for a joystick, and none that can
@@ -112,6 +121,19 @@ def assemble(folder, *options):
     return programs, [make(name, "DLL") for name in LIBRARIES] + [make(name, "EXE") for name in OTHER_PROGRAMS]
 
 
+def make_disks(folder):
+    """The images that the programs ask for by their names, and the CD with music."""
+    folder = pathlib.Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    disks.floppy(folder / "first.img", "FIRST", {"HELLO.TXT": b"Hello from the first disk", "SUB\\DEEP.TXT": b"deep"})
+    disks.floppy(folder / "second.img", "SECOND", {"OTHER.TXT": b"Hello from the second disk", "HELLO.TXT": b"second"})
+    disks.floppy(folder / "locked.img", "LOCKED", {"HELLO.TXT": b"Hello from the locked disk"}, protected=True)
+    (folder / f"{CD}.iso").write_bytes(disks.iso("NEO3X_TEST_CD", {
+        "HELLO.TXT": b"Hello from the CD", "SUB\\DEEP.TXT": b"deep", "SUB\\MORE\\LONG.BIN": bytes(range(256)) * 20}))
+    disks.mixed_cd(folder / f"{MUSIC_CD}.cue", "MUSIC", {"HELLO.TXT": b"Hello from the CD"}, MUSIC_SECONDS)
+    return folder
+
+
 def system_files(program):
     """The files for C:\\WINDOWS\\SYSTEM that belong to one of the programs."""
     return sorted(program.with_name(f"{program.stem.lower()}-system").glob("*"))
@@ -137,18 +159,22 @@ def make_machine(folder, program, files):
         (place / file.name).write_bytes(file.read_bytes())
 
 
-def answer(wish, machine):
+def answer(wish, machine, images=None):
     """The lines of an input script for what a program asks for."""
     command, _, name = wish.strip().lstrip("@").partition(" ")
+    if command in ("disk", "cd"):
+        if name in ("none", "back"):
+            return [f"eject {'A' if command == 'disk' else 'D'}\n"]
+        return [f"disk {pathlib.Path(images).resolve() / name}{'.img' if command == 'disk' else '.iso'}\n"]
     if command == "picture":  # then Esc, as from tools/w31run.py
         return [f"picture {pathlib.Path(machine).resolve() / name}.ppm\n", *answer(w31run.ESCAPE, machine)]
     return [step.strip().lstrip("@") + "\n" for step in w31run.steps(wish)]
 
 
-def run(machine, program, timeout=30, options=()):
+def run(machine, program, timeout=30, options=(), images=None):
     """What a program wrote on neo3x, and what neo3x itself said. It gets the
-    keys and mouse movements that it asks for (ask.inc), and the pictures of the
-    screen are written to the machine's folder."""
+    keys and mouse movements that it asks for (ask.inc), and the disks from the
+    folder `images`; the pictures of the screen are written to the machine's folder."""
     drive_c = pathlib.Path(machine) / "drive_c"
     result, wishes, answers = (drive_c / name for name in ("RESULT.TXT", "INPUT.TXT", "SERVED.TXT"))
     for file in (result, wishes, answers):
@@ -164,7 +190,7 @@ def run(machine, program, timeout=30, options=()):
         while process.poll() is None:
             lines = wishes.read_text().splitlines(keepends=True) if wishes.exists() else []
             while served < len(lines) and lines[served].endswith("\n"):
-                for line in answer(lines[served], machine):
+                for line in answer(lines[served], machine, images):
                     if line.startswith("wait "):
                         time.sleep(int(line.split()[1]) / 10)
                         continue
@@ -172,6 +198,8 @@ def run(machine, program, timeout=30, options=()):
                     process.stdin.flush()
                     if line.startswith(("mouse", "buttons")):  # as fast as a hand
                         time.sleep(0.01)
+                    if line.startswith(("disk", "eject")):  # the program is told when it is in
+                        time.sleep(0.2)
                 served += 1
                 with answers.open("ab") as file:  # a session waits for it (ask.inc)
                     file.write(b".")

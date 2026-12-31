@@ -15,6 +15,7 @@
 #include <ios>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <random>
 #include <stdlib.h>
@@ -29,7 +30,10 @@
 #include "cpu/guest.h"
 #include "cpu/memory.h"
 #include "cpu/native_cpu.h"
+#include "dos/disk.h"
+#include "dos/dos.h"
 #include "dos/files.h"
+#include "dos/host_folder.h"
 #include "kernel/global_heap.h"
 #include "kernel/kernel.h"
 #include "kernel/local_heap.h"
@@ -582,6 +586,109 @@ void WritingLater()
     EQUAL(ReadFile(folder.path / "NEW.INI"), "new");
 }
 
+// Drives C: and E:, folders of the host, and A:, whose disk changes.
+void DrivesOfDos()
+{
+    Folder folder, other, floppy, second;
+    Kernel kernel(folder.path);
+    std::string error;
+    CHECK(kernel.guest.Create(error));
+    Dos &dos = kernel.dos;
+    dos.AddProcess(1, nullptr);
+    dos.Select(1);
+    dos.files.AddDrive(4, Files::Kind::HardDisk);
+    dos.files.Insert(4, std::make_shared<HostFolder>(other.path, "OTHER"));
+    dos.files.AddDrive(0, Files::Kind::Floppy);
+    const auto full = [&](const char *name) {
+        DosError failed = NoError;
+        const std::string path = dos.FullPathOf(name, failed);
+        return failed ? "error " + std::to_string(failed) : path;
+    };
+    const auto call = [&](uint16_t ax, uint16_t dx) {
+        Registers r = {};
+        r.eax = ax;
+        r.edx = dx;
+        dos.Interrupt(r);
+        return r;
+    };
+    fs::create_directories(folder.path / "ONE");
+    fs::create_directories(other.path / "TWO");
+    fs::create_directories(floppy.path / "DISK1");
+    WriteFile(floppy.path / "DISK1/A.TXT", "first");
+    fs::create_directories(second.path / "DISK2");
+
+    // Each drive has its own current directory.
+    dos.current->place.directory = "ONE";
+    call(0x0e00, 4);
+    EQUAL(dos.current->place.drive, 4u);
+    EQUAL(full("x"), "E:\\X");
+    dos.current->place.directory = "TWO";
+    EQUAL(full("c:x"), "C:\\ONE\\X");
+    call(0x0e00, 2);
+    EQUAL(full("x"), "C:\\ONE\\X");
+    EQUAL(full("e:x"), "E:\\TWO\\X");
+    call(0x0e00, 7); // there is no H:
+    EQUAL(dos.current->place.drive, 2u);
+
+    // Files on a folder of the host are written; from drive to drive nothing is renamed.
+    uint16_t handle = 0;
+    EQUAL(dos.CreatePath("E:\\TWO\\NEW.TXT", 0, false, handle), NoError);
+    EQUAL(dos.Close(handle), NoError);
+    CHECK(fs::exists(other.path / "TWO/NEW.TXT"));
+    EQUAL(dos.files.Rename("E:\\TWO\\NEW.TXT", "C:\\NEW.TXT"), NotSameDrive);
+
+    // An empty drive: the user is asked until there is a disk, or says no.
+    std::vector<std::string> asked;
+    dos.on_disk_error = [&](unsigned drive, DosError why) {
+        asked.push_back(std::to_string(drive) + " " + std::to_string(why));
+        return asked.size() < 3;
+    };
+    const auto look = [&] { return dos.files.Exists("A:\\DISK1\\A.TXT") ? NoError : NotReady; };
+    EQUAL(dos.WithDisk(look), NotReady);
+    EQUAL(asked.size(), 3u);
+    EQUAL(asked[0], "0 21");
+    dos.on_disk_error = [&](unsigned drive, DosError) {
+        dos.files.Insert(drive, std::make_shared<HostFolder>(floppy.path, "FIRST", true));
+        return true;
+    };
+    EQUAL(dos.WithDisk(look), NoError);
+    EQUAL(dos.AfterFailure(0x3d, NotReady), PathNotFound);
+    EQUAL(dos.AfterFailure(0x47, NotReady), BadDrive);
+    EQUAL(dos.AfterFailure(0x3c, WriteProtected), AccessDenied);
+
+    // The next disk does not have the current directory: it is the root then.
+    call(0x0e00, 0);
+    dos.current->place.directory = "DISK1";
+    EQUAL(full("a.txt"), "A:\\DISK1\\A.TXT");
+    EQUAL(dos.OpenPath("A:\\DISK1\\A.TXT", 0, handle), NoError);
+    CHECK(dos.files.TakeChange(0));
+    CHECK(!dos.files.TakeChange(0));
+    dos.files.Insert(0, std::make_shared<HostFolder>(second.path, "SECOND", true));
+    CHECK(dos.files.TakeChange(0));
+    EQUAL(full("a.txt"), "A:\\A.TXT");
+    uint32_t place = 0;
+    EQUAL(dos.Seek(handle, 0, 2, place), NoError); // a file that is open stays so
+    EQUAL(place, 5u);
+
+    // Nothing is ever written to a disk like this, though the host would allow it.
+    dos.on_disk_error = [](unsigned, DosError) { return false; };
+    EQUAL(dos.files.MakeDirectory("A:\\X"), WriteProtected);
+    EQUAL(dos.files.RemoveDirectory("A:\\DISK2"), WriteProtected);
+    EQUAL(dos.files.Remove("A:\\DISK2"), WriteProtected);
+    EQUAL(dos.files.WriteLater("A:\\X.INI", "text"), WriteProtected);
+    EQUAL(dos.files.SetAttributes("A:\\DISK2", 0), WriteProtected);
+    EQUAL(dos.files.Rename("A:\\DISK2", "A:\\X"), WriteProtected);
+    EQUAL(dos.CreatePath("A:\\X.TXT", 0, false, handle), WriteProtected);
+    // The last error in full: its class, what to do, and where it was
+    dos.files.Insert(0, nullptr);
+    EQUAL(call(0x3600, 1).eax & 0xffff, 0xffffu);
+    const Registers error_now = call(0x5900, 0);
+    EQUAL(error_now.eax & 0xffff, 21u);
+    EQUAL(error_now.ebx & 0xffff, 0x0507u);
+    EQUAL(error_now.ecx >> 8 & 0xff, 2u);
+    EQUAL(std::distance(fs::directory_iterator(second.path), fs::directory_iterator()), 1);
+}
+
 void Times()
 {
     for (const std::time_t seconds : {std::time_t(946684800), std::time_t(1767000000)})
@@ -634,6 +741,7 @@ const Test tests[] = {
     {"local_heap_damaged", LocalHeapDamaged},
     {"file_names", FileNames},
     {"files_of_the_host", FilesOfTheHost},
+    {"drives", DrivesOfDos},
     {"writing_later", WritingLater},
     {"times", Times},
     {"time_from_ticks", TimeFromTicks},

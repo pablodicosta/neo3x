@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 #include "cpu/native_cpu.h"
+#include "drivers/devices.h"
 #include "drivers/input.h"
 #include "kernel/exports.h"
 #include "kernel/kernel.h"
@@ -40,13 +41,23 @@ void Interrupting(Kernel &kernel, uint32_t function, Registers registers, Kernel
 
 } // namespace
 
-Drivers::Drivers(Kernel &owner) : kernel(owner) {}
+Drivers::Drivers(Kernel &owner, const Devices &devices)
+    : kernel(owner), input(devices.input), wave_out(*this, devices), wave_in(*this, devices.recorder), display(devices.screen)
+{
+}
 
 Drivers::~Drivers()
 {
     input->Notify({});
     wave_out.player->Notify({});
     wave_in.recorder->Notify({});
+    // As when a PC starts again: silence, and what was typed before counts no more.
+    wave_out.player->Reset();
+    wave_out.player->EndMidi();
+    wave_out.player->cd.Play(0, 0, {});
+    wave_in.recorder->Stop();
+    for (InputEvent event; input->Take(event);)
+        ;
 }
 
 bool Drivers::Start(std::string &error)

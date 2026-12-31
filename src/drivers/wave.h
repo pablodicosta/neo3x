@@ -13,11 +13,12 @@ namespace neo3x
 {
 
 class Drivers;
+struct Devices;
 
 class WaveOut
 {
   public:
-    explicit WaveOut(Drivers &owner) : drivers(owner) {}
+    WaveOut(Drivers &owner, const Devices &devices);
 
     // wodMessage: the messages that MMSYSTEM sends for a device
     uint32_t Message(uint16_t message, uint32_t first, uint32_t second);
@@ -25,7 +26,7 @@ class WaveOut
     void Run();
     bool AnyPlays() const { return !blocks.empty(); }
 
-    const std::shared_ptr<Player> player = std::make_shared<Player>();
+    const std::shared_ptr<Player> player;
 
   private:
     uint32_t Open(uint32_t place, uint32_t flags);

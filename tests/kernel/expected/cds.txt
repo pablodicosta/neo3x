@@ -1,0 +1,150 @@
+GetDriveType 3=0004
+GetDriveType 4=0000
+INT 2Fh 0x1500 for 0
+    carry=0000
+    drives=0001
+    the first=0003
+INT 2Fh 0x150b for 3
+    carry=0000
+    mark=ADAD
+    is it one?=0001
+INT 2Fh 0x150b for 2
+    carry=0000
+    is it one?=0000
+INT 2Fh 0x150c for 3
+    carry=0000
+    version=0219
+INT 2Fh 0x150e for 9
+    carry=0001
+    error=000F
+INT 2Fh 0x1512 for 3
+    carry=0001
+    error=0001
+letters=03
+sectors in a cluster=0002
+    free=0000
+    bytes in a sector=0800
+    clusters=7FFF
+can be changed: error=0001
+on a network=1000
+parameters: error=0001
+block=32FF
+the label: works
+    it=NEO3X_TE.ST_
+    attributes=09
+files: works
+    name=HELLO.TXT
+    attributes, time, date, size=018F52861811000000
+    name=SUB
+    attributes, time, date, size=108F52861800080000
+    the end=0012
+files in SUB: works
+    name=.
+    attributes, time, date, size=108F52861800080000
+    name=..
+    attributes, time, date, size=108F52861800080000
+    name=DEEP.TXT
+    attributes, time, date, size=018F52861804000000
+    name=MORE
+    attributes, time, date, size=108F52861800080000
+    the end=0012
+label by a block=1100
+    it=4E454F33585F544553545F09
+attributes: works
+    they=0001
+change directory: works
+directory: works
+    it=SUB
+root: works
+drive=0003
+a missing file: error=0002
+in a missing directory: error=0002
+open only for writing: error=0005
+open for both: works
+information: works
+    it gives=0043
+on a network=8043
+read: works
+    it gives=0011
+    it=48656C6C6F2066726F6D
+time: works
+    time=528F
+    date=1886
+write: error=0005
+close: works
+create: error=0005
+create over a file: error=0005
+make a directory: error=0005
+remove a directory: error=0005
+delete: error=0005
+change attributes: error=0005
+rename: error=0005
+OpenFile: length, hard disk, error=14010000
+    path=D:\HELLO.TXT
+loudness
+    status=0100
+    block=0400FF01FF02000300
+size of a sector
+    status=0100
+    block=07000008
+size of the CD
+    status=0100
+    block=08
+    it=2C010000
+the tracks
+    status=0100
+    block=0A010100060000
+track 1
+    status=0100
+    block=0B010002000041
+track 2
+    status=810C
+    block=0B
+its number in shops
+    status=8102
+    block=0E
+no such question
+    status=8103
+    block=10
+play data
+    status=810C
+stop
+    status=0100
+go on
+    status=810C
+seek
+    status=0100
+is it another?
+    status=0100
+    block=0901
+--- CD: none
+loudness
+    status=0100
+    block=0400FF01FF02000300
+size of a sector
+    status=0100
+    block=07000008
+size of the CD
+    status=8102
+    block=08
+its number in shops
+    status=8102
+    block=0E
+no such question
+    status=8103
+    block=10
+play data
+    status=810C
+stop
+    status=0100
+go on
+    status=810C
+seek
+    status=8102
+change directory: error=0003
+the label: error=0012
+files: error=0012
+open: error=0005
+create: error=0005
+make a directory: error=0005
+end

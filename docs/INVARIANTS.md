@@ -260,3 +260,31 @@ card, with the drivers from Windows' own disks.
 | A gamepad is that joystick: its stick or its cross, and its buttons in their order | `tests/host/test_window.cpp` |
 | Memory that a program allocated is the program's for every function that takes a module's handle; a window keeps a procedure made there when a library or another program goes | programs `owners`, `classes` |
 | No file of Windows is changed for this: neo3x answers for the lines that SYSTEM.INI does not have | `tests/vmtest_setup.py` |
+
+## M10: drives
+
+The original that says what is right runs on MS-DOS with MSCDEX, from the user's own boot disk of Windows 98 (docs/KERNEL.md, "Drives and their disks").
+
+| Guarantee | Test |
+|---|---|
+| Drive A: with a disk, with another one, with none, and with one that is write-protected: what DOS, KERNEL and the BIOS answer | program `floppies` |
+| A CD-ROM drive with a CD and without one: what MSCDEX, DOS, KERNEL and the drive itself answer | program `cds` |
+| The boxes for an empty drive, a protected disk and a missing file look as on the original; Retry works when the disk is in, and Cancel gives the same errors | session `nodisk` |
+| File Manager shows the drives, their labels, folders, details and sizes as on the original, also after a change of the disk | session `diskbar` |
+| Images of floppies from 160 KB to 2.88 MB are read, also those that do not say how large they are; damaged ones end nothing and hang nothing | `tests/kernel/test_kernel.py` |
+| CDs are read from .ISO files, from raw sectors in all their forms, from CUE sheets with one or several files, and from folders | `tests/kernel/test_kernel.py` |
+| **Nothing is ever written to an image, or to a folder that is a floppy or a CD** | `tests/kernel/test_kernel.py`, `tests/kernel/test_kernel.cpp` (`drives`), `tests/vmtest_setup.py` |
+| Folders of the host are more hard disks (`--drive`): programs write there; each drive has its own current directory | `tests/kernel/test_kernel.cpp` (`drives`), `tests/kernel/test_kernel.py` |
+| A file that a program has open stays readable when the disk is changed | `tests/kernel/test_kernel.cpp` (`drives`) |
+| The bar below Windows' screen shows what is in the drives; its list changes the disk, takes it out, or asks for others with the desktop's own dialog; several come in the order of their names | `tests/host/test_status_bar.cpp`, `tests/host/test_window.cpp` |
+| A file or folder that is dropped on the window goes into its drive; one that is no disk is refused with the reason, and the drives stay as they are | `tests/host/test_window.cpp` |
+| Windows gets no part of a click on the bar, and keeps the mouse for what began in Windows | `tests/host/test_window.cpp` |
+| The bar's letters are read from the user's own Windows; a damaged font file is refused, and then the bar has only its icons | `tests/host/test_status_bar.cpp` |
+| MCI plays the tracks of a CD with the original's driver: lengths, places, states, who is told at the end; the right sound reaches the host | program `albums`, `tests/vmtest_setup.py` |
+| The player: from here to there, waiting and going on, loudness; it stops when the CD is taken out | `tests/sound/test_sound.cpp` |
+| Windows starts again when a program asks for it, in the same process; a program of DOS that should run in between is named | program `restarts` |
+| What setup programs of Microsoft's toolkit leave to do while Windows is down is done | program `again` |
+| A folder that is read-only is only marked, as in DOS | program `again` |
+| Resources whose names are in a table of type 15 are found, as KRNL386 does it | program `named` |
+| An option, a disk or a folder that cannot be used is refused at the start, with the reason | `tests/kernel/test_kernel.py` |
+| The installer adds the driver for audio CDs, which Setup leaves on the disks | `tests/vmtest_setup.py` |

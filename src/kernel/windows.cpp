@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 #include "cpu/bytes.h"
+#include "dos/disk.h"
 #include "kernel/global_heap.h"
 #include "kernel/kernel.h"
 #include "kernel/module.h"
@@ -144,25 +145,34 @@ void Kernel::TellUser(const Module &library, LibrarySignal signal)
     CallUser(SignalProc, {library.handle, signal, 0, 0, 0});
 }
 
-bool Kernel::ShowErrorBox(const Registers &entry, const std::string &text, const std::string &title, bool choice)
+bool Kernel::ShowErrorBox(const Registers &entry, const std::string &text, const std::string &title, Buttons buttons)
 {
     // Buttons on the left, in the middle and on the right; the result is the place
     enum : uint16_t
     {
         NoButton = 0,
+        CancelButton = 2,
+        RetryButton = 5,
         IgnoreButton = 7,
-        CloseButton = 0x8008, // the one that Enter presses
+        CloseButton = 8,
+        ForEnter = 0x8000,
         Right = 3,
     };
+    struct Row
+    {
+        uint16_t left, middle, right;
+    };
+    const Row row = buttons == Buttons::Close           ? Row{NoButton, CloseButton | ForEnter, NoButton}
+                    : buttons == Buttons::CloseOrIgnore ? Row{CloseButton | ForEnter, NoButton, IgnoreButton}
+                                                        : Row{CancelButton | ForEnter, NoButton, RetryButton};
     const uint32_t function = UserFunction(SysErrorBox);
     if (!function)
         return false;
     const uint32_t title_at = Scratch(title + '\0' + text), text_at = title_at + uint32_t(title.size()) + 1;
-    const uint16_t left = choice ? CloseButton : NoButton, middle = choice ? NoButton : CloseButton, right = choice ? IgnoreButton : NoButton;
     const auto place = uint16_t(CallGuest(
-        function, entry, {Selector(text_at), uint16_t(text_at), Selector(title_at), uint16_t(title_at), left, middle, right}));
+        function, entry, {Selector(text_at), uint16_t(text_at), Selector(title_at), uint16_t(title_at), row.left, row.middle, row.right}));
     unshown_error = {};
-    if (!place && current)
+    if (!place && current && buttons != Buttons::CancelOrRetry)
         unshown_error = {current->handle, ProgramName(), text};
     return place == Right;
 }
@@ -187,6 +197,20 @@ void Kernel::ShowMissingFile(const std::string &name)
     constexpr uint16_t NoFileBox = 0x8000;
     if (!ErrorModeHas(NoFileBox))
         ShowErrorBox(guest.cpu.registers, "Cannot find " + name, "File Error");
+}
+
+bool Kernel::AskForDisk(unsigned drive, DosError error)
+{
+    constexpr uint16_t NoDiskBox = 1;
+    if (ErrorModeHas(NoDiskBox))
+        return false;
+    uint8_t *const at_work = guest.At(ErrorModeByte(), 1);
+    *at_work = 1;
+    const std::string name(1, char('A' + drive));
+    const bool again = ShowErrorBox(guest.cpu.registers, error == WriteProtected ? "Write-protected disk in drive " + name + "." : "Cannot read from drive " + name + ".",
+                                    "System Error", Buttons::CancelOrRetry);
+    *at_work = 0;
+    return again;
 }
 
 void Kernel::TellUserOfFirstTask()

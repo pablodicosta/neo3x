@@ -1,0 +1,24 @@
+FIRST of type 10=005E
+first of type 10=005E
+SECOND of type 10=0000
+PLAIN of type 10=0000
+DIRECT of type 10=005E
+LOWER of type 10=006A
+MISSING of type 10=0000
+NOWHERE of type 10=0000
+FIRST of type 300=0000
+THIRD of type 300=0000
+#1 of type 10=005E
+FIRST of type #10=005E
+THIRD of type MYTYPE=008A
+third of type mytype=008A
+#5 of type MYTYPE=0000
+THIRD of type #300=0000
+THIRD of type OTHER=0000
+FIRST of type MYTYPE=0000
+number 5 of type MYTYPE=0000
+number 5 of type OTHER=0000
+number 6 of type MYTYPE=0000
+by numbers=008A
+its data=3131
+end

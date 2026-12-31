@@ -4,14 +4,20 @@
 #include <SDL.h>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <stdlib.h>
 #include <string>
+#include <thread>
 #include <vector>
 #include "check.h"
+#include "dos/disk.h"
+#include "dos/files.h"
 #include "drivers/input.h"
 #include "drivers/screen.h"
+#include "host/canvas.h"
+#include "host/disks.h"
 #include "host/window.h"
 
 using namespace neo3x;
@@ -29,6 +35,7 @@ struct Session
 {
     std::shared_ptr<Screen> screen = std::make_shared<Screen>();
     std::shared_ptr<InputQueue> input = std::make_shared<InputQueue>();
+    std::shared_ptr<Disks> disks = std::make_shared<Disks>();
     bool closed = false;
     std::string error;
 
@@ -37,7 +44,7 @@ struct Session
         setenv("SDL_VIDEODRIVER", display, 1);
         screen->SetSize(Screen::LeastWidth, Screen::LeastHeight);
         SDL_SetEventFilter(WithoutRealJoysticks, nullptr);
-        return RunInWindow(screen, input, work, closed, error);
+        return RunInWindow(screen, input, disks, RasterFont(), work, closed, error);
     }
 
     // The next event for the drivers
@@ -108,6 +115,121 @@ void KeysArriveAsScanCodes()
         EQUAL(session.Next().code, 0x30);
     }));
     CHECK(!session.closed);
+}
+
+// Folders as disks, one file in each. They are used in the order of their names, 9 before 10.
+struct SomeDisks
+{
+    std::filesystem::path folder = MakeFolder();
+    std::vector<std::filesystem::path> paths;
+    SomeDisks()
+    {
+        for (const char *const name : {"disk 9", "disk 10", "disk 11"})
+        {
+            paths.push_back(folder / name);
+            std::filesystem::create_directory(paths.back());
+        }
+    }
+    ~SomeDisks() { std::filesystem::remove_all(folder); }
+    SomeDisks(const SomeDisks &) = delete;
+    SomeDisks &operator=(const SomeDisks &) = delete;
+    static std::filesystem::path MakeFolder()
+    {
+        std::string name = (std::filesystem::temp_directory_path() / "neo3x-disks-XXXXXX").string();
+        CHECK(mkdtemp(name.data()));
+        return name;
+    }
+};
+
+void WaitForTitle(const Disks &disks, const std::string &title)
+{
+    for (int i = 0; disks.Title() != title; ++i)
+    {
+        CHECK_MESSAGE(i < 500, "the disks are \"" + disks.Title() + "\", not \"" + title + "\"");
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+}
+
+void ClicksOnTheBarAreNotForWindows()
+{
+    const SomeDisks some;
+    Session session;
+    std::string error;
+    Files files(some.folder);
+    session.disks->ConnectTo(files);
+    CHECK(session.disks->Add(Files::Kind::Floppy, some.paths, error));
+    CHECK(session.Run([&] {
+        constexpr int OnBar = Screen::LeastHeight + 10;
+        const auto expect = [&](InputEvent::Kind kind, int x, int y, int code) {
+            const InputEvent event = session.Next();
+            EQUAL(event.kind, kind);
+            EQUAL(event.x, x);
+            EQUAL(event.y, y);
+            EQUAL(event.code, code);
+        };
+        PressButton(SDL_BUTTON_LEFT, true, 10, OnBar); // opens the list
+        PressButton(SDL_BUTTON_LEFT, false, 10, OnBar);
+        PressButton(SDL_BUTTON_LEFT, true, 20, Screen::LeastHeight - 10); // its last line: take it out
+        PressButton(SDL_BUTTON_LEFT, false, 20, Screen::LeastHeight - 10);
+        WaitForTitle(*session.disks, "");
+        PressButton(SDL_BUTTON_RIGHT, true, 300, OnBar);
+        PressButton(SDL_BUTTON_RIGHT, false, 300, OnBar);
+        // What begins in Windows ends there, also when the pointer is over the bar meanwhile.
+        PressButton(SDL_BUTTON_LEFT, true, 100, 50);
+        expect(InputEvent::Place, 100, 50, 0);
+        expect(InputEvent::Buttons, 0, 0, InputEvent::Left);
+        PressButton(SDL_BUTTON_LEFT, false, 100, OnBar);
+        expect(InputEvent::Place, 100, Screen::LeastHeight - 1, 0);
+        expect(InputEvent::Buttons, 0, 0, 0);
+        // Esc closes the list; without one it is for Windows.
+        PressButton(SDL_BUTTON_LEFT, true, 10, OnBar);
+        PressButton(SDL_BUTTON_LEFT, false, 10, OnBar);
+        Press(SDL_SCANCODE_ESCAPE, true);
+        Press(SDL_SCANCODE_ESCAPE, false);
+        Press(SDL_SCANCODE_ESCAPE, true);
+        EQUAL(session.Next().code, 0x01);
+    }));
+}
+
+// SDL's last event of a drop has no file, but leftover bytes in its place, which nobody may free.
+void TheEndOfADropHasNoFile()
+{
+    Session session;
+    CHECK(session.Run([&] {
+        SDL_Event event = {};
+        event.type = SDL_DROPCOMPLETE;
+        event.drop.file = reinterpret_cast<char *>(uintptr_t(0x44737e8000000004)); // NOLINT(performance-no-int-to-ptr)
+        SDL_PushEvent(&event);
+        Press(SDL_SCANCODE_A, true);
+        EQUAL(session.Next().code, 0x1e); // it still runs
+    }));
+}
+
+void WhatIsDroppedIsInTheDrive()
+{
+    const SomeDisks some;
+    std::string error;
+    Session session;
+    Files files(some.folder);
+    session.disks->ConnectTo(files);
+    CHECK(session.Run([&] {
+        CHECK(session.disks->Replace({some.paths[1], some.paths[0]}, error));
+        EQUAL(session.disks->Title(), "A: disk 9 (1 of 2)"); // by their names, not as they came
+        std::shared_ptr<Disk> disk;
+        EQUAL(files.DiskIn(0, disk), NoError);
+        EQUAL(disk->Label(), "DISK 9");
+        CHECK(session.disks->Eject('A'));
+        EQUAL(files.DiskIn(0, disk), NotReady);
+        EQUAL(session.disks->Title(), "");
+        CHECK(!session.disks->Eject('C'));
+        session.disks->PutInNext(); // puts in again what was there
+        EQUAL(session.disks->Title(), "A: disk 9 (1 of 2)");
+        CHECK(!session.disks->Replace({some.paths[2], some.folder / "nothere.iso"}, error)); // all or none
+        EQUAL(session.disks->Title(), "A: disk 9 (1 of 2)");
+        CHECK(session.disks->Replace({some.folder}, error)); // it has no images, so it is a disk itself
+        EQUAL(files.DiskIn(0, disk), NoError);
+        CHECK(!session.disks->Title().empty());
+    }));
 }
 
 // Another window gets the key's release then: Windows must not think that Alt is still down.
@@ -258,6 +380,9 @@ void AGamepadIsTheJoystick()
 
 const Test tests[] = {
     {"keys", KeysArriveAsScanCodes},
+    {"bar", ClicksOnTheBarAreNotForWindows},
+    {"drop_ends", TheEndOfADropHasNoFile},
+    {"dropped", WhatIsDroppedIsInTheDrive},
     {"focus", KeysAreReleasedWhenTheWindowLosesTheFocus},
     {"mouse", TheMouseArrivesAsPlacesAndButtons},
     {"trail", ATrailFollowsThePointerAndGoesWhenItRests},

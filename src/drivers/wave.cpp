@@ -5,6 +5,7 @@
 #include <vector>
 #include "cpu/bytes.h"
 #include "cpu/guest.h"
+#include "drivers/devices.h"
 #include "drivers/drivers.h"
 #include "drivers/sound_client.h"
 #include "kernel/kernel.h"
@@ -35,6 +36,8 @@ std::vector<uint8_t> TellCapabilities()
 }
 
 } // namespace
+
+WaveOut::WaveOut(Drivers &owner, const Devices &devices) : player(devices.player), drivers(owner) {}
 
 uint32_t WaveOut::Message(uint16_t message, uint32_t first, uint32_t second)
 {

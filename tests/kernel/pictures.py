@@ -22,6 +22,14 @@ def read(path):
     return width, height, [pixels[at:at + 3] for at in range(0, len(pixels), 3)]
 
 
+def part(path, area):
+    """The pixels of an area (left, top, right, bottom), in the colours that Windows asked for"""
+    width, _, pixels = read(path)
+    left, top, right, bottom = area
+    meant = {bytes.fromhex(shown): bytes.fromhex(color) for shown, color in VGA.items()}
+    return [meant.get(pixel, pixel) for y in range(top, bottom) for pixel in pixels[y * width + left:y * width + right]]
+
+
 def like_neither(picture, *originals, but=()):
     """Places of a picture whose colour is that of none of the originals, as far as 6 bits for each of red,
     green and blue can tell: S3's cards have no more. but: areas that are not compared"""

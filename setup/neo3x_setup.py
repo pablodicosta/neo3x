@@ -30,10 +30,12 @@ import freedos
 import media
 import qemu
 import shh
+import szdd
 import toolkit
 
 VERSION = "0.0.1"
 SETUP_DIR = "W31SETUP"
+CD_AUDIO = "MCICDA.DRV"
 COMPLETE = "NEO3X_SETUP_COMPLETE"
 
 SETUP_CONFIG = "FILES=40\nBUFFERS=20\n"
@@ -157,6 +159,14 @@ def check_boot(run_dir, disk, floppy, log, timeout=180.0):
         machine.quit()
 
 
+def add_cd_audio(disk, offset, disks):
+    """The driver for audio CDs, which Setup names in SYSTEM.INI but leaves on the disks
+    until the user installs it with Control Panel."""
+    packed = media.find(disks, f"{CD_AUDIO[:-1]}_")
+    if packed:
+        fat.write_file(disk, offset, f"WINDOWS/SYSTEM/{CD_AUDIO}", szdd.expand(packed.read_bytes()))
+
+
 def install(paths, machine_dir, user="neo3x", timeout=1200.0, boot_check=True, keep_work=False, quiet=False,
             freedos_source=None):
     """freedos_source: a mirror's base URL or a local folder with the FreeDOS
@@ -187,6 +197,7 @@ def install(paths, machine_dir, user="neo3x", timeout=1200.0, boot_check=True, k
             freedos.boot_floppy(floppy, SETUP_CONFIG, SETUP_AUTOEXEC, "NEO3XSETUP", freedos_source, log=log)
             log("running Windows Setup on FreeDOS")
             run_setup(work / "setup-run", disk, floppy, log, timeout)
+            add_cd_audio(disk, offset, found.root)
         else:
             fat.make_dir(disk, offset, "WINDOWS")
             fat.copy_in(disk, offset, sorted(found.root.iterdir()), "WINDOWS")

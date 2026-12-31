@@ -17,8 +17,8 @@ Manager, File Manager and the accessories, in Standard mode. Phase 2 comes next
 
 ## Building
 
-Needs Linux on x86-64, make, CMake, Ninja, a C++20 compiler, nasm, pkg-config
-and SDL2. The installer needs Python 3, QEMU, mtools, nasm and tesseract.
+Needs Linux on x86-64, make, CMake, Ninja, a C++20 compiler, nasm, pkg-config,
+SDL2 and GLib (gio-2.0). The installer needs Python 3, QEMU, mtools, nasm and tesseract.
 
     make          # build; the result is in dist/
     make test     # build and run the fast tests (needs Python 3)
@@ -58,12 +58,27 @@ Sound and music play through the host's sound system, and Sound Recorder records
 its microphone. MIDI music is made of simple tones, without real instruments. The first
 joystick or gamepad that is connected is Windows' joystick.
 
+## Floppies, CDs and folders
+
+    dist/neo3x --machine DIR --floppy "folder with the disks' images"
+    dist/neo3x --machine DIR --cd game.cue --drive E=/home/me/things
+
+`--floppy` puts a disk into drive A:, an image or a folder. For a program on several disks, give the option several
+times, or name the folder that has all images. When its setup asks for the next disk, click the **floppy in the bar
+below Windows' screen** and choose it from the list, or drop the image on the window. There you can also choose other
+images or folders, or take a disk out. The CD beside it does the same for CDs.
+
+`--cd` is an .ISO image, a .CUE sheet, whose music plays too, or a folder; its drive is D:. `--drive` makes a folder of Linux
+another drive. Programs can write there, but never to a floppy or a CD.
+
+When a setup program wants to restart Windows, let it: neo3x's window stays open.
+
 **What works:** Program Manager, File Manager, Notepad, Write, Paintbrush,
 Calculator, Clock, Cardfile, Calendar, Character Map, Control Panel, Solitaire,
-Minesweeper, Object Packager, Dr. Watson, Sound Recorder, Media Player and Help. Some programs that were
-installed on Windows 3.1 run, too.
+Minesweeper, Object Packager, Dr. Watson, Sound Recorder, Media Player and Help. Some other programs
+can be installed from their disks, and run, too.
 
-**What does not, yet:** printing, floppy drives, serial ports and
+**What does not, yet:** printing, serial ports and
 networks, and the MS-DOS Prompt with DOS programs.
 
 If a program fails, the terminal says more than its box: which program, where,

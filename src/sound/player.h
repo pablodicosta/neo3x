@@ -10,6 +10,7 @@
 #include <functional>
 #include <mutex>
 #include <vector>
+#include "sound/cd_player.h"
 #include "sound/format.h"
 #include "sound/synth.h"
 
@@ -36,6 +37,9 @@ class Player
     void PlayMidi(const std::vector<uint8_t> &message);
     void EndMidi();
     void SetMidiVolume(uint16_t left, uint16_t right);
+    // The CD-ROM drive has its own way to play. Before it does so for the first time:
+    void BeginCd() { Begin(); }
+    CdPlayer cd;
     // The PC's speaker, as the original's driver beeps
     void Beep();
     // The host's: waits until something is to be heard for the first time.
@@ -89,7 +93,7 @@ class Player
     Synth synth;
     unsigned beep_left = 0; // frames
     uint32_t beep_phase = 0;
-    std::vector<int32_t> notes; // what it makes for one Mix
+    std::vector<int32_t> notes, from_cd; // what they make for one Mix
     // Blocks: those that have been heard, and those that are when the last Mix has been
     unsigned finished = 0, finishing = 0;
     uint64_t taken = 0, taken_before = 0; // bytes, and those before the last Mix

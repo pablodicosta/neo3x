@@ -4,6 +4,7 @@
 // type's function, its handler, reads a resource into memory; USER replaces
 // the one for icons and cursors.
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -190,13 +191,46 @@ uint16_t CallHandler(Kernel &kernel, uint16_t memory, uint16_t module, const Res
     return uint16_t(kernel.CallGuest(handler, kernel.guest.cpu.registers, {memory, module, uint16_t(resource.offset)}));
 }
 
+// The resource compiler of Windows 3.0 gave numbers to resources with names, and put
+// the names into a table, itself a resource. Its entries: their length, the numbers
+// of the type and the resource, and their names, which may be empty. The first that
+// fits counts, before the names in the file's own table (program `named`).
+void UseNameTable(const ResourceTable &table, const std::vector<uint8_t> &file, ResourceTable::Name &name, ResourceTable::Name &type)
+{
+    constexpr unsigned NameTable = 15, NumbersSize = 6;
+    const unsigned names = table.FindType({NameTable, ""});
+    if (!names || name.text.empty())
+        return;
+    const size_t begin = size_t(Load16(table.At(names + TypeSize + FilePlace))) << table.Shift();
+    const size_t end = std::min(file.size(), begin + (size_t(Load16(table.At(names + TypeSize + FileLength))) << table.Shift()));
+    for (size_t at = begin; at + NumbersSize < end && Load16(&file[at]);)
+    {
+        const size_t next = std::min(end, at + Load16(&file[at]));
+        const std::string texts(file.begin() + ptrdiff_t(std::min(at + NumbersSize, next)), file.begin() + ptrdiff_t(next));
+        const size_t between = std::min(texts.find('\0'), texts.size());
+        const std::string own_type = UpperText(texts.substr(0, between)), own_name = UpperText(texts.c_str() + std::min(between + 1, texts.size()));
+        const unsigned type_number = Load16(&file[at + 2]), number = Load16(&file[at + 4]);
+        if (own_name == name.text && (type.text.empty() ? type_number == type.number : own_type == type.text))
+        {
+            // A number without the mark finds nothing, as on the original.
+            name = {number & NumberMark ? number & ~NumberMark : 0, ""};
+            if (!type.text.empty())
+                type = {type_number & NumberMark ? type_number & ~NumberMark : 0, ""};
+            return;
+        }
+        at = next;
+    }
+}
+
 uint16_t FindResource(Kernel &kernel, uint16_t handle, uint32_t name, uint32_t type)
 {
     const Module *module = kernel.ModuleOf(handle);
     if (!module)
         return 0;
     const ResourceTable table(kernel, *module);
-    return uint16_t(table.Find(table.FindType(ReadName(kernel, type)), ReadName(kernel, name)));
+    ResourceTable::Name wanted_name = ReadName(kernel, name), wanted_type = ReadName(kernel, type);
+    UseNameTable(table, module->file, wanted_name, wanted_type);
+    return uint16_t(table.Find(table.FindType(wanted_type), wanted_name));
 }
 
 void SetInMemory(const Kernel &kernel, const Resource &resource, bool in_memory)

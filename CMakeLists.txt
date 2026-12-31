@@ -18,6 +18,7 @@ find_package(Threads REQUIRED)
 find_program(NASM nasm REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
+pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 
 # Runs the guest's 16-bit code natively: docs/CPU.md
 add_library(neo3x_cpu STATIC
@@ -26,8 +27,9 @@ target_include_directories(neo3x_cpu PUBLIC src)
 
 # KERNEL and DOS: docs/KERNEL.md; the drivers: docs/DRIVERS.md
 add_library(neo3x_kernel STATIC
-    src/dos/dos.cpp src/dos/files.cpp src/dos/late_writer.cpp
-    src/drivers/absent.cpp src/drivers/dib.cpp src/drivers/display.cpp src/drivers/drawing.cpp src/drivers/palette.cpp
+    src/dos/cd_image.cpp src/dos/disk.cpp src/dos/dos.cpp src/dos/files.cpp src/dos/floppy_image.cpp src/dos/host_folder.cpp src/dos/late_writer.cpp
+    src/dos/sectors.cpp src/dos/setup_batch.cpp
+    src/drivers/absent.cpp src/drivers/cd_rom.cpp src/drivers/dib.cpp src/drivers/display.cpp src/drivers/drawing.cpp src/drivers/palette.cpp
     src/drivers/drivers.cpp src/drivers/input.cpp src/drivers/joystick.cpp src/drivers/keyboard.cpp src/drivers/keyboard_layout.cpp
     src/drivers/midi.cpp src/drivers/mouse.cpp src/drivers/raster.cpp src/drivers/screen.cpp src/drivers/surface.cpp
     src/drivers/sound.cpp src/drivers/sound_client.cpp src/drivers/system.cpp src/drivers/text.cpp src/drivers/timer.cpp src/drivers/wave.cpp src/drivers/wave_in.cpp
@@ -37,12 +39,13 @@ add_library(neo3x_kernel STATIC
     src/kernel/resource.cpp
     src/kernel/selector.cpp src/kernel/strings.cpp src/kernel/system.cpp src/kernel/task.cpp src/kernel/toolhelp.cpp src/kernel/toolhelp_insides.cpp
     src/kernel/windows.cpp
-    src/sound/player.cpp src/sound/recorder.cpp src/sound/synth.cpp)
+    src/sound/cd_player.cpp src/sound/player.cpp src/sound/recorder.cpp src/sound/synth.cpp)
 target_link_libraries(neo3x_kernel PUBLIC neo3x_cpu Threads::Threads)
 
 # The window, or a script in its place
-add_library(neo3x_host STATIC src/host/input_script.cpp src/host/sound.cpp src/host/window.cpp)
-target_link_libraries(neo3x_host PUBLIC neo3x_kernel PkgConfig::SDL2 Threads::Threads)
+add_library(neo3x_host STATIC src/host/canvas.cpp src/host/disks.cpp src/host/file_chooser.cpp src/host/input_script.cpp src/host/sound.cpp
+    src/host/status_bar.cpp src/host/window.cpp)
+target_link_libraries(neo3x_host PUBLIC neo3x_kernel PkgConfig::SDL2 PkgConfig::GIO Threads::Threads)
 
 add_executable(neo3x src/host/main.cpp)
 target_link_libraries(neo3x PRIVATE neo3x_host)
@@ -94,6 +97,11 @@ add_executable(test_window tests/host/test_window.cpp)
 target_link_libraries(test_window PRIVATE neo3x_host)
 target_include_directories(test_window PRIVATE tests)
 add_test(NAME window_tests COMMAND test_window)
+
+add_executable(test_status_bar tests/host/test_status_bar.cpp)
+target_link_libraries(test_status_bar PRIVATE neo3x_host)
+target_include_directories(test_status_bar PRIVATE tests)
+add_test(NAME status_bar_tests COMMAND test_status_bar)
 
 add_executable(test_sound tests/sound/test_sound.cpp)
 target_link_libraries(test_sound PRIVATE neo3x_kernel)

@@ -26,8 +26,9 @@
 #include "cpu/instruction.h"
 #include "cpu/ldt.h"
 #include "cpu/native_cpu.h"
+#include "dos/disk.h"
 #include "dos/dos.h"
-#include "dos/files.h"
+#include "drivers/devices.h"
 #include "drivers/drivers.h"
 #include "kernel/call_log.h"
 #include "kernel/exports.h"
@@ -62,7 +63,7 @@ class Kernel
     };
 
     // The folder that is drive C:
-    explicit Kernel(std::filesystem::path drive_c);
+    explicit Kernel(const std::filesystem::path &drive_c, const Devices &devices = {});
     ~Kernel();
 
     // Starts Windows and this program as its shell (if it is empty, the one in
@@ -114,6 +115,14 @@ class Kernel
     // Ends all of Windows. `code` is what KRNL386 tells WIN.COM.
     [[noreturn]] void ExitKernel(uint16_t code);
     uint16_t exit_code = 0;
+    enum ExitCode : uint16_t
+    {
+        StartAgain = 0x42,
+        StartPcAgain = 0x43,
+        StartAgainAfterProgram = 0x44, // of DOS: ExitWindowsExec
+    };
+    // That program and its parameters
+    std::string ProgramInBetween() const;
     // The same because it cannot go on: Run fails, with this reason.
     [[noreturn]] void StopWindows(const std::string &why);
     // Where a fault at this address goes on, from its module's `__GP`; or 0.
@@ -226,15 +235,24 @@ class Kernel
     void TellUser(const Module &library, LibrarySignal signal);
     // The place of the first one in USER's list of window classes, or 0
     uint16_t FirstWindowClass();
-    // USER's box for errors, with a button to close it, and with `choice` one
-    // more, "Ignore": true if the user chose that. `entry` as for CallGuest.
-    bool ShowErrorBox(const Registers &entry, const std::string &text, const std::string &title, bool choice = false);
+    // USER's box for errors. True if the user chose the second button.
+    // `entry` as for CallGuest.
+    enum class Buttons
+    {
+        Close,
+        CloseOrIgnore,
+        CancelOrRetry,
+    };
+    bool ShowErrorBox(const Registers &entry, const std::string &text, const std::string &title, Buttons buttons = Buttons::Close);
     static constexpr const char *ErrorTitle = "Application Error";
     // USER shows no box for a program that has no queue for messages yet. So that
     // it does not just vanish, the program that started it shows the box.
     void ShowErrorOf(uint16_t ended_task);
     // The same for a library that is not there, unless the program turned it off
     void ShowMissingFile(const std::string &name);
+    // A program wants something from a disk that is not there, or to write to one that is
+    // protected. True if the user has changed that, and it is to try again.
+    bool AskForDisk(unsigned drive, DosError error);
     bool ErrorModeHas(uint16_t flag) const; // of SetErrorMode
     // Lets other tasks run, as the function Yield does: a task that has a
     // queue for messages does it through USER.

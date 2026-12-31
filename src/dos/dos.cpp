@@ -9,18 +9,19 @@
 #include <ctime>
 #include <fcntl.h>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string_view>
-#include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/types.h>
-#include <unistd.h>
 #include <utility>
 #include <vector>
 #include "cpu/bytes.h"
 #include "cpu/ldt.h"
 #include "cpu/native_cpu.h"
+#include "dos/disk.h"
 #include "dos/files.h"
+#include "dos/floppy_image.h"
 
 namespace neo3x
 {
@@ -32,18 +33,11 @@ constexpr uint16_t Version = 0x0005; // 5.00, of Windows 3.1's time
 constexpr unsigned SearchLimit = 64; // unfinished searches that are remembered
 constexpr unsigned SetTime = 0x4000, NotWritten = 0x40, IsDevice = 0x80, IsNull = 4;
 constexpr uint32_t TransferSize = 44;
-// The disk that C: seems to be: FAT16, with clusters as large as that has at most
-constexpr unsigned SectorSize = 512, ClusterSectors = 32, ReservedSectors = 1, FatCopies = 2, FatSectors = 256,
-                   RootEntries = 512, HardDiskMedium = 0xf8;
+constexpr unsigned MostClusters = 0xfff0; // of FAT16
 
+std::shared_ptr<DiskFile> Nothing(int flags = O_RDWR) { return std::make_shared<HostFile>(open("/dev/null", flags | O_CLOEXEC), false); }
 
 } // namespace
-
-Dos::OpenFile::~OpenFile()
-{
-    if (descriptor >= 0)
-        close(descriptor);
-}
 
 Dos::Process &Dos::AddProcess(uint16_t psp, const Process *parent)
 {
@@ -58,7 +52,7 @@ Dos::Process &Dos::AddProcess(uint16_t psp, const Process *parent)
         return process;
     }
     auto device = std::make_shared<OpenFile>();
-    device->descriptor = open("/dev/null", O_RDWR | O_CLOEXEC);
+    device->file = Nothing();
     device->path = "CON";
     device->device = true;
     std::fill_n(process.handles.begin(), StandardHandles, device);
@@ -80,10 +74,21 @@ Dos::OpenFile *Dos::File(uint16_t handle) const
     return handle < current->handles.size() ? current->handles[handle].get() : nullptr;
 }
 
+std::string Dos::DirectoryOf(unsigned drive) const
+{
+    const std::string &directory = drive == current->place.drive ? current->place.directory : directories[drive];
+    const bool may_be_gone = !directory.empty() && files.IsRemovable(drive);
+    return may_be_gone && !files.IsDirectory(std::string(1, char('A' + drive)) + ":\\" + directory) ? "" : directory;
+}
+
 std::string Dos::FullPathOf(std::string_view name, DosError &error) const
 {
+    Place place;
+    place.drive = name.size() >= 2 && name[1] == ':' ? unsigned(UpperCase(name.substr(0, 1))[0] - 'A') : current->place.drive;
+    if (place.drive < Files::DriveCount)
+        place.directory = DirectoryOf(place.drive);
     std::string full;
-    error = Files::FullPath(current->place, name, full);
+    error = Files::FullPath(place, name, full);
     return full;
 }
 
@@ -92,7 +97,29 @@ DosError Dos::PathAt(uint16_t selector, uint16_t offset, std::string &full) cons
     std::string name;
     if (!guest.ReadString(FarPointer(selector, offset), name, 260))
         return PathNotFound;
-    return Files::FullPath(current->place, name, full);
+    DosError error;
+    full = FullPathOf(name, error);
+    return error;
+}
+
+void Dos::SelectDrive(unsigned drive)
+{
+    if (files.KindOf(drive) == Files::Kind::None || drive == current->place.drive)
+        return;
+    directories[current->place.drive] = current->place.directory;
+    current->place = {drive, directories[drive]};
+}
+
+DosError Dos::ChangeDirectory(const std::string &full)
+{
+    unsigned attributes = 0;
+    if (const DosError error = files.Attributes(full, attributes); error || !(attributes & Directory))
+        return error == NotReady ? error : PathNotFound;
+    const auto drive = unsigned(full[0] - 'A');
+    directories[drive] = full.substr(3);
+    if (drive == current->place.drive)
+        current->place.directory = directories[drive];
+    return NoError;
 }
 
 DosError Dos::AddHandle(std::shared_ptr<OpenFile> file, uint16_t &handle)
@@ -115,10 +142,10 @@ DosError Dos::OpenPath(const std::string &full, unsigned mode, uint16_t &handle)
         return AccessDenied;
     file->readable = access != 1;
     file->writable = access != 0;
-    const int flags = access == 0 ? O_RDONLY : access == 1 ? O_WRONLY : O_RDWR;
+    static constexpr Disk::Access ways[] = {Disk::Access::Read, Disk::Access::Write, Disk::Access::Both};
     if (file->device)
-        file->descriptor = open("/dev/null", flags | O_CLOEXEC);
-    else if (const DosError error = files.Open(full, flags, file->descriptor))
+        file->file = Nothing(access == 0 ? O_RDONLY : access == 1 ? O_WRONLY : O_RDWR);
+    else if (const DosError error = files.Open(full, ways[access], file->file))
         return error;
     return AddHandle(std::move(file), handle);
 }
@@ -130,7 +157,7 @@ DosError Dos::CreatePath(const std::string &full, unsigned attributes, bool only
     auto file = std::make_shared<OpenFile>();
     file->path = full;
     file->created = true;
-    if (const DosError error = files.Create(full, attributes, only_new, file->descriptor))
+    if (const DosError error = files.Create(full, attributes, only_new, file->file))
         return error;
     on_change(full);
     return AddHandle(std::move(file), handle);
@@ -142,10 +169,7 @@ DosError Dos::Close(uint16_t handle)
     if (!file)
         return BadHandle;
     if (clock_ahead.count() && !file->time_set && (file->created || file->written))
-    {
-        const timespec now[] = {{Now().tv_sec, 0}, {Now().tv_sec, 0}};
-        futimens(file->descriptor, now);
-    }
+        file->file->SetTime(Now().tv_sec);
     current->handles[handle].reset();
     return NoError;
 }
@@ -181,7 +205,7 @@ DosError Dos::Read(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t &
         return BadHandle;
     if (!file->readable)
         return AccessDenied;
-    return Transfer(pointer, count, done, [&](uint8_t *at, uint32_t size) { return read(file->descriptor, at, size); });
+    return Transfer(pointer, count, done, [&](uint8_t *at, uint32_t size) { return file->file->Read(at, size); });
 }
 
 DosError Dos::Write(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t &done)
@@ -192,12 +216,14 @@ DosError Dos::Write(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t 
         return BadHandle;
     if (!file->writable)
         return AccessDenied;
+    if (file->file->IsProtected())
+        return files.Protected(unsigned(file->path[0] - 'A'));
     file->written = true;
     on_change(file->path);
     // Writing nothing ends the file here.
     if (!count)
-        return file->device || !ftruncate(file->descriptor, lseek(file->descriptor, 0, SEEK_CUR)) ? NoError : AccessDenied;
-    return Transfer(pointer, count, done, [&](uint8_t *at, uint32_t size) { return write(file->descriptor, at, size); });
+        return file->device || file->file->EndHere() ? NoError : AccessDenied;
+    return Transfer(pointer, count, done, [&](uint8_t *at, uint32_t size) { return file->file->Write(at, size); });
 }
 
 DosError Dos::Seek(uint16_t handle, int32_t distance, unsigned origin, uint32_t &position)
@@ -207,8 +233,8 @@ DosError Dos::Seek(uint16_t handle, int32_t distance, unsigned origin, uint32_t 
         return BadHandle;
     if (origin > 2)
         return BadFunction;
-    const off_t place = lseek(file->descriptor, origin == 0 ? off_t(uint32_t(distance)) : off_t(distance),
-                              origin == 0 ? SEEK_SET : origin == 1 ? SEEK_CUR : SEEK_END);
+    const int64_t place = file->file->Seek(origin == 0 ? int64_t(uint32_t(distance)) : int64_t(distance),
+                                           origin == 0 ? SEEK_SET : origin == 1 ? SEEK_CUR : SEEK_END);
     if (place < 0)
         return BadFunction;
     position = uint32_t(place);
@@ -273,17 +299,29 @@ DosError Dos::ExtendedOpen(Registers &r)
 
 DosError Dos::DeviceControl(Registers &r, bool &known)
 {
+    constexpr uint16_t OnNetwork = 0x1000, Elsewhere = 0x8000, OfFloppy = 0x08c2;
     const uint8_t function = uint8_t(r.eax);
     const unsigned drive = DriveOf(uint8_t(r.ebx));
+    const Files::Kind kind = files.KindOf(drive);
     const OpenFile *file = File(r.bx());
+    const auto drive_of_file = [&] { return unsigned(file->path[0] - 'A'); };
+    const auto information = [&] {
+        return uint16_t(file->device ? IsDevice | (file->path == "CON" ? 0x53 : IsNull)
+                                     : drive_of_file() | (file->written ? 0 : NotWritten) | (file->time_set ? SetTime : 0));
+    };
+    if (function >= 0x08 && function != 0x0a && function <= 0x0f)
+    {
+        if (kind == Files::Kind::None)
+            return BadDrive;
+        if (kind == Files::Kind::CdRom && function != 0x09)
+            return BadFunction;
+    }
     switch (function)
     {
     case 0x00: // device information
         if (!file)
             return BadHandle;
-        Registers::Low(r.edx, uint16_t(file->device ? IsDevice | (file->path == "CON" ? 0x53 : IsNull)
-                                                    : Files::DriveC | (file->written ? 0 : NotWritten) |
-                                                          (file->time_set ? SetTime : 0)));
+        Registers::Low(r.edx, information());
         Registers::Low(r.eax, r.dx());
         return NoError;
     case 0x01:
@@ -295,22 +333,20 @@ DosError Dos::DeviceControl(Registers &r, bool &known)
         r.eax = (r.eax & ~0xffu) | 0xff;
         return NoError;
     case 0x08: // can the disk be taken out?
-        if (drive != Files::DriveC)
-            return BadDrive;
-        Registers::Low(r.eax, 1);
+        Registers::Low(r.eax, kind == Files::Kind::Floppy ? 0 : 1);
         return NoError;
     case 0x09: // is the drive on a network?
-        if (drive != Files::DriveC)
-            return BadDrive;
-        Registers::Low(r.edx, 0);
+        Registers::Low(r.edx, kind == Files::Kind::CdRom ? OnNetwork : kind == Files::Kind::Floppy ? OfFloppy : uint16_t(0));
         return NoError;
-    case 0x0a:
-        Registers::Low(r.edx, 0);
-        return file ? NoError : BadHandle;
+    case 0x0a: // is the file?
+        if (!file)
+            return BadHandle;
+        Registers::Low(r.edx, !file->device && files.KindOf(drive_of_file()) == Files::Kind::CdRom ? uint16_t(Elsewhere | information()) : uint16_t(0));
+        return NoError;
     case 0x0e: // several letters for one drive: no
     case 0x0f:
         r.eax &= ~0xffu;
-        return drive == Files::DriveC ? NoError : BadDrive;
+        return NoError;
     case 0x0d: // for drives, by a second number: only 0860h, what kind of disk it is
         known = r.cx() == 0x0860;
         return known ? DiskParameters(r, drive) : BadFunction;
@@ -320,44 +356,65 @@ DosError Dos::DeviceControl(Registers &r, bool &known)
     }
 }
 
-// A structure that begins with a request: bit 0 asks for the disk as it is.
+// Of the disk that is in the drive now
+DosError Dos::ShapeOf(unsigned drive, DiskShape &shape) const
+{
+    std::shared_ptr<Disk> disk;
+    if (const DosError error = files.DiskIn(drive, disk))
+        return error == NotReady ? error : BadDrive;
+    shape = disk->Shape();
+    // A folder that stands for a floppy
+    if (files.KindOf(drive) == Files::Kind::Floppy && shape.fat_sectors > FloppyImage::UsualShape().fat_sectors)
+        shape = FloppyImage::UsualShape();
+    return NoError;
+}
+
+// A structure that begins with a request: bit 0 asks for the disk as it is, not
+// for what the drive is made for.
 DosError Dos::DiskParameters(const Registers &r, unsigned drive) const
 {
-    constexpr uint8_t HardDisk = 5, CannotBeTakenOut = 1;
-    constexpr unsigned Heads = 16, TrackSectors = 63;
+    constexpr uint8_t HardDisk = 5, FloppyDrive = 7, AsItIs = 1; // 7: for 1.44 MB
     uint8_t *const at = guest.At(FarPointer(r.ds, r.dx()), 38);
-    if (drive != Files::DriveC || !at)
+    if (!at)
         return BadDrive;
-    uint64_t total = 0, free = 0;
-    files.Space(total, free);
-    constexpr uint64_t Most = uint64_t(0xfff0) * ClusterSectors;
-    const auto sectors = uint32_t(std::min(total / SectorSize, Most));
-    at[1] = HardDisk;
-    Store16(at + 2, CannotBeTakenOut);
-    Store16(at + 4, sectors / (Heads * TrackSectors)); // cylinders
+    const bool is_floppy = files.KindOf(drive) == Files::Kind::Floppy;
+    DiskShape shape = FloppyImage::UsualShape();
+    if (!is_floppy || at[0] & AsItIs)
+        if (const DosError error = ShapeOf(drive, shape))
+            return error;
+    at[1] = is_floppy ? FloppyDrive : HardDisk;
+    Store16(at + 2, is_floppy ? 0 : 1); // whether it cannot be taken out
+    Store16(at + 4, uint16_t(shape.sectors / (shape.heads * shape.track_sectors))); // cylinders
     at[6] = 0;
     // The parameters in its first sector
     std::memset(at + 7, 0, 31);
-    Store16(at + 7, SectorSize);
-    at[9] = ClusterSectors;
-    Store16(at + 10, ReservedSectors);
-    at[12] = FatCopies;
-    Store16(at + 13, RootEntries);
-    at[17] = HardDiskMedium;
-    Store16(at + 18, FatSectors);
-    Store16(at + 20, TrackSectors);
-    Store16(at + 22, Heads);
-    Store32(at + 24, TrackSectors); // in front of it
-    Store32(at + 28, sectors);
+    Store16(at + 7, uint16_t(shape.sector_size));
+    at[9] = uint8_t(shape.cluster_sectors);
+    Store16(at + 10, uint16_t(shape.reserved));
+    at[12] = uint8_t(shape.fats);
+    Store16(at + 13, uint16_t(shape.root_entries));
+    Store16(at + 15, uint16_t(shape.sectors < 0x10000 ? shape.sectors : 0));
+    at[17] = shape.medium;
+    Store16(at + 18, uint16_t(shape.fat_sectors));
+    Store16(at + 20, uint16_t(shape.track_sectors));
+    Store16(at + 22, uint16_t(shape.heads));
+    Store32(at + 24, is_floppy ? 0 : shape.track_sectors); // in front of it
+    Store32(at + 28, shape.sectors);
     return NoError;
 }
 
 // The block in which DOS itself keeps what it knows of a disk (docs/KERNEL.md).
-// Zero when there is no selector for it.
-uint32_t Dos::DiskBlock()
+// Zero when there is no selector for it, or none for such a drive.
+DosError Dos::DiskBlock(unsigned drive, uint32_t &block)
 {
     constexpr uint32_t Place = 0x700, Size = 33; // in the memory below 1 MB that DOS has on a PC
-    constexpr unsigned EntrySize = 32, DriveC = Files::DriveC, None = 0xffff;
+    constexpr unsigned None = 0xffff;
+    block = 0;
+    DiskShape shape;
+    if (files.KindOf(drive) == Files::Kind::CdRom)
+        return NoError;
+    if (const DosError error = ShapeOf(drive, shape))
+        return error == NotReady ? error : NoError;
     if (!disk_selector)
     {
         const unsigned slot = guest.ldt.Allocate();
@@ -365,31 +422,51 @@ uint32_t Dos::DiskBlock()
         if (!slot || !guest.ldt.Set(slot, {Place, Size - 1}, error))
         {
             guest.ldt.Clear(slot);
-            return 0;
+            return NoError;
         }
         disk_selector = Ldt::Selector(slot);
     }
-    uint64_t total = 0, free = 0;
-    files.Space(total, free);
-    constexpr unsigned MostClusters = 0xfff0, Root = ReservedSectors + FatCopies * FatSectors;
-    const auto clusters = unsigned(std::min<uint64_t>(total / SectorSize / ClusterSectors, MostClusters));
     uint8_t *const at = guest.memory.At(Place);
     std::memset(at, 0, Size);
-    at[0] = at[1] = DriveC;
-    Store16(at + 2, SectorSize);
-    at[4] = ClusterSectors - 1;
-    at[5] = uint8_t(std::countr_zero(ClusterSectors));
-    Store16(at + 6, ReservedSectors);
-    at[8] = FatCopies;
-    Store16(at + 9, RootEntries);
-    Store16(at + 0x0b, Root + RootEntries * EntrySize / SectorSize); // where the files begin
-    Store16(at + 0x0d, clusters + 1);                                // the last one's number: they begin with 2
-    Store16(at + 0x0f, FatSectors);
-    Store16(at + 0x11, Root);
-    at[0x17] = HardDiskMedium;
+    at[0] = at[1] = uint8_t(drive);
+    Store16(at + 2, uint16_t(shape.sector_size));
+    at[4] = uint8_t(shape.cluster_sectors - 1);
+    at[5] = uint8_t(std::countr_zero(shape.cluster_sectors));
+    Store16(at + 6, uint16_t(shape.reserved));
+    at[8] = uint8_t(shape.fats);
+    Store16(at + 9, uint16_t(shape.root_entries));
+    Store16(at + 0x0b, uint16_t(shape.FirstDataSector())); // where the files begin
+    Store16(at + 0x0d, uint16_t(shape.Clusters() + 1)); // the last one's number: they begin with 2
+    Store16(at + 0x0f, uint16_t(shape.fat_sectors));
+    Store16(at + 0x11, uint16_t(shape.RootSector()));
+    at[0x17] = shape.medium;
     Store32(at + 0x19, 0xffffffff); // no other disk
     Store16(at + 0x1f, None);       // the free clusters are not known
-    return FarPointer(disk_selector, 0);
+    block = FarPointer(disk_selector, 0);
+    return NoError;
+}
+
+// In clusters that a FAT16 disk can have
+DosError Dos::FreeSpace(Registers &r, unsigned drive) const
+{
+    std::shared_ptr<Disk> disk;
+    DiskShape shape;
+    if (files.KindOf(drive) == Files::Kind::None)
+    {
+        Registers::Low(r.eax, 0xffff);
+        return NoError;
+    }
+    if (const DosError error = files.DiskIn(drive, disk) ? files.DiskIn(drive, disk) : ShapeOf(drive, shape))
+        return error;
+    // MSCDEX says the same for every CD: the largest that DOS can count, and nothing free.
+    const bool on_cd = files.KindOf(drive) == Files::Kind::CdRom;
+    const unsigned cluster_sectors = on_cd ? 2 : shape.cluster_sectors, all = on_cd ? 0x7fff : shape.Clusters();
+    const uint64_t cluster = uint64_t(cluster_sectors) * shape.sector_size;
+    Registers::Low(r.eax, uint16_t(cluster_sectors));
+    Registers::Low(r.ebx, uint16_t(std::min<uint64_t>(disk->FreeBytes() / cluster, MostClusters)));
+    Registers::Low(r.ecx, uint16_t(shape.sector_size));
+    Registers::Low(r.edx, uint16_t(std::min(all, MostClusters)));
+    return NoError;
 }
 
 // Finds a file by a file control block, as programs for DOS 1 did. Only the
@@ -402,11 +479,15 @@ DosError Dos::FindByBlock(Registers &r, bool &known)
     if (!known)
         return BadFunction;
     const unsigned drive = DriveOf(block[ExtendedSize]);
-    std::vector<FileInfo> found;
     const bool first = uint8_t(r.eax >> 8) == 0x11;
     uint8_t *const area = guest.At(current->transfer_area, ExtendedSize + 1 + EntrySize);
+    std::shared_ptr<Disk> disk;
+    const DosError error = files.DiskIn(drive, disk);
+    if (error == NotReady)
+        return error;
+    const std::string label = error ? "" : disk->Label();
     r.eax |= 0xff;
-    if (!first || drive != Files::DriveC || !area || files.List("C:\\*.*", VolumeLabel, found))
+    if (!first || !area || label.empty())
         return NoError; // but with FFh
     std::memset(area, 0, ExtendedSize + 1 + EntrySize);
     area[0] = 0xff;
@@ -414,8 +495,8 @@ DosError Dos::FindByBlock(Registers &r, bool &known)
     area[ExtendedSize] = uint8_t(drive + 1);
     uint8_t *const entry = area + ExtendedSize + 1;
     std::memset(entry, ' ', NameSize);
-    std::copy_n(found[0].name.begin(), std::min<size_t>(found[0].name.size(), NameSize), entry);
-    entry[NameSize] = VolumeLabel;
+    std::copy_n(label.begin(), std::min<size_t>(label.size(), NameSize), entry);
+    entry[NameSize] = uint8_t(files.KindOf(drive) == Files::Kind::CdRom ? VolumeLabel | ReadOnly : unsigned(VolumeLabel));
     r.eax &= ~0xffu;
     return NoError;
 }
@@ -521,9 +602,7 @@ DosError Dos::FileTime(Registers &r)
         return BadHandle;
     if (uint8_t(r.eax) == 0)
     {
-        struct stat status = {};
-        fstat(file->descriptor, &status);
-        const DosTime stamp = DosTime::From(status.st_mtime);
+        const DosTime stamp = file->file->Time();
         Registers::Low(r.ecx, stamp.time);
         Registers::Low(r.edx, stamp.date);
         return NoError;
@@ -531,9 +610,7 @@ DosError Dos::FileTime(Registers &r)
     if (uint8_t(r.eax) != 1)
         return BadFunction;
     file->time_set = true;
-    const std::time_t seconds = DosTime{r.cx(), r.dx()}.Seconds();
-    const timespec times[] = {{seconds, 0}, {seconds, 0}};
-    return futimens(file->descriptor, times) ? AccessDenied : NoError;
+    return file->file->SetTime(DosTime{r.cx(), r.dx()}.Seconds()) ? NoError : AccessDenied;
 }
 
 DosError Dos::Serve(Registers &r, bool &known)
@@ -553,9 +630,8 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x12:
         return FindByBlock(r, known);
     case 0x0e: // select a drive; the number of drives
-        if ((r.dx() & 0xff) == Files::DriveC)
-            current->place.drive = Files::DriveC;
-        set_low(26);
+        SelectDrive(r.dx() & 0xff);
+        set_low(Files::DriveCount);
         return NoError;
     case 0x19:
         set_low(current->place.drive);
@@ -565,8 +641,9 @@ DosError Dos::Serve(Registers &r, bool &known)
         return NoError;
     case 0x32: // the block of a drive
     {
-        const unsigned drive = DriveOf(uint8_t(r.edx));
-        const uint32_t block = drive == Files::DriveC ? DiskBlock() : 0;
+        uint32_t block = 0;
+        if (const DosError error = DiskBlock(DriveOf(uint8_t(r.edx)), block))
+            return error;
         set_low(block ? 0 : 0xff);
         if (block)
         {
@@ -613,23 +690,8 @@ DosError Dos::Serve(Registers &r, bool &known)
         else if (low == 5)
             Registers::Low(r.edx, uint16_t((r.dx() & 0xff00) | (Files::DriveC + 1)));
         return NoError;
-    case 0x36: // free space, in clusters that a FAT16 disk can have
-    {
-        const unsigned drive = DriveOf(uint8_t(r.edx));
-        if (drive != Files::DriveC)
-        {
-            Registers::Low(r.eax, 0xffff);
-            return NoError;
-        }
-        constexpr uint64_t Cluster = uint64_t(ClusterSectors) * SectorSize, Most = 0xfff0;
-        uint64_t total = 0, free = 0;
-        files.Space(total, free);
-        Registers::Low(r.eax, ClusterSectors);
-        Registers::Low(r.ebx, uint16_t(std::min(free / Cluster, Most)));
-        Registers::Low(r.ecx, SectorSize);
-        Registers::Low(r.edx, uint16_t(std::min(total / Cluster, Most)));
-        return NoError;
-    }
+    case 0x36:
+        return FreeSpace(r, DriveOf(uint8_t(r.edx)));
     case 0x39:
         if (const DosError error = PathAt(r.ds, r.dx(), full))
             return error;
@@ -637,14 +699,11 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x3a:
         if (const DosError error = PathAt(r.ds, r.dx(), full))
             return error;
-        if (full.substr(3) == current->place.directory)
+        if (full.substr(3) == DirectoryOf(unsigned(full[0] - 'A')))
             return IsCurrentDirectory;
         return files.RemoveDirectory(full);
     case 0x3b:
-        if (PathAt(r.ds, r.dx(), full) || !files.IsDirectory(full))
-            return PathNotFound;
-        current->place.directory = full.substr(3);
-        return NoError;
+        return PathAt(r.ds, r.dx(), full) ? PathNotFound : ChangeDirectory(full);
     case 0x3c:
     case 0x5b:
         if (const DosError error = PathAt(r.ds, r.dx(), full))
@@ -712,9 +771,13 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x47:
     {
         const unsigned drive = DriveOf(uint8_t(r.edx));
-        const std::string &directory = current->place.directory;
+        std::shared_ptr<Disk> disk;
+        const DosError error = files.DiskIn(drive, disk);
+        if (error && !(error == NotReady && files.KindOf(drive) == Files::Kind::CdRom)) // MSCDEX does not look
+            return error == NotReady ? error : BadDrive;
+        const std::string directory = DirectoryOf(drive);
         uint8_t *at = guest.ldt.Pointer(r.ds, uint16_t(r.esi), uint32_t(directory.size()) + 1);
-        if (drive != Files::DriveC || !at)
+        if (!at)
             return BadDrive;
         std::memcpy(at, directory.c_str(), directory.size() + 1);
         Registers::Low(r.eax, 0x100); // Write looks for the end of the text with AL
@@ -733,7 +796,7 @@ DosError Dos::Serve(Registers &r, bool &known)
             return PathNotFound;
         if (searches.size() == SearchLimit)
             searches.erase(searches.begin());
-        area[0] = Files::DriveC + 1;
+        area[0] = uint8_t(pattern[0] - 'A' + 1);
         Store32(area + 1, next_search);
         searches[next_search++] = std::move(search);
         Registers::Low(r.eax, 0);
@@ -759,10 +822,14 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x57:
         return FileTime(r);
     case 0x59: // more about the last error: its class, what to do, where it was
+    {
+        // Its class, and what to do about it
+        const uint16_t kind = last_error == WriteProtected ? 0x0b07 : last_error == NotReady ? 0x0507 : 0x0803;
         Registers::Low(r.eax, last_error);
-        Registers::Low(r.ebx, last_error ? 0x0803 : 0);
+        Registers::Low(r.ebx, last_error ? kind : uint16_t(0));
         Registers::Low(r.ecx, uint16_t(0x0200 | (r.cx() & 0xff)));
         return NoError;
+    }
     case 0x5a: // a new file with a name of its own; the name goes behind the path
     {
         std::string name;
@@ -820,17 +887,58 @@ DosError Dos::Serve(Registers &r, bool &known)
     }
 }
 
+DosError Dos::WithDisk(const std::function<DosError()> &work) const
+{
+    for (;;)
+    {
+        const DosError error = work();
+        if ((error != NotReady && error != WriteProtected) || !on_disk_error(files.FailedDrive(), error))
+            return error;
+    }
+}
+
+// As MS-DOS answers when the function for critical errors says "fail" (docs/KERNEL.md)
+DosError Dos::AfterFailure(uint8_t function, DosError error) const
+{
+    if (error == WriteProtected)
+        return AccessDenied;
+    if (error != NotReady)
+        return error;
+    if (files.KindOf(files.FailedDrive()) == Files::Kind::CdRom) // MSCDEX
+        return function == 0x3b ? PathNotFound : function == 0x4e ? NoMoreFiles : AccessDenied;
+    switch (function)
+    {
+    case 0x3f:
+    case 0x40:
+    case 0x44:
+        return AccessDenied;
+    case 0x47:
+        return BadDrive;
+    default:
+        return PathNotFound;
+    }
+}
+
 bool Dos::Interrupt(Registers &r)
 {
     bool known = true;
-    const DosError error = Serve(r, known);
+    const auto function = uint8_t(r.eax >> 8);
+    const DosError failure = WithDisk([&] { return Serve(r, known); });
+    DosError error = AfterFailure(function, failure);
+    if (failure == NotReady && (function == 0x11 || function == 0x32 || function == 0x36))
+    {
+        // These have no error, only an answer that says it.
+        Registers::Low(r.eax, function == 0x36 ? uint16_t(0xffff) : uint16_t(r.ax() | 0xff));
+        last_error = failure;
+        error = NoError;
+    }
     // FileExists from opening is an error that a program sees as such; making
     // a directory or another name for a file gives "access denied" instead.
     r.eflags = error ? r.eflags | Registers::Carry : r.eflags & ~Registers::Carry;
     if (error)
     {
         Registers::Low(r.eax, error);
-        last_error = error;
+        last_error = failure;
     }
     return known;
 }

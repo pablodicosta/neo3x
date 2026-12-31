@@ -15,6 +15,7 @@ SEGMENT_AGAIN 1
 %include "log.inc"
 %include "ask.inc"
 %include "picture.inc"
+%include "drives.inc"
 
 %macro PAUSE 1                  ; tenths of a second
     mov si, %1

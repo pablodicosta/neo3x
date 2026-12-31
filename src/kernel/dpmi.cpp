@@ -141,7 +141,7 @@ void TellFreeMemory(const GlobalHeap &heap, uint8_t *at, unsigned count)
 // real mode, so nothing that takes a pointer can be served.
 bool Kernel::RealModeInterrupt(unsigned number, uint8_t *block)
 {
-    constexpr unsigned FlagsPlace = 0x20, Dos = 0x21, Multiplex = 0x2f, Keyboard = 0x16, KeyWaiting = 1;
+    constexpr unsigned FlagsPlace = 0x20, EsPlace = 0x22, CdRom = 0x15, Dos = 0x21, Multiplex = 0x2f, Keyboard = 0x16, KeyWaiting = 1;
     static constexpr uint8_t without_pointers[] = {0x19, 0x2a, 0x2c, 0x30, 0x36}; // of DOS
     static constexpr uint8_t of_the_bios[] = {0x10, 0x11, 0x12, 0x15, 0x16, 0x1a, 0x33}; // and the mouse's: nobody is there
     Registers r = guest.cpu.registers;
@@ -153,7 +153,10 @@ bool Kernel::RealModeInterrupt(unsigned number, uint8_t *block)
     const auto is_one_of = [](const auto &list, unsigned value) {
         return std::find(std::begin(list), std::end(list), value) != std::end(list);
     };
-    if (number == Multiplex)
+    r.es = Load16(block + EsPlace);
+    if (number == Multiplex && r.ax() >> 8 == CdRom)
+        drivers->cd_rom.FromRealMode(r);
+    else if (number == Multiplex)
         DefaultInterrupt(number, r);
     else if (number == Dos && is_one_of(without_pointers, r.ax() >> 8))
         DosCall(r);

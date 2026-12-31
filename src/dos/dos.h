@@ -3,6 +3,7 @@
 // handles, the disk transfer area, the clock. What belongs to KERNEL (ending
 // a program, memory, interrupt vectors) KERNEL serves before it asks here.
 #pragma once
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -13,10 +14,10 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 #include "cpu/guest.h"
 #include "cpu/native_cpu.h"
+#include "dos/disk.h"
 #include "dos/files.h"
 
 namespace neo3x
@@ -30,8 +31,7 @@ class Dos
 
     struct OpenFile
     {
-        ~OpenFile();
-        int descriptor = -1;
+        std::shared_ptr<DiskFile> file;
         std::string path;
         bool readable = true, writable = true, device = false, created = false, written = false, time_set = false;
     };
@@ -44,7 +44,7 @@ class Dos
         uint32_t transfer_area = 0; // a far pointer
     };
 
-    Dos(Guest &owner, std::filesystem::path drive_c) : guest(owner), files(std::move(drive_c)) {}
+    Dos(Guest &owner, const std::filesystem::path &drive_c) : guest(owner), files(drive_c) {}
 
     // A program's record, as a copy of its parent's place and standard handles.
     Process &AddProcess(uint16_t psp, const Process *parent);
@@ -57,6 +57,16 @@ class Dos
     // INT 21h with these registers; the result goes into them, with the carry
     // flag for an error. False for a function that DOS does not have here.
     bool Interrupt(Registers &r);
+
+    // Does something with a disk. If the drive is empty, or the disk write-protected,
+    // the user may change the disk, and it is done again (on_disk_error).
+    DosError WithDisk(const std::function<DosError()> &work) const;
+    // What a program is told if that did not help
+    DosError AfterFailure(uint8_t function, DosError error) const;
+    // INT 25h and 26h, for sectors: 0, or what goes into AX with the carry flag
+    uint16_t Sectors(const Registers &r, bool write) const;
+    // INT 13h
+    void BiosDisk(Registers &r) const;
 
     // The same operations for KERNEL. Handles are those of the current program.
     DosError OpenPath(const std::string &full, unsigned mode, uint16_t &handle);
@@ -75,6 +85,8 @@ class Dos
 
     Guest &guest;
     Files files;
+    // Asks the user, and says whether to try again. The error is NotReady or WriteProtected.
+    std::function<bool(unsigned drive, DosError error)> on_disk_error = [](unsigned, DosError) { return false; };
     // Is told which file a program has written, made, removed or renamed.
     std::function<void(const std::string &)> on_change = [](const std::string &) {};
 
@@ -93,8 +105,15 @@ class Dos
     DosError DeviceControl(Registers &r, bool &known);
     // As programs give it: 1 is A:, 0 the current one
     unsigned DriveOf(uint8_t number) const { return number ? number - 1u : current->place.drive; }
+    // The current directory of any drive; the root if the disk that is in it now has no such one
+    std::string DirectoryOf(unsigned drive) const;
+    void SelectDrive(unsigned drive);
+    DosError ChangeDirectory(const std::string &full);
+    DosError ShapeOf(unsigned drive, DiskShape &shape) const;
+    bool CopySectors(const Disk &disk, uint32_t first, uint32_t count, uint32_t pointer) const;
     DosError DiskParameters(const Registers &r, unsigned drive) const;
-    uint32_t DiskBlock();
+    DosError DiskBlock(unsigned drive, uint32_t &block);
+    DosError FreeSpace(Registers &r, unsigned drive) const;
     DosError FileTime(Registers &r);
     DosError FindByBlock(Registers &r, bool &known);
     timeval Now();
@@ -107,7 +126,9 @@ class Dos
     // How far the guest's clock, which a program may set, is ahead of the host's
     std::chrono::microseconds clock_ahead{0};
     uint32_t ticks = 0; // as they should be in the BIOS data
-    uint16_t disk_selector = 0; // of the block that DOS keeps for drive C:
+    uint16_t disk_selector = 0; // of the block that DOS keeps for a drive
+    // Of the drives that are nobody's current one: all programs share them, as in DOS.
+    std::array<std::string, Files::DriveCount> directories;
     std::map<uint16_t, Process> processes;
     std::map<uint32_t, Search> searches;
     uint32_t next_search = 1;

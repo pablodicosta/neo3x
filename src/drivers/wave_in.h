@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <utility>
 #include "drivers/sound_client.h"
 #include "sound/format.h"
 #include "sound/recorder.h"
@@ -17,7 +18,7 @@ class Drivers;
 class WaveIn
 {
   public:
-    explicit WaveIn(Drivers &owner) : drivers(owner) {}
+    WaveIn(Drivers &owner, std::shared_ptr<Recorder> shared) : recorder(std::move(shared)), drivers(owner) {}
 
     // widMessage
     uint32_t Message(uint16_t message, uint32_t first, uint32_t second);
@@ -25,7 +26,7 @@ class WaveIn
     void Run(bool interrupting);
     bool IsRecording() const { return recording; }
 
-    const std::shared_ptr<Recorder> recorder = std::make_shared<Recorder>();
+    const std::shared_ptr<Recorder> recorder;
 
   private:
     uint32_t Open(uint32_t place, uint32_t flags);

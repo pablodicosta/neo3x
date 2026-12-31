@@ -6,15 +6,22 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
 #include <vector>
+#include "dos/files.h"
 #include "drivers/input.h"
 #include "drivers/screen.h"
+#include "host/canvas.h"
+#include "host/disks.h"
+#include "host/file_chooser.h"
+#include "host/status_bar.h"
 
 namespace neo3x
 {
@@ -59,11 +66,15 @@ struct Destroy
 class MonitorWindow
 {
   public:
-    MonitorWindow(Screen &shown, InputQueue &queue) : screen(shown), input(queue) {}
+    MonitorWindow(Screen &shown, InputQueue &queue, std::shared_ptr<Disks> own, const RasterFont &font)
+        : screen(shown), input(queue), disks(std::move(own)), bar(disks, font, shown.Width(), shown.Height())
+    {
+        bar.on_choose = [this](Files::Kind kind, bool folder) { Choose(kind, folder); };
+    }
 
     bool Open(std::string &error)
     {
-        const int width = screen.Width(), height = screen.Height();
+        const int width = screen.Width(), height = screen.Height() + StatusBar::Height;
         // Smaller if the desktop has no room for all of it
         double scale = 1;
         SDL_Rect room;
@@ -74,14 +85,55 @@ class MonitorWindow
         if (window)
             renderer.reset(SDL_CreateRenderer(window.get(), -1, 0));
         if (renderer)
-            texture.reset(SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_BGR24, SDL_TEXTUREACCESS_STREAMING, width, height));
+            texture.reset(SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_BGR24, SDL_TEXTUREACCESS_STREAMING, width, screen.Height()));
         if (!texture || SDL_RenderSetLogicalSize(renderer.get(), width, height))
         {
             error = SDL_GetError();
             return false;
         }
-        SDL_ShowCursor(SDL_DISABLE); // Windows draws its own.
+        SDL_ShowCursor(SDL_DISABLE); // Windows draws its own; over the bar there is the host's.
+        ShowDisks();
         return true;
+    }
+
+    // In the title: the user has to see which one is in the drive.
+    void ShowDisks()
+    {
+        const std::string title = disks->Title();
+        SDL_SetWindowTitle(window.get(), title.empty() ? "neo3x" : ("neo3x - " + title).c_str());
+        bar.Update();
+        bar_changed = true;
+    }
+    // Whether the bar has to be drawn again, since the last question
+    bool TakeBarChange() { return std::exchange(bar_changed, false); }
+    // The event that comes when the user has chosen files
+    void TellOfChoice(uint32_t event) { chosen_event = event; }
+    void TakeChoice()
+    {
+        Chosen now;
+        {
+            const std::lock_guard lock(choice->mutex);
+            now = std::move(choice->chosen);
+        }
+        std::string error;
+        if (!now.error.empty())
+            Complain("The desktop's dialog for files cannot be shown. Drop the image or folder on this window instead.", now.error);
+        else if (!now.files.empty() && !disks->ReplaceKind(now.kind, now.files, error))
+            Complain(NoDisk, error);
+    }
+    // Files come one by one. The last event has none: what stands there then is no pointer.
+    void Dropped(const SDL_DropEvent &event)
+    {
+        if (event.type != SDL_DROPCOMPLETE)
+        {
+            if (event.type == SDL_DROPFILE)
+                dropped.emplace_back(event.file);
+            SDL_free(event.file);
+            return;
+        }
+        std::string error;
+        if (!dropped.empty() && !disks->Replace(std::exchange(dropped, {}), error))
+            Complain(NoDisk, error);
     }
 
     void Show()
@@ -95,17 +147,42 @@ class MonitorWindow
         SDL_SetTextureScaleMode(texture.get(), scale == std::floor(scale) ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
         SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, SDL_ALPHA_OPAQUE);
         SDL_RenderClear(renderer.get());
-        SDL_RenderCopy(renderer.get(), texture.get(), nullptr, nullptr);
+        const SDL_Rect place = {0, 0, screen.Width(), screen.Height()};
+        SDL_RenderCopy(renderer.get(), texture.get(), nullptr, &place);
+        Show(bar.Draw(), 0, screen.Height());
+        if (bar.IsOpen())
+            Show(bar.DrawList(), bar.ListPlace().x, bar.ListPlace().y);
         SDL_RenderPresent(renderer.get());
     }
 
     // Also the repetitions of a key that is held down, which a PC's keyboard sends too
-    void Key(const SDL_KeyboardEvent &event) { PutKey(event.keysym.scancode, event.state == SDL_PRESSED); }
+    void Key(const SDL_KeyboardEvent &event)
+    {
+        const SDL_Scancode key = event.keysym.scancode;
+        const bool pressed = event.state == SDL_PRESSED;
+        if (pressed && key == SDL_SCANCODE_ESCAPE && bar.IsOpen())
+        {
+            bar.Close();
+            bar_changed = true;
+            return;
+        }
+        PutKey(key, pressed);
+    }
     void ReleaseKeys()
     {
         for (size_t key = 0; key < down.size(); ++key)
             if (down[key])
                 PutKey(SDL_Scancode(key), false);
+    }
+    void PointerMoved(int x, int y)
+    {
+        // What began in Windows' part, such as moving a window, stays there until the button goes up.
+        const bool over_bar = !buttons && bar.Covers(x, y);
+        if (over_bar != std::exchange(was_over_bar, over_bar))
+            SDL_ShowCursor(over_bar ? SDL_ENABLE : SDL_DISABLE);
+        bar_changed |= bar.Point(x, y);
+        if (!over_bar)
+            MovePointer(x, y);
     }
     void MovePointer(int x, int y)
     {
@@ -120,6 +197,18 @@ class MonitorWindow
         const uint16_t button = event.button == SDL_BUTTON_LEFT ? InputEvent::Left : event.button == SDL_BUTTON_RIGHT ? InputEvent::Right : 0;
         if (!button)
             return;
+        // Of a click on the bar, Windows gets neither part.
+        if (event.state == SDL_PRESSED && !buttons && (button == InputEvent::Left ? bar.Click(event.x, event.y) : bar.Covers(event.x, event.y)))
+        {
+            for_bar |= button;
+            bar_changed = true;
+            return;
+        }
+        if (event.state != SDL_PRESSED && for_bar & button)
+        {
+            for_bar = uint16_t(for_bar & ~button);
+            return;
+        }
         MovePointer(event.x, event.y);
         buttons = uint16_t(event.state == SDL_PRESSED ? buttons | button : buttons & ~button);
         SDL_CaptureMouse(buttons ? SDL_TRUE : SDL_FALSE); // so that the release arrives from outside too
@@ -130,6 +219,53 @@ class MonitorWindow
     }
 
   private:
+    // What the thread of the dialog leaves here for the window's; it may outlive the window.
+    struct Chosen
+    {
+        Files::Kind kind = Files::Kind::Floppy;
+        std::vector<std::filesystem::path> files;
+        std::string error;
+    };
+    struct Choice
+    {
+        std::mutex mutex;
+        Chosen chosen;
+    };
+    void Choose(Files::Kind kind, bool folder) const
+    {
+        const bool is_floppy = kind == Files::Kind::Floppy;
+        FileQuestion question;
+        question.title = is_floppy ? "A disk for drive A:" : "A CD";
+        question.folder = folder;
+        question.kind = is_floppy ? "Images of floppies" : "Images of CDs";
+        question.patterns = is_floppy ? std::vector<std::string>{"*.img", "*.ima", "*.dsk", "*.flp", "*.vfd"} : std::vector<std::string>{"*.iso", "*.cue", "*.bin", "*.img", "*.mdf"};
+        AskForFiles(question, [kind, left = choice, event = chosen_event](const std::vector<std::filesystem::path> &files, const std::string &error) {
+            {
+                const std::lock_guard lock(left->mutex);
+                left->chosen = {kind, files, error};
+            }
+            SDL_Event told = {};
+            told.type = event;
+            SDL_PushEvent(&told);
+        });
+    }
+    static constexpr const char *NoDisk = "Only floppy images, CD images and folders can be put in a drive.";
+    // What the user has to know, and below it what happened exactly
+    void Complain(const std::string &message, const std::string &details)
+    {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "neo3x", (message + "\n\nDetails: " + details).c_str(), window.get());
+    }
+    void Show(const Canvas &canvas, int x, int y)
+    {
+        const std::unique_ptr<SDL_Texture, Destroy> drawn(
+            SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, canvas.Width(), canvas.Height()));
+        SDL_UpdateTexture(drawn.get(), nullptr, canvas.Pixels(), canvas.Width() * int(sizeof(uint32_t)));
+        SDL_ScaleMode mode = SDL_ScaleModeNearest;
+        SDL_GetTextureScaleMode(texture.get(), &mode);
+        SDL_SetTextureScaleMode(drawn.get(), mode);
+        const SDL_Rect place = {x, y, canvas.Width(), canvas.Height()};
+        SDL_RenderCopy(renderer.get(), drawn.get(), nullptr, &place);
+    }
     void PutKey(SDL_Scancode key, bool pressed)
     {
         const uint16_t code = ScanCode(key);
@@ -143,12 +279,18 @@ class MonitorWindow
 
     Screen &screen;
     InputQueue &input;
+    std::shared_ptr<Disks> disks;
+    std::vector<std::filesystem::path> dropped;
     std::unique_ptr<SDL_Window, Destroy> window;
     std::unique_ptr<SDL_Renderer, Destroy> renderer;
     std::unique_ptr<SDL_Texture, Destroy> texture;
     uint64_t number = 0; // of the picture that is shown
     std::array<bool, SDL_NUM_SCANCODES> down = {};
-    uint16_t buttons = 0;
+    uint16_t buttons = 0, for_bar = 0; // that are down, for Windows and for the bar
+    StatusBar bar;
+    bool bar_changed = true, was_over_bar = false;
+    const std::shared_ptr<Choice> choice = std::make_shared<Choice>();
+    uint32_t chosen_event = 0;
 };
 
 // The first joystick or gamepad that is there. SDL knows what most gamepads have where:
@@ -252,7 +394,7 @@ class HostJoystick
 };
 
 // Serves the window until it is closed (true) or the work is done.
-bool Serve(MonitorWindow &window, HostJoystick &joystick, uint32_t changed, uint32_t done)
+bool Serve(MonitorWindow &window, HostJoystick &joystick, uint32_t changed, uint32_t done, uint32_t other_disk, uint32_t chosen)
 {
     bool due = true;
     uint32_t last = 0;
@@ -272,12 +414,16 @@ bool Serve(MonitorWindow &window, HostJoystick &joystick, uint32_t changed, uint
             return false;
         if (event.type == changed)
             due = true;
+        if (event.type == other_disk)
+            window.ShowDisks();
+        if (event.type == chosen)
+            window.TakeChoice();
         switch (event.type)
         {
         case SDL_QUIT: return true;
         case SDL_KEYDOWN:
         case SDL_KEYUP: window.Key(event.key); break;
-        case SDL_MOUSEMOTION: window.MovePointer(event.motion.x, event.motion.y); break;
+        case SDL_MOUSEMOTION: window.PointerMoved(event.motion.x, event.motion.y); break;
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP: window.Button(event.button); break;
         case SDL_WINDOWEVENT:
@@ -285,6 +431,9 @@ bool Serve(MonitorWindow &window, HostJoystick &joystick, uint32_t changed, uint
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
                 window.ReleaseKeys();
             break;
+        case SDL_DROPFILE:
+        case SDL_DROPTEXT: // not used, but it has to be freed
+        case SDL_DROPCOMPLETE: window.Dropped(event.drop); break;
         case SDL_JOYDEVICEADDED:
         case SDL_JOYDEVICEREMOVED:
         case SDL_JOYAXISMOTION:
@@ -296,6 +445,7 @@ bool Serve(MonitorWindow &window, HostJoystick &joystick, uint32_t changed, uint
         case SDL_CONTROLLERBUTTONUP: joystick.Serve(event); break;
         default: break;
         }
+        due |= window.TakeBarChange();
     }
 }
 
@@ -308,8 +458,8 @@ void PushEvent(uint32_t type)
 
 } // namespace
 
-bool RunInWindow(const std::shared_ptr<Screen> &screen, const std::shared_ptr<InputQueue> &input, const std::function<void()> &work,
-                 bool &closed, std::string &error)
+bool RunInWindow(const std::shared_ptr<Screen> &screen, const std::shared_ptr<InputQueue> &input, const std::shared_ptr<Disks> &disks,
+                 const RasterFont &font, const std::function<void()> &work, bool &closed, std::string &error)
 {
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); // Ctrl-C in a terminal ends neo3x.
     if (SDL_Init(SDL_INIT_VIDEO))
@@ -320,21 +470,24 @@ bool RunInWindow(const std::shared_ptr<Screen> &screen, const std::shared_ptr<In
     {
         SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER); // without it there is no joystick, and that is all
         HostJoystick joystick(input);
-        MonitorWindow window(*screen, *input);
+        MonitorWindow window(*screen, *input, disks, font);
         if (!window.Open(error))
         {
             SDL_Quit();
             return false;
         }
-        const uint32_t changed = SDL_RegisterEvents(2), done = changed + 1;
+        const uint32_t changed = SDL_RegisterEvents(4), done = changed + 1, other_disk = changed + 2, chosen = changed + 3;
+        window.TellOfChoice(chosen);
         screen->Notify([changed] { PushEvent(changed); });
+        disks->Notify([other_disk] { PushEvent(other_disk); });
         input->SetOpen(true);
         std::thread worker([&] {
             work();
             PushEvent(done);
         });
-        closed = Serve(window, joystick, changed, done);
+        closed = Serve(window, joystick, changed, done, other_disk, chosen);
         screen->Notify({});
+        disks->Notify({});
         if (closed)
             worker.detach();
         else

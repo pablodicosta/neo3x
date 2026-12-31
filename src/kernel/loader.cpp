@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -15,6 +14,7 @@
 #include "cpu/guest.h"
 #include "cpu/ldt.h"
 #include "cpu/native_cpu.h"
+#include "dos/disk.h"
 #include "dos/files.h"
 #include "kernel/global_heap.h"
 #include "kernel/kernel.h"
@@ -662,9 +662,9 @@ std::string Kernel::SearchFile(std::string_view name, DosError &error) const
     const auto exists = [&](const std::string &path) {
         if (IsReplaced(path))
             return NoError;
-        std::filesystem::path host;
-        const DosError result = dos.files.Locate(path, host);
-        return result == NoError && dos.files.IsDirectory(path) ? FileNotFound : result;
+        unsigned attributes = 0;
+        const DosError result = dos.AfterFailure(0, dos.WithDisk([&] { return dos.files.Attributes(path, attributes); }));
+        return result == NoError && attributes & Directory ? FileNotFound : result;
     };
     std::string full = dos.FullPathOf(name, error);
     if (error)

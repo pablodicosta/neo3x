@@ -4,7 +4,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <iterator>
+#include <string.h>
+#include <string>
 #include "cpu/bytes.h"
 #include "cpu/instruction.h"
 #include "cpu/native_cpu.h"
@@ -20,15 +23,14 @@ namespace
 
 // These belong to each task; the others are the same for all.
 constexpr uint8_t TaskVectors[] = {0x00, 0x02, 0x04, 0x06, 0x07, 0x3e, 0x75};
+// For the name of a program and, 80h behind it, its parameters: 256 bytes of the memory below 1 MB
+constexpr uint32_t InBetween = 0x800;
 
 uint8_t *TaskVector(uint8_t *database, unsigned number)
 {
     const auto found = std::find(std::begin(TaskVectors), std::end(TaskVectors), number);
     return found == std::end(TaskVectors) ? nullptr : database + tdb::Vectors + (found - std::begin(TaskVectors)) * 4;
 }
-
-// AX of INT 25h and 26h: no answer, the drive is not ready
-constexpr uint16_t DriveNotReady = 0x8002;
 
 // The functions of INT 21h that change files, for FileCDR
 bool ChangesFiles(uint16_t ax)
@@ -182,15 +184,18 @@ void Kernel::DefaultInterrupt(unsigned number, Registers &r)
 {
     switch (number)
     {
+    case 0x13:
+        dos.BiosDisk(r);
+        break;
     case 0x20:
         Exit(0);
     case 0x21:
         DosCall(r);
         break;
-    case 0x25: // reads and writes sectors: there are only files here
+    case 0x25: // reads and writes sectors
     case 0x26:
-        r.eflags |= Registers::Carry;
-        Registers::Low(r.eax, DriveNotReady);
+        Registers::Low(r.eax, dos.Sectors(r, number == 0x26));
+        r.eflags = r.ax() ? r.eflags | Registers::Carry : r.eflags & ~Registers::Carry;
         // Unlike all others, these leave the flags on the stack.
         Registers::Low(r.esp, uint16_t(r.sp() - 2));
         if (uint8_t *const flags = guest.At(FarPointer(r.ss, r.sp()), 2))
@@ -199,10 +204,16 @@ void Kernel::DefaultInterrupt(unsigned number, Registers &r)
     case 0x2f:
         if (r.ax() == 0x1600) // 386 Enhanced mode: no
             r.eax &= ~0xffu;
-        else if (r.ax() == 0x1500) // CD-ROM drives: none
-            Registers::Low(r.ebx, 0);
+        else if (r.ax() >> 8 == 0x15)
+            drivers->cd_rom.Interrupt(r);
         else if (r.ax() == 0x1686) // protected mode: yes
             Registers::Low(r.eax, 0);
+        else if (r.ax() == 0x4b20) // where USER writes the name of a program that is to run while Windows is down
+        {
+            Registers::Low(r.eax, 0);
+            Registers::Low(r.edx, uint16_t(InBetween >> 4));
+            Registers::Low(r.ecx, InBetween & 15);
+        }
         break;
     case 0x31:
         DpmiCall(r);
@@ -210,6 +221,14 @@ void Kernel::DefaultInterrupt(unsigned number, Registers &r)
     default: // INT 3Dh, a lone FWAIT, needs nothing either.
         break;
     }
+}
+
+std::string Kernel::ProgramInBetween() const
+{
+    constexpr unsigned Tail = 0x80, MostTail = 0x7e;
+    const auto *const at = reinterpret_cast<const char *>(guest.memory.At(InBetween));
+    const std::string name(at, strnlen(at, Tail));
+    return name + (at[Tail] ? " " : "") + std::string(at + Tail + 1, std::min<size_t>(uint8_t(at[Tail]), MostTail));
 }
 
 // The task database repeats what DOS knows of the task.

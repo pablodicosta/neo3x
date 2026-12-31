@@ -241,12 +241,14 @@ void Player::Mix(int16_t *frames, size_t count)
         mixed_at = Clock::now();
         notes.assign(count * Channels, 0);
         synth.Add(notes.data(), count);
+        from_cd.assign(count * Channels, 0);
+        cd.Add(from_cd.data(), count);
         for (size_t i = 0; i < count; ++i)
         {
             const Frame heard = NextFrame();
             const float beep = NextOfBeep();
-            frames[i * 2] = whole(heard.left * volume.left + float(notes[i * 2]) * midi_volume.left + beep);
-            frames[i * 2 + 1] = whole(heard.right * volume.right + float(notes[i * 2 + 1]) * midi_volume.right + beep);
+            frames[i * 2] = whole(heard.left * volume.left + float(notes[i * 2]) * midi_volume.left + float(from_cd[i * 2]) + beep);
+            frames[i * 2 + 1] = whole(heard.right * volume.right + float(notes[i * 2 + 1]) * midi_volume.right + float(from_cd[i * 2 + 1]) + beep);
         }
     }
     if (tell)

@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <utility>
 #include <vector>
 #include "drivers/screen.h"
 #include "drivers/surface.h"
@@ -17,7 +18,8 @@ namespace neo3x
 class Display
 {
   public:
-    const std::shared_ptr<Screen> screen = std::make_shared<Screen>();
+    explicit Display(std::shared_ptr<Screen> shown) : screen(std::move(shown)) {}
+    const std::shared_ptr<Screen> screen;
 
     // What was under a menu: USER saves it, and puts it back.
     bool Save(const Area &area);

@@ -68,9 +68,9 @@ namespace
 {
 
 // 0: the length of a tick in microseconds; 1: the kind of a drive
-uint32_t InquireSystem(Kernel &, uint16_t question, uint16_t drive)
+uint32_t InquireSystem(Kernel &kernel, uint16_t question, uint16_t drive)
 {
-    return question == 0 ? Timers::TickMicroseconds : question == 1 ? Files::DriveKind(drive) : 0u;
+    return question == 0 ? Timers::TickMicroseconds : question == 1 ? uint32_t(kernel.dos.files.KindOf(drive)) : 0u;
 }
 
 uint16_t CreateSystemTimer(Kernel &kernel, uint16_t milliseconds, uint32_t procedure)

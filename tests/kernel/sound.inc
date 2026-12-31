@@ -41,6 +41,7 @@ MODULE_REFERENCE MMSYSTEM, 'MMSYSTEM'
 %define SOUND_waveInReset 511
 %define SOUND_waveInGetPosition 512
 %define SOUND_mciSendCommand 701
+%define SOUND_mciSendString 702
 %macro sound 1
     CALL_WITH MMSYSTEM, SOUND_%1
 %endmacro

@@ -201,9 +201,9 @@ w16's tests:
 - **A division by zero** goes to the task's own INT 0 handler. The one USER sets shows
   "Divide By Zero or Overflow Error" and ends the task with 0 (WI ch. 3, w16).
 - **A disk error** (no floppy in the drive): DOS calls INT 24h, and Windows shows a "System
-  Error" box ("Cannot read from drive A:"). Meanwhile the byte that GetLpErrMode points to is 1
+  Error" box. Meanwhile the byte that GetLpErrMode points to is 1
   (UW 262), and the global heap is frozen (WI ch. 2). With SetErrorMode(1) there is no box and
-  a default answer (WI ch. 3). What the program gets back is not described.
+  a default answer (WI ch. 3). What we measured: "Drives and their disks" below.
 - **A missing library, FatalExit and FatalAppExit:** below.
 - **Memory runs out:** "When memory runs out" below.
 
@@ -639,6 +639,20 @@ A resource marked PRELOAD is read when its module is loaded. Only the first Load
 SetResourceHandler, with that memory, whatever the type; later ones do not. USER's functions make pointers and icons fit the screen at that
 time (program `handler`).
 
+### Names of resources in a table of their own
+
+The resource compiler of Windows 3.0 gave a number to each resource with a name, and wrote the names into a resource of type 15
+(RT_NAMETABLE). FindResource looks there first, before the names in the file's own table *(tested, `named`)*. Its entries are: the length
+(a word; 0 ends the table), the number of the type, the number of the resource, the name of the type and the name of the resource, both with a
+zero behind them and in any case; the name of the type is empty if it has none.
+
+- An entry fits if the names are the same, and for a type that is asked for by its number, if that is the entry's number as it is written: 000Ah
+  fits RCDATA, 800Ah does not.
+- The resource is then looked for by the entry's numbers, and only by those with bit 15 set. If there is none, the answer is 0.
+- Asked for by its number, a resource is not looked for in the table.
+
+GDI asks for `FONTDIR` in every .FON file. Those made for Windows 3.0 only have it in such a table.
+
 ### The start and the end of a program
 
 - InitTask fills in the first 16 bytes of the data segment: what a program has there is lost.
@@ -748,6 +762,58 @@ Programs `drive`, `files` and `clock`. The reference VM's DOS is FreeDOS.
   (0300h), 440Ah (0) and 4301h (= CX), 33h with an unknown AL (AL = FFh), the number of drives after 0Eh (5; neo3x: 26), and 1Bh, 1Ch, 37h,
   38h, 58h, 5D06h, 65h.
 
+### Drives and their disks
+
+Programs `floppies` and `cds`, sessions `nodisk` and `diskbar`. The reference is the original on **MS-DOS** 7.1 with MSCDEX 2.25, both from a boot
+disk of Windows 98: Windows 3.1 runs on it in Standard mode, and `tools/w31run.py --dos` starts it. FreeDOS gives the same for floppies, but for one
+detail (440Dh with an empty drive), and gets on badly with MSCDEX.
+
+- **The kinds of drives:** GetDriveType gives 2 for a floppy drive, 3 for a hard disk, 4 for a CD-ROM drive, which it takes for one of a network, and
+  0 for none. A PC with one floppy drive also has B: in DOS; for KERNEL it is not there, and in neo3x neither.
+- **An empty drive:** the box "Cannot read from drive A.", titled "System Error", with Cancel (which Enter and Esc press) and Retry. Retry does the
+  same thing again. After Cancel, and with SetErrorMode(1) at once, the program gets: error 3 for all that takes a name, 0Fh for the current directory
+  (47h), 5 for reading a file and for 440Dh, AL = FFh from 11h and 32h, AX = FFFFh from 36h. INT 25h gives 8002h, INT 13h the error 80h.
+- **An empty CD-ROM drive** has the same box, and other errors: 5 for all that takes a name, but 12h for 4Eh and 3 for 3Bh. 47h works.
+- **A write-protected disk:** the box "Write-protected disk in drive A.", and error 5 after Cancel. Opening a file for writing works. MS-DOS keeps what
+  is written and fails when the file is closed; neo3x refuses the writing itself.
+- **59h afterwards:** 13h with class 0Bh for a protected disk, 15h with class 5 for an empty drive, both with action 7: the user can help. (QEMU's drive
+  says 1Fh, "general failure", for an empty one, so 15h is from Microsoft's MS-DOS 4.0, `MS_TABLE.ASM`, which is under the MIT license.) That is why
+  File Manager in the reference VM offers to format the missing disk; with neo3x it says "There is no disk in drive A."
+- **OpenFile** with OF_PROMPT and a file that is not there shows "Cannot find NAME", titled "File Error", with Close. Its second byte is 1 for a file on
+  a hard disk or a CD.
+- **Another disk:** DOS believes for two seconds after an access that the disk is still the same. neo3x sees the new one at once. The current directory
+  of a drive is the root if the new disk has no such one.
+- **Current directories:** each drive has its own. KERNEL gives each task its own only for the task's current drive; the others are shared by all.
+- **Labels** longer than 8 letters have a point after the eighth in 4Eh, not in 11h.
+- **A CD** (MSCDEX): files have the attribute 1, folders the size of their sectors, the label 9. The label is only found with CX = 8. The disk has always
+  7FFFh clusters of two sectors with 2,048 bytes, none of them free. 3D01h gives error 5; 3D02h works, but not writing. A folder that is not there gives
+  error 2 when a file is opened. 4408h, 440Dh and 440Eh give error 1, 4409h DX = 1000h, 440Ah 8000h more than 4400h.
+- **A read-only folder** is only marked: everybody can write into it. neo3x keeps the mark in the extended attribute `user.DOSATTRIB`, not in the host's
+  permissions.
+
+In neo3x, a drive is a folder of the host (`src/dos/host_folder.h`), the image of a floppy (`floppy_image.h`) or of a CD (`cd_image.h`), and
+`src/dos/files.h` has them all under their letters. Images, and folders given as a floppy or CD, are never written. A file that a program has open stays
+readable when its disk is changed; on the original the program gets an error, or data of the wrong disk.
+
+440Dh with 0866h (the number of a disk) works on the original, but gives a program of Windows no data; neo3x does not have it.
+
+### Windows starts again
+
+ExitWindows(42h) and (43h) end in ExitKernel with the same number: WIN.COM starts Windows again, or the PC (programs `restarts`, `again`). neo3x builds a
+new Windows in the same process, with the same window, sound and drives (`Session` in `src/host/main.cpp`), for both.
+
+**ExitWindowsExec** runs a program of DOS in between. USER asks INT 2Fh, function 4B20h, for a block of 256 bytes below 1 MB (AX = 0; its segment of real mode in
+DX, the offset in CX), writes the program's path there, and at 80h its parameters as DOS has them: the length, the text, 0Dh. Then ExitKernel gets 44h.
+
+Microsoft's setup toolkit uses this to replace files that Windows uses. It writes `_MSSETUP.BAT` into the program's folder, and has its own small program
+run, `_MSRSTRT.EXE`. neo3x runs no programs of DOS yet, but does what this one does (`src/dos/setup_batch.cpp`). It was measured with a batch file of all kinds of
+commands, not read:
+
+- It knows three commands, in any case: `DEL path`, `RMDIR path`, and `REN path name`, which replaces a file with the new name. DEL and REN also
+  work with read-only files. A folder with files in it stays.
+- At any other command it stops.
+- Last it deletes the batch file and itself.
+
 ### Pointers to segments that are not in memory
 
 Every function that gets a far pointer loads the segment it points into if that is not in memory, also when the offset
@@ -803,12 +869,10 @@ called. neo3x (`src/kernel/windows.cpp`) does the same:
 
 ## Left for later
 
-- Boxes for disk errors ("Cannot read from drive A:"): neo3x has no drive that can be empty yet.
 - The original calls UserRepaintDisable.500 of DISPLAY around the end of a program. neo3x does not: its display driver never
   asks for the screen to be drawn again.
 - The module table of the original gives the automatic data segment a least size with stack and heap; neo3x keeps the file's.
 - KbdRst.123, DoSignal.139 and CVWBreak.205, which only the original KEYBOARD.DRV imports; 151 and 344 for WINOLDAP.
-- What a program gets back from an empty drive, with and without SetErrorMode(1); it needs a drive A: first.
 - GlobalNotify and discarding were compared by request (GlobalDiscard, GlobalCompact), not with a memory that is really
   full: the reference VM has less of it than neo3x. neo3x's own order of discarding has a test (`global_heap_full`).
 - Not in neo3x, because no module of the installation and no program that we looked at imports them: 26, 53, 94, 116, 125, 141, 160,

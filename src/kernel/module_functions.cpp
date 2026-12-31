@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 #include "cpu/bytes.h"
-#include "dos/files.h"
+#include "dos/disk.h"
 #include "kernel/exports.h"
 #include "kernel/global_heap.h"
 #include "kernel/kernel.h"

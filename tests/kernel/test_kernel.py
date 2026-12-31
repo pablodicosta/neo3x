@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 
+import disks
 import pictures
 import programs
 
@@ -51,6 +52,134 @@ class ProgramsOnNeo3x(unittest.TestCase):
 
     def test_same_results_while_all_memory_moves(self):
         self.check("--move-memory")
+
+    def with_disks(self, name, *options):
+        """What one of the programs that ask for disks wrote, and what neo3x said"""
+        images = programs.make_disks(self.folder / "disks")
+        before = {file.name: file.read_bytes() for file in images.iterdir()}
+        machine = self.machine("start")
+        program = shutil.copy(programs.assemble_one(self.folder / "with-disks", name), machine / "drive_c/WINDOWS")
+        written, said = programs.run(machine, pathlib.Path(program), options=options, images=images)
+        self.assertEqual({file.name: file.read_bytes() for file in images.iterdir()}, before, "neo3x writes to no image")
+        return written.splitlines(), said
+
+    def test_drives_as_on_the_original(self):
+        """A: with several disks and without one; a CD-ROM drive."""
+        for options in ((), ("--move-memory",)):
+            for name in programs.WITH_DISKS:
+                with self.subTest(program=name, options=options):
+                    cd = ("--cd", str(self.folder / "disks" / f"{programs.CD}.iso")) if name == "cds" else ()
+                    if cd:
+                        programs.make_disks(self.folder / "disks")
+                    written, said = self.with_disks(name, *cd, *options)
+                    self.assertEqual(written, programs.expected(name).splitlines(), said)
+                    self.assertTrue(said.startswith("exit code 0\n"), said)
+
+    def test_windows_starts_again(self):
+        """At once, and after what Microsoft's setup toolkit left to do."""
+        machine = self.machine("start")
+        program = programs.assemble_one(machine / "drive_c", "again", of="WINDOWS")
+        written, said = programs.run(machine, program)
+        self.assertEqual((written.splitlines(), said), (programs.expected("again").splitlines(), "exit code 0\n"))
+
+    def sums(self, drive, *options):
+        """[length, sum, length, sum] of the two files that sums.asm reads"""
+        machine = self.machine("start")
+        program = programs.assemble_one(machine / "drive_c", "sums", of="WINDOWS", options=(f"-DDRIVE='{drive}'",))
+        written, said = programs.run(machine, program, options=options)
+        self.assertEqual(said, "exit code 0\n")
+        return [int(line.partition("=")[2], 16) for line in written.splitlines()]
+
+    def test_floppies_of_every_size(self):
+        """Also those of DOS 1, which do not say how large they are, a file in pieces, and a damaged image."""
+        folder = self.folder / "sizes"
+        folder.mkdir()
+        big, deep = bytes(range(251)) * 400, b"deep" * 300
+        expected = [len(big), sum(big) & 0xFFFF, len(deep), sum(deep) & 0xFFFF]
+        for size in (160, 180, 320, 360, 720, 1200, 1440, 2880):
+            image = disks.floppy(folder / f"{size}.img", "SIZE", {"GAP1.TXT": b"x" * 3000, "OLD.TXT": b"y" * 3000}, kilobytes=size)
+            disks.fat.mtools("mdel", "-i", image, "::GAP1.TXT")  # so that the next file has two pieces
+            disks.fat.make_dir(image, 0, "SUB")
+            disks.fat.write_file(image, 0, "BIG.BIN", big)
+            disks.fat.write_file(image, 0, "SUB\\DEEP.TXT", deep)
+            with self.subTest(kilobytes=size):
+                self.assertEqual(self.sums("A", "--floppy", str(image)), expected)
+            without = folder / f"{size}-old.img"
+            without.write_bytes(bytes(512) + image.read_bytes()[512:])
+            with self.subTest(kilobytes=size, first_sector="empty"):
+                self.assertEqual(self.sums("A", "--floppy", str(without)), expected)
+        cut = folder / "cut.img"
+        cut.write_bytes(disks.floppy(folder / "whole.img", "CUT", {"BIG.BIN": b"\1" * 200000}).read_bytes()[:350 * 512])
+        self.assertEqual(self.sums("A", "--floppy", str(cut))[:2], [200000, (350 - 33) * 512 & 0xFFFF], "what is missing is read as zeros")
+        whole = bytearray((folder / "1440.img").read_bytes())
+        whole[512 * 3:512 * 9] = b"\x22\x20\x02" * (512 * 2)  # every cluster is followed by number 34
+        circle = folder / "circle.img"
+        circle.write_bytes(whole)
+        self.sums("A", "--floppy", str(circle))  # it comes to an end
+
+    def test_cd_images_of_every_kind(self):
+        folder = self.folder / "cds"
+        folder.mkdir()
+        big, deep = bytes(range(251)) * 400, b"deep" * 300
+        expected = [len(big), sum(big) & 0xFFFF, len(deep), sum(deep) & 0xFFFF]
+        data = disks.iso("KINDS", {"BIG.BIN": big, "SUB\\DEEP.TXT": deep})
+        music = disks.sound(2, 300)
+        images = {"plain.iso": data, "plain.bin": data, "raw.bin": disks.raw(data, 16), "mode2.img": disks.raw(data, 24, mode=2),
+                  "subcodes.mdf": disks.raw(data, 16, 2448), "short.bin": disks.raw(data, 8, 2336),
+                  "one.bin": disks.raw(data, 16) + bytes(disks.RAW_SECTOR * 150) + music}
+        for name, contents in images.items():
+            (folder / name).write_bytes(contents)
+        minutes = f"{len(data) // 2048 // 75 // 60:02}:{len(data) // 2048 // 75 % 60:02}:{len(data) // 2048 % 75:02}"
+        after = f"{(len(data) // 2048 + 150) // 75 // 60:02}:{(len(data) // 2048 + 150) // 75 % 60:02}:{len(data) // 2048 % 75:02}"
+        sheets = {"raw.cue": 'FILE "RAW.BIN" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n',
+                  "mode2.cue": "FILE mode2.img BINARY\r\nTRACK 01 MODE2/2352\r\nINDEX 01 00:00:00\r\n",
+                  "one.cue": f'REM all in one\nFILE "one.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+                             f"  TRACK 02 AUDIO\n    INDEX 00 {minutes}\n    INDEX 01 {after}\n"}
+        for name, text in sheets.items():
+            (folder / name).write_text(text)
+        for name in (*(name for name in images if name != "one.bin"), *sheets):
+            with self.subTest(image=name):
+                self.assertEqual(self.sums("D", "--cd", str(folder / name)), expected)
+        own = folder / "folder"
+        (own / "Sub").mkdir(parents=True)
+        (own / "big.bin").write_bytes(big)
+        (own / "Sub/deep.txt").write_bytes(deep)
+        for drive, option in (("D", "--cd"), ("A", "--floppy")):
+            with self.subTest(folder=option):
+                self.assertEqual(self.sums(drive, option, str(own)), expected)
+        with self.subTest(folder="--drive"):
+            self.assertEqual(self.sums("F", "--drive", f"F={own}"), expected)
+        for text, reason in (("TRACK 01 AUDIO\n", "a track comes before the name of a file"), ("REM nothing\n", "it names no track"),
+                             ('FILE "one.bin" MP3\n', "a file of the kind MP3"), ('FILE "raw.bin" WAVE\n', "is no .WAV file with the sound of a CD"),
+                             ('FILE "raw.bin" BINARY\nTRACK 01 MODE1/9\n', "of the kind MODE1/9"),
+                             ('FILE "raw.bin" BINARY\nTRACK 01 AUDIO\nINDEX 01 x\n', "this line has no time: INDEX 01 x")):
+            (folder / "bad.cue").write_text(text)
+            done = self.neo3x(self.machine("start"), "START.EXE", "--kernel-only", "--cd", str(folder / "bad.cue"))
+            with self.subTest(sheet=text):
+                self.assertEqual(done.returncode, 2)
+                self.assertIn(reason, done.stderr)
+
+    def test_disks_that_cannot_be_used(self):
+        machine = self.machine("start")
+        script, text, small = machine / "a.img", machine / "text.img", machine / "small.cue"
+        script.write_bytes(b"x")
+        text.write_bytes(b"no floppy" * 200000)
+        small.write_text('FILE "nothere.bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n')
+        drive = "the letter of a drive from D to Z, = and a folder have to come after it"
+        for options, reason in (
+                (("--floppy", "/nothere.img"), "cannot use /nothere.img as a floppy: No such file or directory"),
+                (("--floppy", str(script)), "it has 1 bytes, and the images of floppies have 160 KB to 3 MB"),
+                (("--floppy", str(text)), "it does not begin like a floppy of DOS"),
+                (("--cd", "/nothere.iso"), "cannot use /nothere.iso as a CD: No such file or directory"),
+                (("--cd", str(text)), "there are no files in it that DOS can read (ISO 9660)"),
+                (("--cd", str(small)), f"it names {machine}/nothere.bin: No such file or directory"),
+                (("--drive", str(machine)), drive), (("--drive", f"C={machine}"), drive), (("--drive", f"1={machine}"), drive),
+                (("--drive", "E=/nothere"), "there is no folder /nothere"),
+                (("--drive", f"E={machine}", "--drive", f"e={machine}"), "there is a drive E: already")):
+            with self.subTest(options=options):
+                done = self.neo3x(machine, "START.EXE", "--kernel-only", *options)
+                self.assertEqual(done.returncode, 2)
+                self.assertIn(reason, done.stderr)
 
     def test_the_display_driver_with_256_colours(self):
         for name, others in programs.WITH_256_COLORS.items():
@@ -91,7 +220,8 @@ class ProgramsOnNeo3x(unittest.TestCase):
                 ("NAME.EXE", f"there is no file C:\\WINDOWS\\NAME.EXE (on Linux: {drive_c}/WINDOWS/NAME.EXE), "
                              r"and none of that name in C:\WINDOWS or C:\WINDOWS\SYSTEM"),
                 (r"C:\NO\X.EXE", rf"a folder in C:\NO\X.EXE does not exist (on Linux: {drive_c}/NO)"),
-                (r"D:\X.EXE", "there is no drive D:, only C:"),
+                (r"D:\X.EXE", "there is no drive D:"),
+                (r"A:\X.EXE", "there is no disk in drive A:"),
                 (r"C:\WINDOWS", r"C:\WINDOWS is a folder")):
             self.assertIn(reason, self.why_not_started(machine, program))
         for program in ("C:WINDOWSSTART.EXE", "/home/START.EXE"):  # a path without quotes, and one of Linux
@@ -292,8 +422,9 @@ class ProgramsOnNeo3x(unittest.TestCase):
                              ("mouse 5 1x", '"1x" is not a number'), ("buttons 4", 'after "buttons" comes one number'),
                              ("pointer 5", 'after "pointer" come two numbers'), ("idle 5", 'after "idle" comes nothing'),
                              ("picture", 'after "picture" comes the name of the file'),
-                             ("wheel 1", 'there is no command "wheel", only keys, mouse, pointer, buttons, joystick, idle, '
-                                         'picture and quit'),
+                             ("wheel 1", 'there is no command "wheel", only keys, mouse, pointer, buttons, joystick, '
+                                         'disk, next-disk, eject, idle, picture and quit'),
+                             ("disk", 'after "disk" comes an image or a folder'), ("next-disk 2", 'after "next-disk" comes nothing'),
                              ("joystick 1 2", 'after "joystick" come three numbers')):
             script.write_text(f"\n{line}\nkeys 1E 9E\n")
             done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", str(script))
@@ -305,6 +436,10 @@ class ProgramsOnNeo3x(unittest.TestCase):
         done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", str(script))
         self.assertIn(f"line 1 of the input script {script}: cannot write the picture /nothere/screen.ppm: "
                       "No such file or directory", done.stderr)
+        script.write_text("disk /nothere/a.img\neject C\nkeys 1E 9E\n")
+        done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", str(script))
+        self.assertIn(f"line 1 of the input script {script}: cannot use /nothere/a.img as a CD: No such file or directory", done.stderr)
+        self.assertIn(f"line 2 of the input script {script}: C is no drive with a disk that can be taken out", done.stderr)
         done = self.neo3x(machine, "WAITKEY.EXE", "--kernel-only", "--input-script", "/nothere")
         self.assertEqual(done.returncode, 2)
         self.assertIn("cannot read the input script /nothere: No such file or directory", done.stderr)

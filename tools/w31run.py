@@ -20,6 +20,13 @@ A program can ask for input: it writes a line to COM1 that begins with "@".
   @wait 20                 two seconds of nothing, in tenths
   @picture NAME            the screen as NAME.ppm in the folder --pictures; then
                            Esc is pressed, so that the program goes on
+  @disk NAME               NAME.img from the folder --disks is in drive A: now. If
+                           others may not write to the file, the disk is write-protected
+  @disk none               no disk is in drive A:
+  @disk back               the first one again; before the program ends, because DOS
+                           goes on from there
+  @cd NAME                 NAME.iso from the same folder is in the CD-ROM drive now,
+                           which the PC has only with --dos; or "none"
 
 The VM needs KVM (/dev/kvm): QEMU's own emulation does not check segment
 limits, so programs that break them get other answers."""
@@ -72,6 +79,13 @@ def sound_drivers(disks, folder):
     return [pathlib.Path(folder) / name for name in SOUND_DRIVERS]
 
 
+# MS-DOS in place of FreeDOS, with a CD-ROM drive, D:. It comes from the user's own boot disk
+# of Windows 98, of which these files are needed; those of DOS itself are hidden and stay.
+DOS_FILES = ("COMMAND.COM", "OAKCDROM.SYS", "MSCDEX.EXE")
+CD_CONFIG = "LASTDRIVE=Z\nDEVICE=A:\\OAKCDROM.SYS /D:NEO3XCD\n"
+CD_COMMAND = "A:\\MSCDEX.EXE /D:NEO3XCD /L:D >NUL\n"
+
+
 def with_settings(text, settings):
     """SYSTEM.INI with these lines at the beginning of their sections"""
     for section, lines in settings.items():
@@ -106,10 +120,23 @@ def autoexec(programs, system=None):
     return "\n".join(lines + [f"ECHO {DONE}>COM1"]) + "\n"
 
 
-def make_floppy(path, machine, programs, files, system, settings):
+def ms_dos_floppy(path, dos, config, commands):
+    """A copy of the boot disk that starts with these."""
+    shutil.copyfile(dos, path)
+    for name in fat.mtools("mdir", "-b", "-i", path, "::/").split():
+        if name.removeprefix("::/").upper() not in DOS_FILES:
+            fat.mtools("mdel", "-i", path, name)
+    fat.write_file(path, 0, "CONFIG.SYS", (config + CD_CONFIG).replace("\n", "\r\n").encode())
+    fat.write_file(path, 0, "AUTOEXEC.BAT", (CD_COMMAND + commands).replace("\n", "\r\n").encode())
+
+
+def make_floppy(path, machine, programs, files, system, settings, dos=None):
     commands = autoexec([p.name.upper() for p in programs],
                         {name.upper(): [file.name.upper() for file in own] for name, own in system.items()})
-    freedos.boot_floppy(path, neo3x_setup.REFERENCE_CONFIG, commands, "TESTS", log=lambda _: None)
+    if dos:
+        ms_dos_floppy(path, dos, neo3x_setup.REFERENCE_CONFIG, commands)
+    else:
+        freedos.boot_floppy(path, neo3x_setup.REFERENCE_CONFIG, commands, "TESTS", log=lambda _: None)
     fat.make_dir(path, 0, "FILES")
     fat.make_dir(path, 0, "INI")
     for file in [*programs, *files]:
@@ -160,9 +187,43 @@ def input_events(line):
     raise qemu.QemuError(f"a program asked for unknown input: {line}")
 
 
-def serve(qmp, line, pictures, folder):
+def change_disk(qmp, name, disks, folder):
+    """Another disk in drive A:. A program writes to a copy in `folder`."""
+    if name == "none":
+        qmp.command("eject", device="floppy0", force=True)
+        return
+    disk, kept = folder / "tests.img", folder / f"disk-{name}.img"
+    if name != "back":
+        if not disks:
+            raise qemu.QemuError(f"a program asked for the disk {name}, but no folder for disks was given")
+        source = pathlib.Path(disks) / f"{name}.img"
+        if not kept.exists():
+            shutil.copy(source, kept)
+        disk = kept
+    protected = name != "back" and not source.stat().st_mode & 0o200
+    qmp.command("blockdev-change-medium", device="floppy0", filename=str(disk), format="raw",
+                **{"read-only-mode": "read-only" if protected else "read-write"})
+
+
+def change_cd(qmp, name, disks):
+    """Another disc in the CD-ROM drive"""
+    if name == "none":
+        qmp.command("eject", device="ide1-cd0", force=True)
+        return
+    if not disks:
+        raise qemu.QemuError(f"a program asked for the CD {name}, but no folder for disks was given")
+    qmp.command("blockdev-change-medium", device="ide1-cd0", filename=str(pathlib.Path(disks) / f"{name}.iso"), format="raw")
+
+
+def serve(qmp, line, pictures, folder, disks=None):
     """Does what a program asks for. A picture is written to `folder` first: QEMU
     stands still meanwhile, for seconds if it is on a disk that others use much."""
+    if line.startswith("@disk "):
+        change_disk(qmp, line.split()[1], disks, folder)
+        return
+    if line.startswith("@cd "):
+        change_cd(qmp, line.split()[1], disks)
+        return
     if line.startswith("@picture "):
         if not pictures:
             raise qemu.QemuError(f"a program asked for \"{line}\", but no folder for pictures was given")
@@ -195,20 +256,22 @@ def split_results(text):
     return results
 
 
-def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None, sound=()):
+def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None, sound=(), disks=None, dos=None, cd=None):
     """{program: the text of its RESULT.TXT}. timeout: seconds without a sign of life.
     system: {program's file name: files that replace those in C:\\WINDOWS\\SYSTEM for it}
     pictures: the folder for the pictures that programs ask for
-    sound: the files of sound_drivers, for a PC with sound cards"""
+    sound: the files of sound_drivers, for a PC with sound cards
+    disks: the folder with the disks that programs ask for
+    dos: the image of a boot disk of Windows 98, for MS-DOS and a CD-ROM drive; cd: what is in that"""
     qemu.require_tools(("qemu-system-i386", "nasm", "mformat", "mcopy"))
     programs, files = [pathlib.Path(p) for p in programs], [pathlib.Path(f) for f in files]
     with tempfile.TemporaryDirectory(prefix="neo3x-w31run-") as folder:
         folder = pathlib.Path(folder)
         system = {program.name: [*(system or {}).get(program.name, ()), *sound] for program in programs}
-        make_floppy(folder / "tests.img", machine, programs, files, system, SOUND_SETTINGS if sound else {})
+        make_floppy(folder / "tests.img", machine, programs, files, system, SOUND_SETTINGS if sound else {}, dos)
         vm = qemu.Machine(folder / "vm")
         disk = (pathlib.Path(machine) / "reference/disk.img").resolve()
-        vm.launch([*qemu.qemu_args(run_dir=vm.run_dir, disk=disk, floppy=folder / "tests.img", boot="a",
+        vm.launch([*qemu.qemu_args(run_dir=vm.run_dir, disk=disk, floppy=folder / "tests.img", cdrom=cd, boot="a",
                                    disk_snapshot=True, accel="kvm"), *(SOUND_CARDS if sound else ()),
                    "-debugcon", f"file:{folder / 'debug.log'}"])
         try:
@@ -223,7 +286,7 @@ def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None, s
                 requests = re.findall(r"(?m)^(@.*?)\r?\n", now)
                 for request in requests[asked:]:
                     with vm.qmp() as qmp:
-                        serve(qmp, request, pictures, folder)
+                        serve(qmp, request, pictures, folder, disks)
                 asked = len(requests)
                 if now != text:
                     text, last = now, time.monotonic()
@@ -250,9 +313,14 @@ def argument_parser(description):
 
 
 def main(argv=None):
-    args = argument_parser(__doc__).parse_args(argv)
+    parser = argument_parser(__doc__)
+    parser.add_argument("--disks", help="the folder with the disks that programs ask for")
+    parser.add_argument("--dos", help="a boot disk of Windows 98: MS-DOS in place of FreeDOS, and a CD-ROM drive")
+    parser.add_argument("--cd", help="the image of the CD that is in that drive")
+    args = parser.parse_args(argv)
     try:
-        for name, result in run(args.machine, args.programs, args.files, args.timeout, pictures=args.pictures).items():
+        for name, result in run(args.machine, args.programs, args.files, args.timeout, pictures=args.pictures, disks=args.disks,
+                                dos=args.dos, cd=args.cd).items():
             print(f"== {name}\n{result}", end="")
         return 0
     except (qemu.QemuError, fat.FatError, OSError, subprocess.SubprocessError) as error:
