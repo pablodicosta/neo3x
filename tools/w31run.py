@@ -209,14 +209,19 @@ def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None):
         return split_results(text)
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def argument_parser(description):
+    """What this tool and w31s3.py are called with."""
+    parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--machine", required=True, help="a neo3x machine folder with its reference disk")
     parser.add_argument("--with", dest="files", action="append", default=[], help="another file for C:\\WINDOWS")
     parser.add_argument("--timeout", type=float, default=60.0)
     parser.add_argument("--pictures", help="the folder for the pictures that programs ask for")
     parser.add_argument("programs", nargs="+")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv=None):
+    args = argument_parser(__doc__).parse_args(argv)
     try:
         for name, result in run(args.machine, args.programs, args.files, args.timeout, pictures=args.pictures).items():
             print(f"== {name}\n{result}", end="")

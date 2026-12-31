@@ -86,7 +86,7 @@ bool WritePicture(const std::string &path, Screen &screen)
     std::vector<uint8_t> picture;
     uint64_t number = 0;
     screen.TakePicture(picture, number);
-    for (size_t i = 0; i < picture.size(); i += Screen::PixelBytes)
+    for (size_t i = 0; i < picture.size(); i += Screen::ColorBytes)
         std::swap(picture[i], picture[i + 2]); // to red, green, blue
     std::ofstream file(path, std::ios::binary);
     file << "P6\n" << screen.Width() << ' ' << screen.Height() << "\n255\n";

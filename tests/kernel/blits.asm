@@ -1,7 +1,7 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The display driver's BitBlt: all 256 raster operations, places that are not
-; at the start of a byte, monochrome to colour and back, and a bitmap's bits
-; moved within it.
+; at the start of a byte, monochrome to colour and back, a bitmap's bits
+; moved within it, and more than the source has.
 %define MODULE 'BLITS'
 %include "ne.inc"
 %include "kernel.inc"
@@ -16,6 +16,7 @@ SEGMENT_AGAIN 1
 %define SRCINVERT 0x0066, 0x0046
 %define SRCAND 0x0088, 0x00c6
 %define SRCPAINT 0x00ee, 0x0086
+%define WHITENESS 0x00ff, 0x0062
 
 %macro NEW_BITMAP 3-4           ; PBITMAP, width, height; mono or colour
     mov di, %1
@@ -249,6 +250,32 @@ start:
     add si, 4
     cmp si, moves_end - moves
     jb .move
+
+    note "only what the source has"
+    xor si, si
+.beyond:
+    mov di, color7
+    mov ax, 24
+    mov bx, 6
+    call make_color_bitmap
+    BLT color7, 0, 0, color4, 0, 0, 24, 6, WHITENESS
+    BLT color7, 2, 1, color4, word [beyond + si], word [beyond + si + 2], word [beyond + si + 4], 4, SRCCOPY
+    call show_picture
+    call free_bitmap
+    note " "
+    mov di, mono7
+    mov ax, 24
+    mov bx, 6
+    mov dx, 0x0101
+    call make_bitmap
+    BLT mono7, 0, 0, mono5, 0, 0, 24, 6, WHITENESS
+    BLT mono7, 2, 1, mono5, word [beyond + si], word [beyond + si + 2], word [beyond + si + 4], 4, SRCCOPY
+    call show_bits
+    call free_bitmap
+    note " "
+    add si, 6
+    cmp si, beyond_end - beyond
+    jb .beyond
     note "end"
     mov ax, 0x4c00
     int 0x21
@@ -267,12 +294,15 @@ places_end:
 moves:
     dw 4, 1, 4, 3, 3, 2, 5, 2, 0, 0, 9, 3, 0, 3, 9, 0, 4, 2
 moves_end:
+beyond:                         ; from, width, in a bitmap of 32 x 4: left, right, above, below, all but a pixel, outside
+    dw -3, 0, 20, 25, 0, 20, 4, -2, 20, 4, 2, 20, 31, 3, 20, 40, 0, 20, 0, 5, 20, -30, 0, 20
+beyond_end:
 %macro BITMAPS 1-*
     %rep %0
         %1: times BM_SIZE db 0
         %rotate 1
     %endrep
 %endmacro
-    BITMAPS mono1, mono2, mono3, mono4, mono5, mono6, color1, color2, color3, color4, color5, color6
+    BITMAPS mono1, mono2, mono3, mono4, mono5, mono6, mono7, color1, color2, color3, color4, color5, color6, color7
 brush: times 600 db 0
 MODULE_END

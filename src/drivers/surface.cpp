@@ -40,13 +40,21 @@ Area LoadArea(const Kernel &kernel, uint32_t pointer, const Area &otherwise)
     return at ? Area{Signed(at), Signed(at + 2), Signed(at + 4), Signed(at + 6)} : otherwise;
 }
 
-Color ColorOfRgb(uint32_t rgb)
+Color ColorOfRgb(const Screen &screen, uint32_t rgb)
 {
-    const Color color = (rgb & 0xff) << 16 | (rgb & 0xff00) | (rgb >> 16 & 0xff);
-    return color | (IsNearWhite(color) ? WhiteOnMono : 0);
+    const uint32_t color = SwapRedAndBlue(rgb);
+    if (!screen.HasPalette())
+        return color | (IsNearWhite(color) ? WhiteOnMono : 0);
+    constexpr unsigned MarkOfNumber = 0xff;
+    const bool of_program = rgb >> 24 == MarkOfNumber;
+    const unsigned number = of_program ? rgb % PaletteColors : NearestFixedColor(color);
+    return number | (number ? WhiteOnMono : 0) | (of_program ? OfProgram : 0);
 }
 
-uint32_t RgbOfColor(Color color) { return (color & 0xff) << 16 | (color & 0xff00) | (color >> 16 & 0xff); }
+uint32_t RgbOfColor(const Screen &screen, Color color)
+{
+    return SwapRedAndBlue(screen.HasPalette() ? screen.PaletteColor(color % PaletteColors) : color);
+}
 
 DrawMode LoadDrawMode(const Kernel &kernel, uint32_t pointer)
 {
@@ -83,7 +91,7 @@ void Surface::MakeDevice(uint8_t *device)
     Store16(device + 2, DeviceMark);
 }
 
-Surface::Surface(Kernel &owner, uint32_t device) : kernel(owner)
+Surface::Surface(Kernel &owner, uint32_t device) : kernel(owner), pixel_bytes(owner.drivers->display.screen->PixelBytes())
 {
     const uint8_t *const at = kernel.guest.At(device, DeviceSize);
     if (at && Load16(at) == DeviceType && Load16(at + 2) == DeviceMark)
@@ -98,7 +106,7 @@ Surface::Surface(Kernel &owner, uint32_t device) : kernel(owner)
     if (!bitmap)
         return;
     const unsigned planes = bitmap[BitmapPlanes], pixel_bits = bitmap[BitmapPixelBits];
-    if (planes != 1 || (pixel_bits != 1 && pixel_bits != 8 * Screen::PixelBytes))
+    if (planes != 1 || (pixel_bits != 1 && pixel_bits != 8 * pixel_bytes))
         return; // no driver of ours made it
     mono = pixel_bits == 1;
     width = Load16(bitmap + BitmapWidth);
@@ -134,7 +142,7 @@ void Surface::Read(int x, int y, int count, uint8_t *pixels) const
     if (!mono)
     {
         const size_t bytes = size_t(to - from) * size;
-        if (const uint8_t *line = Bytes(y, unsigned(from) * Screen::PixelBytes, unsigned(bytes)))
+        if (const uint8_t *line = Bytes(y, unsigned(from) * pixel_bytes, unsigned(bytes)))
             std::memcpy(pixels, line, bytes);
         else
             std::memset(pixels, 0, bytes);
@@ -151,7 +159,7 @@ void Surface::Write(int x, int y, int count, const uint8_t *pixels)
     if (!mono)
     {
         const size_t bytes = size_t(count) * PixelBytes();
-        if (uint8_t *line = Bytes(y, unsigned(x) * Screen::PixelBytes, unsigned(bytes)))
+        if (uint8_t *line = Bytes(y, unsigned(x) * pixel_bytes, unsigned(bytes)))
             std::memcpy(line, pixels, bytes);
         return;
     }
@@ -165,6 +173,16 @@ void Surface::Write(int x, int y, int count, const uint8_t *pixels)
     }
 }
 
+void Surface::TakeNumbers(uint8_t *row, int count) const
+{
+    std::for_each_n(row, count, [&](uint8_t &number) { number = kernel.drivers->display.numbers[number]; });
+}
+
+void Surface::GiveNumbers(uint8_t *row, int count) const
+{
+    std::for_each_n(row, count, [&](uint8_t &number) { number = kernel.drivers->display.numbers_back[number]; });
+}
+
 void Surface::Fill(uint8_t *pixels, int count, Color color) const
 {
     if (mono)
@@ -172,8 +190,14 @@ void Surface::Fill(uint8_t *pixels, int count, Color color) const
         std::memset(pixels, color & WhiteOnMono ? 0xff : 0, size_t(count));
         return;
     }
+    if (pixel_bytes == 1)
+    {
+        const uint8_t number = uint8_t(color);
+        std::memset(pixels, screen && color & OfProgram ? kernel.drivers->display.numbers[number] : number, size_t(count));
+        return;
+    }
     for (int i = 0; i < count; ++i)
-        for (unsigned part = 0; part < Screen::PixelBytes; ++part)
+        for (unsigned part = 0; part < Screen::ColorBytes; ++part)
             *pixels++ = uint8_t(color >> part * 8);
 }
 
@@ -181,15 +205,30 @@ Color Surface::ColorOf(const uint8_t *pixel) const
 {
     if (mono)
         return *pixel ? White : Black;
+    if (pixel_bytes == 1)
+        return *pixel | (*pixel ? WhiteOnMono : 0) | (screen ? 0 : OfProgram);
     const Color color = pixel[0] | Color(pixel[1]) << 8 | Color(pixel[2]) << 16;
     return color | (IsNearWhite(color) ? WhiteOnMono : 0);
+}
+
+uint32_t Surface::RgbOfNumber(Color number) const
+{
+    const Display &display = kernel.drivers->display;
+    const auto own = uint8_t(number);
+    return display.screen->PaletteColor(number & OfProgram ? display.numbers[own] : own);
+}
+
+bool Surface::IsLight(const uint8_t *pixel) const
+{
+    const Color color = ColorOf(pixel);
+    return HasNumbers() ? IsNearWhite(RgbOfNumber(color)) : (color & WhiteOnMono) != 0;
 }
 
 // Puts the row into `brushed`, and which of its pixels count into `mask`.
 void Painter::MakePattern(int x, int y, int count)
 {
     const size_t size = to.PixelBytes();
-    std::array<uint8_t, 8 * Screen::PixelBytes> eight;
+    std::array<uint8_t, 8 * Screen::ColorBytes> eight;
     const uint8_t line = pattern->lines[unsigned(y) % 8];
     const bool two = pattern->kind == Brush::Hatched || pattern->kind == Brush::TwoColors;
     if (two || (to.Mono() && pattern->kind != Brush::Hollow))
@@ -197,13 +236,17 @@ void Painter::MakePattern(int x, int y, int count)
         Color one = White, zero = Black;
         if (pattern->kind == Brush::Hatched)
             one = pattern->color, zero = pattern->background;
-        else if (two)
+        else if (two && !(to.Mono() && to.OfPaletteScreen())) // from monochrome to monochrome nothing changes
             one = draw_mode.background, zero = draw_mode.text;
         for (unsigned i = 0; i < 8; ++i)
             to.Fill(&eight[i * size], 1, line & 0x80 >> i ? one : zero);
     }
-    else if (pattern->kind == Brush::ManyColors)
-        std::copy_n(&pattern->pixels[unsigned(y) % 8 * eight.size()], eight.size(), eight.begin());
+    else if (pattern->kind == Brush::ManyColors || pattern->kind == Brush::Mixed)
+    {
+        std::copy_n(&pattern->pixels[unsigned(y) % 8 * 8 * size], 8 * size, eight.begin());
+        if (to.HasNumbers() && to.IsScreen() && pattern->kind == Brush::ManyColors)
+            to.TakeNumbers(eight.data(), 8);
+    }
     else
         to.Fill(eight.data(), 8, pattern->color);
     brushed.resize(size_t(count) * size);

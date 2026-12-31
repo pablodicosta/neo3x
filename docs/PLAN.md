@@ -28,6 +28,8 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
    - What to compare with: an S3 driver for 256 colours in DOSBox-X, because QEMU has none of the cards that the 256-colour drivers on
      Windows' own disks are for. A short trial comes first.
    - Exit criterion: the drawing tests give what that driver gives; the desktop works in both kinds.
+   - Done: docs/INVARIANTS.md, M8; `--colors 256`. docs/DRIVERS.md has how such a driver works, where S3's is wrong, and what is open for WinG
+     (M12).
 9. **M9 Sound:**
    - Timer events first (timeSetEvent), which playing MIDI files needs. Then wave output, MIDI, wave input and the joystick, as drivers for
      the original MMSYSTEM; sounds for events; the PC's speaker, for SOUND and MessageBeep.
@@ -49,6 +51,8 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
     - A small list, fixed before the milestone starts: office and graphics programs, and a few key games.
     - The games are chosen by how they work, one for each way, not by number: WinG, palette animation, mixed sounds (WaveMix), MIDI, video
       (MSVIDEO), full screen (DISPDIB), Visual Basic, a CD in the drive. First comes how each one works, then the test.
+    - Known already, for WinG with 256 colours: it runs, and a game that uses it looks right. But the pattern of the test that it does at its first
+      start is nearly black. In that way of drawing it gives StretchDIBits a table of colours that nothing has filled (docs/DRIVERS.md).
     - Each program gets a script that starts and uses it; what breaks is fixed, and becomes a test of its cause. A person plays the games.
     - The programs come from the user's own media and are not in the repository.
     - Exit criterion: all of the list work.

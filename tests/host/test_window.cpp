@@ -180,7 +180,7 @@ void ATrailFollowsThePointerAndGoesWhenItRests()
         std::vector<int> found;
         CHECK(screen.TakePicture(picture, number));
         for (int x = 0; x < screen.Width(); ++x)
-            if (picture[size_t(x) * Screen::PixelBytes])
+            if (picture[size_t(x) * Screen::ColorBytes])
                 found.push_back(x);
         return found;
     };

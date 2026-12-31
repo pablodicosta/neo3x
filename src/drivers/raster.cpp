@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iterator>
+#include <vector>
 
 namespace neo3x
 {
@@ -105,23 +106,29 @@ bool IsNearWhite(uint32_t color)
     return light >> NearestVgaColor(color) & 1;
 }
 
+namespace
+{
+
+// The order in which the pixels of a square change from one colour to another (Bayer)
+constexpr auto MixingOrder = [] {
+    std::array<std::array<unsigned, 8>, 8> places = {};
+    for (unsigned size = 1; size < 8; size *= 2)
+        for (unsigned y = 0; y < size; ++y)
+            for (unsigned x = 0; x < size; ++x)
+            {
+                const unsigned place = places[y][x] * 4;
+                places[y][x] = place;
+                places[y + size][x + size] = place + 1;
+                places[y][x + size] = place + 2;
+                places[y + size][x] = place + 3;
+            }
+    return places;
+}();
+
+} // namespace
+
 std::array<uint8_t, 8> Dither(uint32_t color)
 {
-    // The order in which the pixels of a square become white (Bayer)
-    static constexpr auto order = [] {
-        std::array<std::array<unsigned, 8>, 8> places = {};
-        for (unsigned size = 1; size < 8; size *= 2)
-            for (unsigned y = 0; y < size; ++y)
-                for (unsigned x = 0; x < size; ++x)
-                {
-                    const unsigned place = places[y][x] * 4;
-                    places[y][x] = place;
-                    places[y + size][x + size] = place + 1;
-                    places[y][x + size] = place + 2;
-                    places[y + size][x] = place + 3;
-                }
-        return places;
-    }();
     const unsigned level = ((color >> 16 & 255) + 2 * (color >> 8 & 255) + (color & 255) + 4) / 16; // 0 to 64
     if (level == 16)
         return {0x88, 0x22, 0x88, 0x22, 0x88, 0x22, 0x88, 0x22};
@@ -130,9 +137,94 @@ std::array<uint8_t, 8> Dither(uint32_t color)
     std::array<uint8_t, 8> lines = {};
     for (unsigned y = 0; y < 8; ++y)
         for (unsigned x = 0; x < 8; ++x)
-            if (order[y][x] < level)
+            if (MixingOrder[y][x] < level)
                 lines[y] = uint8_t(lines[y] | 0x80 >> x);
     return lines;
+}
+
+uint32_t FixedColor(unsigned number)
+{
+    // Behind the first seven of the 16 and before the last eight of them
+    constexpr unsigned LightGrey = 7, FirstAdded = 8, FirstOfLast = PaletteColors - FixedColors / 2;
+    static constexpr std::array<uint32_t, 4> added = {0xc0dcc0, 0xa4c8f0, 0xfffbf0, 0xa0a0a4};
+    if (number < LightGrey)
+        return VgaColors[number];
+    if (number == LightGrey)
+        return VgaColors[8];
+    if (number < FirstOfLast)
+        return added[number - FirstAdded];
+    number -= FirstOfLast;
+    if (number < 2)
+        return added[2 + number];
+    return number == 2 ? VgaColors[7] : VgaColors[number + 6];
+}
+
+uint32_t Distance(uint32_t color, uint32_t other)
+{
+    int sum = 0;
+    for (unsigned shift = 0; shift < 24; shift += 8)
+    {
+        const int part = int(color >> shift & 255) - int(other >> shift & 255);
+        sum += part * part;
+    }
+    return uint32_t(sum);
+}
+
+unsigned NearestFixedColor(uint32_t color)
+{
+    unsigned nearest = 0;
+    for (unsigned number = 1; number < PaletteColors; ++number)
+        if (IsFixed(number) && Distance(color, FixedColor(number)) < Distance(color, FixedColor(nearest)))
+            nearest = number;
+    return nearest;
+}
+
+std::array<uint8_t, 64> Mix(uint32_t color)
+{
+    // How much of the 64 pixels each part (red, green, blue) has to light fully;
+    // up to half of that, pixels that are lit half are enough.
+    constexpr unsigned Pixels = 64, Half = Pixels / 2;
+    std::array<unsigned, 3> wanted;
+    for (unsigned part = 0; part < 3; ++part)
+        wanted[part] = ((color >> (16 - 8 * part) & 255) + 1) / 4;
+    const unsigned most = *std::max_element(wanted.begin(), wanted.end());
+    const unsigned bright = most <= Half ? 0 : 2 * (most - Half), dark = Pixels - bright;
+    std::array<uint8_t, 64> pixels;
+    for (unsigned i = 0; i < Pixels; ++i)
+    {
+        const unsigned place = Pixels - 1 - MixingOrder[i / 8][i % 8];
+        unsigned lit = 0; // a bit for each part
+        for (unsigned part = 0; part < 3; ++part)
+            if (place < bright ? place + dark / 2 < wanted[part] : place - bright < 2 * wanted[part])
+                lit |= 1 << part;
+        constexpr unsigned AllParts = 7, DarkGrey = PaletteColors - 8;
+        if (place < bright)
+            pixels[i] = uint8_t(lit == AllParts ? WhiteNumber : DarkGrey + lit);
+        else
+            pixels[i] = uint8_t(lit == AllParts ? DarkGrey : lit);
+    }
+    return pixels;
+}
+
+std::vector<int> Stretch(int size, int wanted, Along direction)
+{
+    const int more = std::max(size, wanted), fewer = std::min(size, wanted);
+    std::vector<int> shown(size_t(wanted), 0);
+    // Along the longer side; `behind`: how far the shorter one is
+    for (int i = 0, behind = fewer / 2, other = 0; i < more; ++i)
+    {
+        if (size <= wanted)
+            shown[size_t(i)] = other;
+        else
+            shown[size_t(other)] = i;
+        behind += fewer;
+        if (behind > more || (behind == more && direction == Along::Column))
+        {
+            behind -= more;
+            other = std::min(other + 1, fewer - 1);
+        }
+    }
+    return shown;
 }
 
 void LineWalk::Start(int from_x, int from_y, int to_x, int to_y)

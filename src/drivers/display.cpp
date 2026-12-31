@@ -29,9 +29,9 @@ bool Display::Save(const Area &area)
     if (saved_area.Empty())
         return false;
     const Screen::Drawing drawing(*screen);
+    const auto size = int(screen->PixelBytes());
     for (int y = saved_area.top; y < saved_area.bottom; ++y)
-        saved.insert(saved.end(), screen->Row(y) + saved_area.left * int(Screen::PixelBytes),
-                     screen->Row(y) + saved_area.right * int(Screen::PixelBytes));
+        saved.insert(saved.end(), screen->Row(y) + saved_area.left * size, screen->Row(y) + saved_area.right * size);
     return true;
 }
 
@@ -42,9 +42,9 @@ bool Display::Restore(const Area &area) const
         wanted.bottom != saved_area.bottom)
         return false;
     const Screen::Drawing drawing(*screen);
-    const size_t row = size_t(saved_area.Width()) * Screen::PixelBytes;
+    const size_t row = size_t(saved_area.Width()) * screen->PixelBytes();
     for (int y = 0; y < saved_area.Height(); ++y)
-        std::copy_n(&saved[size_t(y) * row], row, screen->Row(saved_area.top + y) + saved_area.left * int(Screen::PixelBytes));
+        std::copy_n(&saved[size_t(y) * row], row, screen->Row(saved_area.top + y) + saved_area.left * int(screen->PixelBytes()));
     return true;
 }
 
@@ -71,7 +71,11 @@ enum InformationWord : unsigned
     PlaneCount,
     PenCount = 9,
     ColorCount = 12,
-    DeviceSize
+    DeviceSize,
+    RasterAbilities = 19,
+    PaletteColorCount = 52,
+    FixedColorCount,
+    PaletteBits
 };
 constexpr int16_t Information[] = {
     0x30a, 1,                               // Windows 3.1, a raster display
@@ -141,10 +145,20 @@ W Enable(Kernel &kernel, L device, W style, L, L, L)
         put(HeightInMillimetres, screen.Height() * Information[HeightInMillimetres] / Information[HeightInPixels]);
         put(WidthInPixels, screen.Width());
         put(HeightInPixels, screen.Height());
-        put(PixelBits, 8 * Screen::PixelBytes);
+        put(PixelBits, int(8 * screen.PixelBytes()));
         put(PlaneCount, 1);
         put(PenCount, -1);
         put(ColorCount, 32767);
+        if (screen.HasPalette())
+        {
+            constexpr int CanUsePalettes = 0x100, CanStretch = 0x800;
+            put(PenCount, int(VgaColors.size()));
+            put(ColorCount, FixedColors);
+            put(RasterAbilities, Information[RasterAbilities] | CanUsePalettes | CanStretch);
+            put(PaletteColorCount, Screen::PaletteSize);
+            put(FixedColorCount, FixedColors);
+            put(PaletteBits, 18);
+        }
         put(DeviceSize, Surface::DeviceSize);
         return InformationSize;
     }
@@ -161,13 +175,14 @@ void Disable(Kernel &, L) {}
 // Without a place for the driver's colour, it was one of the driver's before.
 L ColorInfo(Kernel &kernel, L device, L color, L place)
 {
+    const Screen &screen = *kernel.drivers->display.screen;
     if (!place)
-        return RgbOfColor(color);
-    const Color ours = ColorOfRgb(color);
+        return RgbOfColor(screen, color);
+    const Color ours = ColorOfRgb(screen, color);
     if (uint8_t *const at = kernel.guest.At(place, 4))
         Store32(at, ours);
     const Surface surface(kernel, device);
-    return surface.Mono() ? RgbOfColor(ours & WhiteOnMono ? White : Black) : RgbOfColor(ours);
+    return RgbOfColor(screen, surface.Mono() && !screen.HasPalette() ? (ours & WhiteOnMono ? White : Black) : ours);
 }
 
 // The lines of the six hatches, for the bits of a brush
@@ -179,6 +194,9 @@ constexpr uint8_t Hatches[][8] = {
     {8, 8, 8, 8, 0xff, 8, 8, 8},                      // both
     {0x81, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81}, // both, slanted
 };
+// With 256 colours, the straight lines are at the edge and not in the middle.
+constexpr unsigned HatchAtEdge = 4;
+constexpr bool HasStraightLines(unsigned hatch) { return hatch < 2 || hatch == 4; }
 
 // Takes the pixels of a bitmap of 8 by 8 (or its part) into a brush.
 void TakePattern(Kernel &kernel, uint32_t bitmap, Brush &brush)
@@ -187,18 +205,18 @@ void TakePattern(Kernel &kernel, uint32_t bitmap, Brush &brush)
     brush.kind = surface.Mono() ? Brush::TwoColors : Brush::ManyColors;
     for (int y = 0; y < 8; ++y)
     {
-        std::array<uint8_t, 8 * Screen::PixelBytes> row;
+        std::array<uint8_t, 8 * Screen::ColorBytes> row;
         surface.Read(0, y, 8, row.data());
         for (unsigned x = 0; x < 8; ++x)
-            if (surface.ColorOf(&row[x * surface.PixelBytes()]) & WhiteOnMono)
+            if (surface.IsLight(&row[x * surface.PixelBytes()]))
                 brush.lines[size_t(y)] = uint8_t(brush.lines[size_t(y)] | 0x80 >> x);
         if (!surface.Mono())
-            std::copy(row.begin(), row.end(), &brush.pixels[size_t(y) * row.size()]);
+            std::copy_n(row.begin(), 8 * surface.PixelBytes(), &brush.pixels[size_t(y) * 8 * surface.PixelBytes()]);
     }
 }
 
 // So that the pattern begins at this place of the surface
-void MovePattern(Brush &brush, unsigned right, unsigned down)
+void MovePattern(Brush &brush, unsigned right, unsigned down, unsigned pixel_bytes)
 {
     const Brush before = brush;
     for (unsigned y = 0; y < 8; ++y)
@@ -206,8 +224,8 @@ void MovePattern(Brush &brush, unsigned right, unsigned down)
         const unsigned from = (y - down) % 8, shift = right % 8;
         brush.lines[y] = uint8_t(before.lines[from] >> shift | before.lines[from] << (8 - shift));
         for (unsigned x = 0; x < 8; ++x)
-            std::copy_n(&before.pixels[(from * 8 + (x - right) % 8) * Screen::PixelBytes], Screen::PixelBytes,
-                        &brush.pixels[(y * 8 + x) * Screen::PixelBytes]);
+            std::copy_n(&before.pixels[(from * 8 + (x - right) % 8) * pixel_bytes], pixel_bytes,
+                        &brush.pixels[(y * 8 + x) * pixel_bytes]);
     }
 }
 
@@ -220,13 +238,14 @@ W RealizeObject(Kernel &kernel, L, W kind, L in, L out, L origin)
         kind == PenObject || kind == BrushObject ? kernel.guest.At(in, kind == PenObject ? LogicalPenSize : LogicalBrushSize) : nullptr;
     if (!at)
         return 0;
+    const Screen &screen = *kernel.drivers->display.screen;
     if (kind == PenObject)
     {
         if (uint8_t *const to = out ? kernel.guest.At(out, sizeof(Pen)) : nullptr)
         {
             Pen pen;
             pen.style = Load16(at);
-            pen.color = ColorOfRgb(Load32(at + 6));
+            pen.color = ColorOfRgb(screen, Load32(at + 6));
             std::memcpy(to, &pen, sizeof pen);
         }
         return sizeof(Pen);
@@ -234,18 +253,29 @@ W RealizeObject(Kernel &kernel, L, W kind, L in, L out, L origin)
     Brush brush;
     const W style = Load16(at), hatch = Load16(at + 6);
     const uint32_t color = Load32(at + 2);
-    const size_t size = style == PatternStyle ? sizeof(Brush) : PlainBrushSize;
+    const size_t size = style == PatternStyle || (style == SolidStyle && screen.HasPalette()) ? sizeof(Brush) : PlainBrushSize;
     uint8_t *const to = out ? kernel.guest.At(out, uint32_t(size)) : nullptr;
     if (!to)
         return W(size);
-    brush.color = ColorOfRgb(color);
+    brush.color = ColorOfRgb(screen, color);
     if (style == SolidStyle)
-        brush.lines = Dither(brush.color);
+    {
+        const uint32_t wanted = SwapRedAndBlue(color);
+        brush.lines = Dither(wanted);
+        if (screen.HasPalette() && !(brush.color & OfProgram) && FixedColor(brush.color % PaletteColors) != wanted)
+        {
+            brush.kind = Brush::Mixed;
+            const std::array<uint8_t, 64> mixed = Mix(wanted);
+            std::copy(mixed.begin(), mixed.end(), brush.pixels.begin());
+        }
+    }
     else if (style == HatchedStyle && hatch < std::size(Hatches))
     {
         brush.kind = Brush::Hatched;
         std::copy(std::begin(Hatches[hatch]), std::end(Hatches[hatch]), brush.lines.begin());
         brush.background = Load32(at + 8);
+        if (screen.HasPalette() && HasStraightLines(hatch))
+            MovePattern(brush, HatchAtEdge, HatchAtEdge, screen.PixelBytes());
     }
     else if (style == PatternStyle)
         TakePattern(kernel, color, brush);
@@ -253,7 +283,7 @@ W RealizeObject(Kernel &kernel, L, W kind, L in, L out, L origin)
         brush.kind = Brush::Hollow;
     else
         return 0;
-    MovePattern(brush, origin & 0xffff, origin >> 16);
+    MovePattern(brush, origin & 0xffff, origin >> 16, screen.PixelBytes());
     std::memcpy(to, &brush, size);
     return W(size);
 }
@@ -277,7 +307,7 @@ W EnumObj(Kernel &kernel, L, W kind, L function, L data)
     {
         for (W style = 0; style < 5; ++style)
             for (size_t color = VgaColors.size(); color--;)
-                add(style, RgbOfColor(VgaColors[color]), 0);
+                add(style, SwapRedAndBlue(VgaColors[color]), 0);
     }
     else if (kind == BrushObject)
     {
@@ -287,7 +317,7 @@ W EnumObj(Kernel &kernel, L, W kind, L function, L data)
                     add(SolidStyle, red | green << 8 | blue << 16, 0);
         for (W hatch = std::size(Hatches); hatch--;)
             for (size_t color = VgaColors.size(); color--;)
-                add(HatchedStyle, RgbOfColor(VgaColors[color]), hatch);
+                add(HatchedStyle, SwapRedAndBlue(VgaColors[color]), hatch);
     }
     W answer = 1;
     for (const std::vector<uint8_t> &object : objects)
@@ -394,6 +424,7 @@ void AddDisplayDriver(Exports &table)
     AddDrawingFunctions(table);
     AddTextFunctions(table);
     AddBitmapFunctions(table);
+    AddPaletteFunctions(table);
     table.Add(2, "COLORINFO", ColorInfo);
     table.Add(3, "CONTROL", Control);
     table.Add(4, "DISABLE", Disable);

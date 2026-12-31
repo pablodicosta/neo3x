@@ -535,8 +535,8 @@ bool Kernel::DefaultFault(const Event &event)
     if (event.kind == Event::Exception && event.number == 0)
         Exit(0); // "Divide By Zero or Overflow Error"
     if (current)
-        CallSafely([&] { Signal(*current, GeneralFault, 0xffff); });
-    Exit(0xffff);
+        CallSafely([&] { Signal(*current, GeneralFault, TaskEnd::AfterFault); });
+    Exit(TaskEnd::AfterFault);
 }
 
 } // namespace neo3x

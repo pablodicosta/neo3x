@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // DISPLAY's functions for areas, lines and pixels.
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <optional>
 #include <vector>
@@ -32,7 +34,7 @@ std::optional<Brush> LoadBrush(const Kernel &kernel, uint32_t pointer)
         return {};
     Brush brush;
     std::memcpy(static_cast<void *>(&brush), at, PlainBrushSize);
-    const uint8_t *const whole = brush.kind == Brush::ManyColors ? kernel.guest.At(pointer, sizeof brush) : nullptr;
+    const uint8_t *const whole = brush.kind == Brush::ManyColors || brush.kind == Brush::Mixed ? kernel.guest.At(pointer, sizeof brush) : nullptr;
     if (whole)
         std::memcpy(&brush, whole, sizeof brush);
     return brush;
@@ -55,6 +57,8 @@ class Source
         const size_t size = from.PixelBytes(), wanted = to.PixelBytes();
         read.resize(size_t(count) * size);
         from.Read(x, y, count, read.data());
+        if (from.HasNumbers() && to.HasNumbers() && from.IsScreen() != to.IsScreen())
+            to.IsScreen() ? to.TakeNumbers(read.data(), count) : to.GiveNumbers(read.data(), count);
         if (from.Mono() == to.Mono())
             return read.data();
         converted.resize(size_t(count) * wanted);
@@ -70,7 +74,7 @@ class Source
     }
 
   private:
-    using Pixel = std::array<uint8_t, Screen::PixelBytes>;
+    using Pixel = std::array<uint8_t, Screen::ColorBytes>;
     const Surface &from, &to;
     Pixel text = {}, background = {}, searched = {};
     std::vector<uint8_t> read, converted;
@@ -85,11 +89,11 @@ W BitBlt(Kernel &kernel, L to_device, W to_x, W to_y, L from_device, W from_x, W
         return 0;
     Surface to(kernel, to_device);
     const int x = int16_t(to_x), y = int16_t(to_y);
-    const Area area = Area{x, y, x + width, y + height}.And(to.All());
+    const Area wanted = Area{x, y, x + width, y + height}.And(to.All());
     Painter painter(to, rop, pattern ? &*pattern : nullptr, draw_mode);
     if (!UsesSource(rop))
     {
-        painter.Paint(area);
+        painter.Paint(wanted);
         return 1;
     }
     if (!from_device)
@@ -97,12 +101,60 @@ W BitBlt(Kernel &kernel, L to_device, W to_x, W to_y, L from_device, W from_x, W
     const Surface from(kernel, from_device);
     Source source(from, to, draw_mode);
     const int right = int16_t(from_x) - x, down = int16_t(from_y) - y;
+    // Where the source has nothing, the target stays as it is.
+    const Area area = wanted.And(from.All().Moved(-right, -down));
+    if (area.Empty())
+        return 1;
     // Within one surface, no row may be written before it is read.
     const bool from_bottom = from.SameAs(to) && down < 0;
     for (int row = 0; row < area.Height(); ++row)
     {
         const int line = from_bottom ? area.bottom - 1 - row : area.top + row;
         painter.Row(area.left, line, area.Width(), source.Row(area.left + right, line + down, area.Width()));
+    }
+    return 1;
+}
+
+// Only for a screen with a palette, and from colours to colours: GDI can stretch
+// for a driver, but knows only the numbers in the program's palette then, and
+// loses the colours that never change. It does the rest. It does not say whether
+// the program wants lines that fall together to be mixed.
+W StretchBlt(Kernel &kernel, L to_device, W to_x, W to_y, W to_width, W to_height, L from_device, W from_x, W from_y, W from_width, W from_height,
+             L operation, L brush, L mode, L clip)
+{
+    constexpr W LetGdiDoIt = 0xffff;
+    const auto rop = Rop(operation >> 16);
+    const DrawMode draw_mode = LoadDrawMode(kernel, mode);
+    const std::optional<Brush> pattern = LoadBrush(kernel, brush);
+    // When it is mirrored, GDI makes the size of the source negative, and gives its end.
+    const int width = int16_t(to_width), height = int16_t(to_height), columns = int16_t(from_width), rows = int16_t(from_height);
+    if (!UsesSource(rop) || (UsesPattern(rop) && !pattern) || !from_device || width <= 0 || height <= 0 || !columns || !rows)
+        return LetGdiDoIt;
+    const Surface from(kernel, from_device);
+    Surface to(kernel, to_device);
+    if (!from.HasNumbers() || !to.HasNumbers() || from.SameAs(to))
+        return LetGdiDoIt;
+    const int wide = std::abs(columns), high = std::abs(rows);
+    const int first = int16_t(from_x) + std::min(columns, 0), upper = int16_t(from_y) + std::min(rows, 0);
+    std::vector<int> across = Stretch(wide, width, Along::Row), down = Stretch(high, height, Along::Column);
+    if (columns < 0)
+        for (int &column : across)
+            column = wide - 1 - column;
+    if (rows < 0)
+        std::reverse(down.begin(), down.end());
+    const int left = int16_t(to_x), top = int16_t(to_y);
+    const Area area = Area{left, top, left + width, top + height}.And(LoadArea(kernel, clip, to.All())).And(to.All());
+    if (area.Empty())
+        return 1;
+    Source source(from, to, draw_mode);
+    Painter painter(to, rop, pattern ? &*pattern : nullptr, draw_mode);
+    std::vector<uint8_t> stretched(size_t(area.Width()));
+    for (int y = area.top; y < area.bottom; ++y)
+    {
+        const uint8_t *const read = source.Row(first, upper + down[size_t(y - top)], wide);
+        for (int x = area.left; x < area.right; ++x)
+            stretched[size_t(x - area.left)] = read[across[size_t(x - left)]];
+        painter.Row(area.left, y, area.Width(), stretched.data());
     }
     return 1;
 }
@@ -225,7 +277,7 @@ L Pixel(Kernel &kernel, L device, W place_x, W place_y, L color, L mode)
         Painter(surface, RopOfMode(draw_mode.mix), &brush, draw_mode).Row(x, y, 1, nullptr);
         return 0;
     }
-    std::array<uint8_t, Screen::PixelBytes> pixel;
+    std::array<uint8_t, Screen::ColorBytes> pixel;
     surface.Read(x, y, 1, pixel.data());
     return surface.ColorOf(pixel.data());
 }
@@ -239,7 +291,7 @@ W ScanLR(Kernel &kernel, L device, W from_x, W place_y, L color, W style)
     if (Area{x, y, x + 1, y + 1}.And(surface.All()).Empty())
         return Outside;
     const size_t size = surface.PixelBytes();
-    std::array<uint8_t, Screen::PixelBytes> searched;
+    std::array<uint8_t, Screen::ColorBytes> searched;
     surface.Fill(searched.data(), 1, color);
     std::vector<uint8_t> row(size_t(surface.Width()) * size);
     surface.Read(0, y, surface.Width(), row.data());
@@ -258,6 +310,7 @@ void AddDrawingFunctions(Exports &table)
     table.Add(9, "PIXEL", Pixel);
     table.Add(12, "SCANLR", ScanLR);
     table.Add(17, "FASTBORDER", FastBorder);
+    table.Add(27, "STRETCHBLT", StretchBlt);
 }
 
 } // namespace neo3x

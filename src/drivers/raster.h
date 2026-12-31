@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace neo3x
 {
@@ -39,6 +40,24 @@ unsigned NearestTableColor(uint32_t color);
 bool IsNearWhite(uint32_t color);
 // A brush of it there: 8 lines of 8 pixels
 std::array<uint8_t, 8> Dither(uint32_t color);
+
+// The same for a screen with a palette of 256 colours, where a pixel is a
+// number. The first and the last ten colours never change: the 16 and four more.
+constexpr unsigned PaletteColors = 256, FixedColors = 20, WhiteNumber = PaletteColors - 1;
+constexpr bool IsFixed(unsigned number) { return number < FixedColors / 2 || number >= PaletteColors - FixedColors / 2; }
+uint32_t FixedColor(unsigned number); // of a number that IsFixed
+unsigned NearestFixedColor(uint32_t color);
+uint32_t Distance(uint32_t color, uint32_t other); // the sum of the squares in red, green and blue
+// A brush of a colour that is none of them: 8 lines of 8 numbers, mixed so that
+// they come near to it on the whole
+std::array<uint8_t, 64> Mix(uint32_t color);
+
+// For each of `wanted` pixels, which one of `size` it shows when they are
+// stretched to it, as GDI does it. If there are fewer, the last one of those that
+// fall together stays. A tie between two goes to the earlier one in a row of
+// pixels, and to the later one in a column.
+enum class Along { Row, Column };
+std::vector<int> Stretch(int size, int wanted, Along direction);
 
 // The pixels of a line that is in pieces: for each piece Start, then one Next
 // for each pixel. The last point of a piece is not one of them.

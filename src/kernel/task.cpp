@@ -354,7 +354,11 @@ void Kernel::Signal(const Task &task, uint16_t code, uint16_t exit_value)
     if (!function)
         return;
     Registers entry = guest.cpu.registers;
-    UseKernelStack(entry);
+    // On the program's stack: the function may let others run, and one of them
+    // may end meanwhile. After a fault, or without room, on KERNEL's.
+    constexpr uint16_t Room = 0x800;
+    if (exit_value == TaskEnd::AfterFault || entry.sp() < Room || !guest.At(FarPointer(entry.ss, uint16_t(entry.sp() - Room)), Room))
+        UseKernelStack(entry);
     Registers::Low(entry.ebx, code);
     CallGuest(function, entry, {task.handle, code, exit_value, task.instance, Load16(database + tdb::Queue)});
 }
@@ -391,20 +395,36 @@ void Kernel::RunTask()
     ExitWindows();
 }
 
-// Runs on the host's stack of the task, and the guest's part on KERNEL's.
+unsigned Kernel::CountTasks() const
+{
+    return unsigned(std::count_if(tasks.begin(), tasks.end(), [](const Task *task) { return !task->leaves; }));
+}
+
+void Kernel::ExitWindowsAfterLastTask()
+{
+    if (CountTasks())
+        return;
+    UseKernelStack(guest.cpu.registers);
+    CallSafely([&] { ExitThroughUser(); });
+    ExitWindows();
+}
+
+// Runs on the host's stack of the task. The guest's part runs on KERNEL's, but
+// for the signal.
 void Kernel::EndTask(Task &task, uint16_t exit_value)
 {
     guest.cpu.interrupts_enabled = true;
     CallSafely([&] { Notify(Notice::TaskEnds, exit_value & 0xff); });
     listeners.Remove(task.handle);
     catchers.Remove(task.handle);
+    // One that ends itself is not counted from here on, and gets no signal if
+    // it is the last; after a fault it does.
+    task.leaves = exit_value != TaskEnd::AfterFault;
+    ExitWindowsAfterLastTask();
     CallSafely([&] { Signal(task, EndSignal, exit_value); });
+    task.leaves = true;
+    ExitWindowsAfterLastTask();
     UseKernelStack(guest.cpu.registers);
-    if (tasks.size() == 1)
-    {
-        CallSafely([&] { ExitThroughUser(); });
-        ExitWindows();
-    }
     if (locked_task == task.handle)
         LockTask(0);
     dos.Select(task.psp);
@@ -628,7 +648,7 @@ uint16_t SetSigHandler(Kernel &kernel, uint32_t handler, uint32_t old_handler, u
 
 void ExitKernel(Kernel &kernel, uint16_t code) { kernel.ExitKernel(code); }
 
-uint16_t GetNumTasks(Kernel &kernel) { return uint16_t(kernel.tasks.size()); }
+uint16_t GetNumTasks(Kernel &kernel) { return uint16_t(kernel.CountTasks()); }
 uint16_t IsTask(Kernel &kernel, uint16_t handle) { return handle && kernel.FindTask(handle) ? handle : uint16_t(0); }
 
 uint16_t SetErrorMode(Kernel &kernel, uint16_t mode) { return SetField(kernel, 0, tdb::ErrorMode, mode); }

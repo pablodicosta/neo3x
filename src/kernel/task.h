@@ -38,6 +38,7 @@ using CommandLine = std::array<uint8_t, 0x80>;
 // Unwinds the host's stack of a task that ends in the middle of anything.
 struct TaskEnd
 {
+    static constexpr uint16_t AfterFault = 0xffff;
     uint16_t exit_value;
 };
 
@@ -51,6 +52,7 @@ struct Task
     uint16_t handle = 0; // the selector of its database
     uint16_t psp = 0, instance = 0;
     Module *module = nullptr;
+    bool leaves = false; // it is ending, and no longer counted
     // Libraries that came with the program and have not started yet
     std::vector<Module *> to_start;
 

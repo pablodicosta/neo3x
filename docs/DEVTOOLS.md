@@ -154,6 +154,11 @@ DOSBox-X built with the patches in its `src/companion/`: built from the tag
 Use: mount the installer's `drive_c` as C:, run `WIN /S`, and compare KERNEL
 and DOS answers, frames and pixels with neo3x.
 
+`tools/w31s3.py` runs programs on the original Windows 3.1 with 256 colours, as
+`tools/w31run.py` does in the reference VM with 16, and uses this DOSBox-X without
+the MCP. It needs a display driver of S3 for Windows 3.1 (one .DRV, one .386 and one
+.3GR file), which is not on Windows' own disks.
+
 ## Checking the code: `make lint`
 
 `make lint` builds with compiler warnings as errors and runs `tools/lint.py`;

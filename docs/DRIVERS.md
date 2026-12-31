@@ -147,17 +147,18 @@ for pixel, as with VGA.DRV.
 
 ### The device
 
-- **24 bits per pixel, one plane** (blue, green, red), no palette, 640x480 to 4096x4096 (`--size`). A VGA has 16 colours, so
-  Windows looks as on a true-colour card.
+- **Two kinds of screen.** Without an option 24 bits per pixel, one plane (blue, green, red), no palette: a VGA has 16 colours, so
+  Windows looks as on a true-colour card. With `--colors 256` 8 bits per pixel and a palette ("256 colours" below). Both from 640x480 to
+  4096x4096 (`--size`).
 - Everything else in GDIINFO is a VGA's: 96 pixels an inch, and what the driver can draw. GDI makes curves, areas, wide lines
   and StretchBlt out of that.
-- **The number of colours is 32767.** With -1, which means "more than fit", Minesweeper draws in black and white. With
+- **The number of colours is 32767** with 24 bits, and 20 with a palette, as on S3's. With -1, which means "more than fit", Minesweeper draws in black and white. With
   32767 its picture is the original's.
 - The pixels are in neo3x's own memory, not in a segment (`Screen`). The guest's thread draws; the window's takes
   copies. The mouse pointer is only in the copy, so drawing never has to hide it.
 - Bitmaps are in the guest's memory, in the format that GDI expects: rows of an even number of bytes, and in one of more
   than 64 KB no row crosses from one segment into the next.
-- **StretchBlt:** VGA.DRV has none, and neither has neo3x. GDI does it with BitBlt and DeviceBitmapBits.
+- **StretchBlt:** VGA.DRV has none, and neither has neo3x with 24 bits. GDI does it with BitBlt and DeviceBitmapBits.
 - SaveScreenBitmap keeps one part of the screen, which USER uses for menus.
 
 ### What a colour is on a monochrome bitmap
@@ -178,6 +179,10 @@ for pixel, as with VGA.DRV.
 - A pattern or hatch starts at the origin that RealizeObject gets. Its colours: a hatch has them from its realization, a
   monochrome pattern from the text and background colours at the time of drawing.
 - With a transparent background, the gaps of a hatch stay as they are only in Output, not in BitBlt.
+- BitBlt may be asked for more than the source has. Only the pixels that the source has are copied; where it has none, the target stays as it is. S3's driver
+  does the same. Programs rely on it: a card game copies 71 x 122 pixels from a new memory device context, whose bitmap has one pixel, over what it has just drawn.
+  With StretchBlt, a source that goes beyond the right or the lower edge draws nothing; if it begins before the left or the upper one, the originals
+  draw what is in memory there, each something else.
 - **Broken lines:** one counter runs through a whole polyline. It grows by 64 for each pixel along x and by 85 along y (also at 45
   degrees), and its bits 8 to 10 choose a bit of the style: dash E7h, dot AAh, dash-dot E4h, dash-dot-dot EAh.
 - A polyline of one point, and a pen of no style, draw nothing.
@@ -232,6 +237,70 @@ The escape MOUSETRAILS (39), which Control Panel uses, gets a word (program `tra
   starts, and limits it to 7.
 - neo3x draws the trail in the picture for the window (`Screen::TakePicture`), at the places the pointer had in the pictures
   before. When the pointer rests, one copy goes with each picture.
+
+## 256 colours: what to compare with
+
+A trial before M8 (2026-12-30) looked for an original to measure and to compare pictures with: Windows 3.1 from the user's disks in DOSBox-X
+2026.07.02 (`machine=svga_s3trio`), 640x480, with display drivers of S3 from the user's own files. **It works.**
+
+- **Two versions of S3's driver run:** the one for the 864 (1.41B5) and the one for the Trio64V (1.70.04), with `color-format=8` in SYSTEM.INI. Both
+  refuse Standard mode, so this Windows runs in 386 Enhanced mode, each driver with its own VDD. The driver's drawing is the same code.
+- **It can be read exactly:** the companion of the DOSBox-X MCP gives the screen as numbers of colours, and the palette (6 bits a colour).
+  Keys go in as scan codes, all of a combination in one request. Without COM1 the test programs ask by files on C:, as on neo3x (`ask.inc`).
+- **It repeats:** a second run gave the same results and pixels. A program takes 2 to 4 seconds.
+- **The palette** begins and ends with 10 fixed colours. In between the driver has colours of its own until a program brings a palette: 200 colours
+  of a program came to the numbers 10 to 209. AnimatePalette changed only the palette, no pixel. Both versions gave the same.
+- **How far the two agree:** in 2,360 of 2,399 lines that `colors`, `blits`, `lines`, `letters` and `dibs` write. Of the other 39, what the VGA driver
+  gives in 16 colours decides 29: 28 times the Trio's driver agrees with it, once the 864's. The other 10 are letters that are bold or
+  spaced wider. In pictures they differ in hatched and filled shapes with a transparent background, and inside round rectangles; each has
+  mistakes of its own there.
+- **What counts as right:** first what Microsoft's documentation of drivers says (DDK, below). S3's two versions share code, so that they agree is no
+  proof. The third opinion is the VGA driver: each line that neo3x writes and each pixel that it draws has to be as from S3's or from the
+  VGA's, and the few that are not are listed by number, with the reason, in tests/kernel/programs.py.
+- **Microsoft's 8514.DRV** from the user's disks starts, but draws lines in a way that DOSBox-X does not emulate, and shows no picture.
+- `dibs` ends early on both because it passes colours as for a driver without a palette. The program `bits` does the same through GDI.
+
+**What S3's driver does wrong**, or in another way; neo3x follows the documentation or the VGA driver there:
+
+- A bitmap of 24 bits a pixel comes out in colours that have nothing to do with it. neo3x takes the nearest of the palette on the screen.
+- Round rectangles and ellipses with a wide pen are not filled, so Calculator's buttons are not white.
+- On monochrome bitmaps a hatch ignores its colours; overlapping moves lose some bits.
+- ExtTextOut cuts off a text at a box that is only to be filled.
+- It has no broken lines and no bold letters. That is allowed: GDIINFO says so, and GDI does it.
+
+**What neo3x has from it:** the straight lines of a hatch are at the edge of its 8x8 pixels, not in the middle; a monochrome pattern keeps its bits on
+a monochrome bitmap.
+
+### How a driver with a palette works
+
+From Microsoft's documentation of drivers ("Windows 3.1 Device Drivers", dos-help.soulsphere.org/ddag31qh.hlp: Color Palettes, SetPalTrans, ColorInfo,
+UpdateColors), and measured:
+
+- A pixel is a number. The first and the last ten colours never change: a VGA's 16 and C0DCC0h, A4C8F0h, FFFBF0h, A0A0A4h (both drivers have
+  A4C8F0h where the documentation has A6CAF0h).
+- **GDI decides everything about programs' palettes.** The driver keeps the colours (SetPalette, GetPalette), and a table from the numbers in the
+  drawing program's palette to those on the screen (SetPalTrans, GetPalTrans; null for none). Of the original GDI only null was seen: it gives
+  a program's colours their numbers on the screen when it realizes the palette, and bitmaps have these numbers too.
+- **Into a bitmap from a DIB:** GDI has put a word in place of each colour in the table, its number, or 0 and FFFFh for black and white on a
+  monochrome bitmap. With 24 bits a pixel it gives nothing, and the driver chooses.
+- **Out of a bitmap into a DIB:** the last parameter is a table with a byte for each number, the one that the DIB has for it; with 24 bits a
+  pixel it has the colours, blue, green, red and 0. The driver writes no colours into the DIB's own table, GDI does. The bytes at the end of a line stay.
+- **StretchBlt** is worth having: GDI's own knows only the numbers in the program's palette, and turns the 20 colours that never change into
+  others. The driver answers -1 for what GDI is to do. When it is mirrored, the source has a negative size, and its place is its end.
+- **Which pixels GDI takes** (program `scaled`, 21 cases): one step for each pixel of the longer side; `behind` begins with half of the shorter
+  side (rounded down) and grows by the shorter side; when it is more than the longer one, that is taken off, and the shorter side goes on. In
+  a column of pixels that happens when both are the same, too. Of several that fall on one, the last stays.
+- **The nearest colour** (program `mixed`, 512 colours): of the 20, the one with the least sum of the three squared differences; of two
+  that are as near, the lower number.
+- **A brush of another colour is mixed** from the 16, on 8x8 pixels (580 brushes, every pixel). For each part, red, green and blue: q = (part + 1) / 4,
+  0 to 64. With m the largest q, b = 2 (m - 32) pixels are bright (0 if m is not above 32), the others dark. Of the bright ones, a part is lit in the
+  first q - (64 - b) / 2; of the dark ones, in the first 2q. Lit parts give the bright or the dark one of the VGA's colours; all three white,
+  or 808080h. "First" is the order of the Bayer square that monochrome brushes have, from its end.
+- Program Manager writes its icons into the group files in the form that the screen has.
+- **Open, for M12:** WinG tries several ways of drawing at its first start, and writes the ones it chose into WIN.INI, in the section [WinG]. In one of them it
+  calls StretchDIBits with numbers of its palette (the last parameter 1) and a table that it copied from the block of its own bitmap (at 850h), where nothing
+  was written. S3's driver shows the right colours at that point. That neo3x has no StretchDIBits of its own is not the reason: with one that leaves it to GDI,
+  the table is the same. A program that does the same with a filled table looks as on the original.
 
 ## The window
 

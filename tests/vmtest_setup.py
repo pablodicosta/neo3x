@@ -25,9 +25,12 @@ import pictures  # noqa: E402
 import programs  # noqa: E402
 import w31probe  # noqa: E402
 import w31run  # noqa: E402
+import w31s3  # noqa: E402
 
 OUT = ROOT / "build/tmp/vmtest-setup"
 MEDIA = os.environ.get("NEO3X_WIN31_MEDIA", "")
+WITH_256_COLORS = ("--colors", "256")
+S3_DRIVERS = os.environ.get("NEO3X_S3_DRIVERS", "")
 NO_PLUGIN = "build/w31probe.so is not built: needs glib-2.0 and qemu-plugin.h"
 TOOLS = ("qemu-system-i386", "qemu-img", "tesseract", "mformat", "mcopy", "nasm")
 
@@ -50,6 +53,7 @@ def refvm(*args):
                      "set NEO3X_WIN31_MEDIA to a folder with the Windows 3.1 disks (in test.local.mk)")
 class InstallFromDisks(unittest.TestCase):
     probed = ""
+    drawn = None
 
     @classmethod
     def setUpClass(cls):
@@ -152,14 +156,23 @@ class InstallFromDisks(unittest.TestCase):
         return machine
 
     @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
+    @classmethod
+    def drawn_on_the_vga(cls):
+        """(the folder with the programs of WITH_WINDOWS and their pictures, {program: what it wrote}) from the original, made once"""
+        if not cls.drawn:
+            shown = OUT / "pictures"
+            shown.mkdir()
+            made = [programs.assemble_one(shown, name) for name in programs.WITH_WINDOWS]
+            cls.drawn = shown, w31run.run(cls.machine, made, pictures=shown)
+        return cls.drawn
+
     def test_windows_draws_as_on_the_original(self):
         """GDI, USER, Program Manager and other programs of Windows: every pixel, in many situations."""
-        shown = OUT / "pictures"
-        shown.mkdir()
-        made = {name: programs.assemble_one(shown, name) for name in programs.WITH_WINDOWS}
-        expected = w31run.run(self.machine, made.values(), pictures=shown)
-        for name, program in made.items():
-            for options in ((), ("--move-memory",)):
+        shown, expected = self.drawn_on_the_vga()
+        for name in programs.WITH_WINDOWS:
+            program = shown / f"{name.upper()}.EXE"
+            # The pictures of draws with 256 colours: test_256_colours_as_on_the_originals
+            for options in ((), ("--move-memory",), *(() if name == "draws" else (WITH_256_COLORS,))):
                 machine = self.copy(name, shell=program.name)
                 shutil.copy(program, machine / "drive_c/WINDOWS")
                 written, said = programs.run(machine, program, timeout=90,
@@ -169,6 +182,32 @@ class InstallFromDisks(unittest.TestCase):
                 for picture in programs.WITH_WINDOWS[name]:
                     with self.subTest(program=name, picture=picture, options=options):
                         self.assertEqual(pictures.difference(shown / f"{picture}.ppm", machine / f"{picture}.ppm"), "")
+
+    @unittest.skipUnless(S3_DRIVERS and pathlib.Path(w31s3.DOSBOX_X).is_file(),
+                         "needs DOSBox-X (docs/DEVTOOLS.md) and, as NEO3X_S3_DRIVERS in test.local.mk, a folder with an S3 driver")
+    def test_256_colours_as_on_the_originals(self):
+        """A driver of S3 answers as recorded; and every line and pixel of neo3x is as from it or from the VGA's."""
+        shown = OUT / "pictures-256"
+        shown.mkdir()
+        made = [programs.assemble_one(shown, name) for name in (*programs.WITH_256_COLORS, *programs.WITH_WINDOWS_256)]
+        s3 = w31s3.run(self.machine, made, S3_DRIVERS, pictures=shown)
+        vga = self.drawn_on_the_vga()[0]
+        for name in programs.WITH_256_COLORS:
+            with self.subTest(program=name):
+                self.assertEqual(s3[f"{name.upper()}.EXE"].splitlines(), programs.expected(name, ".256").splitlines())
+        for name, (names, wrong, areas) in programs.WITH_WINDOWS_256.items():
+            program = shown / f"{name.upper()}.EXE"
+            machine = self.copy(f"{name}-256", shell=program.name)
+            shutil.copy(program, machine / "drive_c/WINDOWS")
+            written, said = programs.run(machine, program, timeout=90, options=("--size", "640x480", *WITH_256_COLORS))
+            self.assertEqual(said, "exit code 0\n")
+            with self.subTest(program=name):
+                pairs = zip(written.splitlines(), s3[program.name].splitlines(), strict=True)
+                self.assertEqual([(number, *pair) for number, pair in enumerate(pairs, 1) if pair[0] != pair[1] and number not in wrong], [])
+            for picture in names:
+                with self.subTest(program=name, picture=picture):
+                    originals = [file for file in (shown / f"{picture}.ppm", vga / f"{picture}.ppm") if file.exists()]
+                    self.assertEqual(pictures.like_neither(machine / f"{picture}.ppm", *originals, but=areas)[:9], [])
 
     @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
     def test_a_person_can_work_as_on_the_original(self):
@@ -192,14 +231,18 @@ class InstallFromDisks(unittest.TestCase):
                 shutil.copy(file, machine / "drive_c/WINDOWS")
             return machine, *programs.run(machine, made[name], timeout=300, options=("--size", "640x480", *options))
 
-        ways = ((), ("--move-memory",))
+        ways = ((), ("--move-memory",), WITH_256_COLORS)
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             expected = {name: pool.submit(original, name) for name in made}
             ours = {(name, options): pool.submit(neo3x, name, options) for name in made for options in ways}
         for (name, options), result in ours.items():
             machine, written, said = result.result()
+            lines = expected[name].result().splitlines()
+            if options == WITH_256_COLORS:
+                for number, line in programs.SESSION_LINES_256.get(name, {}).items():
+                    lines[number - 1] = line
             with self.subTest(session=name, options=options):
-                self.assertEqual(written.splitlines(), expected[name].result().splitlines())
+                self.assertEqual(written.splitlines(), lines)
                 if name == "trouble":
                     self.assertRegex(said, r"FAULTY goes on after its mistake in FAULTY\.EXE, segment 1 at [0-9A-F]{4}h")
                 elif name == "watson":

@@ -47,6 +47,9 @@ The result is a machine folder, `~/.local/share/neo3x/machines/win31` unless
 
 opens a window with Program Manager. The folder's `drive_c` is Windows' drive C:.
 `--size 800x600` gives another screen, and `--help` lists the options.
+`--colors 256` gives one with a palette of 256 colours: many games of the time
+want it, and change their colours while they run. Without it every pixel can have
+any colour, which suits most other programs better.
 
 Leave Windows with File, Exit Windows. Closing the window is like switching the
 PC off: what programs have not saved is lost.

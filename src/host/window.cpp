@@ -87,7 +87,7 @@ class MonitorWindow
     {
         std::vector<uint8_t> picture;
         if (screen.TakePicture(picture, number))
-            SDL_UpdateTexture(texture.get(), nullptr, picture.data(), screen.Width() * int(Screen::PixelBytes));
+            SDL_UpdateTexture(texture.get(), nullptr, picture.data(), screen.Width() * int(Screen::ColorBytes));
         // Sharp pixels when each becomes the same number of the monitor's
         float scale = 1;
         SDL_RenderGetScale(renderer.get(), &scale, nullptr);

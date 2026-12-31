@@ -276,6 +276,14 @@ the libraries nobody else uses (their WEP runs now); its PSP and task database g
 runs on another stack than the task's, which is freed on the way. When the last task ends,
 Windows ends.
 
+Measured (program `leaves`):
+
+- **The signal function runs on the program's own stack**, where the program stopped. It may let others run, and one of them may end meanwhile:
+  MMSYSTEM closes the music that a program left open, MCISEQ yields until it is quiet, and MMSYSTEM's helper MMTASK ends then. With one stack for all
+  endings, the second overwrites the first one's return addresses.
+- From there on GetNumTasks does not count the program, though IsTask still knows it. If no other is left, Windows ends at once, without that signal.
+- After a fault, both signals (666h and 20h) come on a stack that is not the program's, and it is still counted.
+
 ## When memory runs out
 
 Also from the books; the session never ran out of memory.
@@ -317,6 +325,8 @@ returns at once for others.
 - SSSS is the number of the segment. Fault 12 is "a Stack Fault", 6 "an Illegal Instruction". The name for a segment that cannot be loaded, "a
   Segment Load Failure", comes from the books; it was not measured.
 - WinExec of a program that is not there shows nothing: the caller does that.
+- If a program needs several libraries that are not there, the original shows this box for each of them, one after the other (seen with two). neo3x
+  shows it for the first. (For M13.)
 - **SetErrorMode** counts for the task that calls it; a program does not get it from the one that starts it. 2 leaves out the second box
   of a fault, not the first. 8000h leaves out those for missing files. 1 changes nothing here.
 - **Ignore** goes on behind the instruction, and nothing else: registers and stack stay as they were, also for POP. Only some

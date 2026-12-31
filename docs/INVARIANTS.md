@@ -32,6 +32,7 @@ task databases have segments of their own. Tests without a file name are cases o
 | `dist/` has the program, the installer and the licenses, both work from there, and nothing else is in it | `tests/tools/test_dist.py` |
 | `make clean` removes what was compiled and `dist/`, and keeps `build/tmp/` | `tests/tools/test_dist.py` |
 | `make test` runs every `test_*.py` under tests/; `make milestone` also runs every `vmtest_*.py`; it and `make check` fail if any test is skipped | `make milestone` itself |
+| `make check` and `make milestone` go through all their parts, also after one that failed, and list at the end what failed | `tests/tools/test_run_checks.py` |
 | The pre-commit hook leaves out the checks only for a commit that changes nothing but files that no test uses: `docs/`, `.md` and a few more by name | `tests/tools/test_pre_commit.py` |
 | QEMU's interrupt log becomes a list of INT calls with their registers: only the vectors asked for, software interrupts unless told otherwise | `tests/setup/test_qemu.py` IntLog |
 | Characters and key combinations become QEMU key names; characters with no key are refused | `tests/setup/test_qemu.py` Keys |
@@ -101,6 +102,7 @@ only on neo3x, for what the original does not do, such as neo3x's own messages. 
 | Libraries: load, start, WEP, imports by name and number, segments loaded on demand and discarded, error codes | `modules` |
 | Resources: find, load, share, discard and load again, a program's own handler | `resource` |
 | Tasks: start, take turns, events, priorities, locking, signals at the end, instances that share a module | `tasks` |
+| A program that ends may let others run and end meanwhile: its signal function is on its own stack; it is not counted any more, and the last one gets no signal | `leaves` |
 | Bad handles and pointers give KERNEL's error values, K327 ends the function that was called, the coprocessor fixups | `errors` |
 | A fault in a place that a `__GP` table guards goes on where the table says; any other ends at most the task it is in ("Ignore": M6) | `faults` |
 | Ending Windows calls every library's WEP(1) and no task's signal function | `ending` |
@@ -143,7 +145,7 @@ Programs are in `tests/kernel`, as for M3 and M4. Tests without a file name are 
 | At 640x480, what GDI and USER draw (shapes, bitmaps, text, regions), Program Manager with its menu and groups, Calculator, Control Panel, Character Map and Minesweeper are the same as on the original with VGA.DRV, pixel for pixel, in the VGA's colours; also with all memory moving | `tests/vmtest_setup.py`, programs `draws` and `desktop` |
 | GDI and USER make the same first 1,650 calls of KERNEL from the same places as on KRNL386, beyond the display driver's start, until USER converts the first icon | `tests/vmtest_setup.py` |
 | Colours, brushes, hatches and patterns become the original's bits on a monochrome bitmap | program `colors` |
-| BitBlt: all 256 raster operations, any place in a byte, monochrome to colour and back, overlapping | program `blits` |
+| BitBlt: all 256 raster operations, any place in a byte, monochrome to colour and back, overlapping; where the source has no pixels, the target stays as it is | program `blits` |
 | Lines of every style, direction and slope, mixing, clipping, the lines of an area, Pixel, ScanLR | program `lines` |
 | Text: places, clipping, backgrounds, bold, and the ways to widen a line | program `letters` |
 | Device-independent bitmaps: all formats, in and out, in parts, compressed | program `dibs` |
@@ -217,3 +219,20 @@ with neo3x's own.
 | The beginning of exported functions gets the data segment that the export asks for; PatchCodeHandle | program `exported` |
 | Data that is stored in short form is unfolded | program `folded` |
 | Keys and mouse movements that come before Windows takes them wait for it | `tests/kernel/test_kernel.py` |
+
+## M8: 256 colours
+
+`--colors 256` gives a screen with a palette; without it the screen is as before. Two originals say what is right: a display driver of S3 in
+DOSBox-X, and Microsoft's driver for the VGA (docs/DRIVERS.md).
+
+| Guarantee | Test |
+|---|---|
+| What the display driver answers and draws with 256 colours is, line by line, as from one of the two; the exceptions are listed by number in tests/kernel/programs.py | programs `mixed`, `colors`, `blits`, `lines`, `letters` |
+| What S3's driver answers is still what is recorded | `tests/vmtest_setup.py` |
+| Every pixel that GDI draws is as from one of the two | program `draws` |
+| The nearest of the 20 colours that never change, and the dots of which the others are mixed | program `mixed` |
+| A program's palette: where its colours go, animation without a changed pixel, a second palette behind and in front, all colours but black and white | program `palette` |
+| Bitmaps with 1, 4, 8 and 24 bits a pixel go in, out, and to the screen, with colours and with numbers of a palette | program `bits` |
+| Stretched bitmaps show the pixels that GDI chooses, on both kinds of screen, and keep the colours that never change | programs `scaled`, `bits` |
+| The desktop and the programs of Windows look and work as on the original, on both kinds of screen | program `desktop`; all sessions |
+| Programs run on the original with S3's driver, with their keys and exact pictures | `tests/tools/test_w31s3.py`, `tests/vmtest_setup.py` |

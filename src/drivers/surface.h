@@ -2,9 +2,10 @@
 // What GDI has the display driver draw on: the screen, or a bitmap in the
 // guest's memory; and the colours and brushes it draws with.
 //
-// Rows of pixels are worked on in one form for each of the two kinds of
-// surface: three bytes a pixel (blue, green, red) on the screen and on colour
-// bitmaps, one byte (0 or FFh) on monochrome ones.
+// Rows of pixels are worked on in one form for each kind of surface: on the
+// screen and on colour bitmaps three bytes a pixel (blue, green, red) or, if the
+// screen has a palette, one byte, the number of its colour; on monochrome ones
+// one byte (0 or FFh).
 #pragma once
 #include <array>
 #include <cstddef>
@@ -27,16 +28,20 @@ struct Area
     int Height() const { return bottom - top; }
     bool Empty() const { return left >= right || top >= bottom; }
     Area And(const Area &other) const;
+    Area Moved(int across, int down) const { return {left + across, top + down, right + across, bottom + down}; }
 };
 // A RECT; `otherwise` for a null pointer
 Area LoadArea(const Kernel &kernel, uint32_t pointer, const Area &otherwise);
 
-// A colour as GDI keeps it for the driver ("physical"): 0x00RRGGBB, and whether
-// it is white on a monochrome bitmap.
+// A colour as GDI keeps it for the driver ("physical"): 0x00RRGGBB or, if the
+// screen has a palette, its number, which for White and Black are the last and
+// the first; and whether it is white on a monochrome bitmap. A number that comes
+// from a program's palette (OfProgram) means another one on the screen.
 using Color = uint32_t;
-constexpr Color WhiteOnMono = 0x01000000, White = 0x01ffffff, Black = 0;
-Color ColorOfRgb(uint32_t rgb); // a COLORREF, 0x00BBGGRR
-uint32_t RgbOfColor(Color color);
+constexpr Color WhiteOnMono = 0x01000000, OfProgram = 0x02000000, White = 0x01ffffff, Black = 0;
+Color ColorOfRgb(const Screen &screen, uint32_t rgb); // a COLORREF, 0x00BBGGRR, or 0xFF0000nn for a number
+uint32_t RgbOfColor(const Screen &screen, Color color);
+constexpr uint32_t SwapRedAndBlue(uint32_t color) { return (color & 0xff) << 16 | (color & 0xff00) | (color >> 16 & 0xff); }
 
 // DRAWMODE: how to mix, and how to widen text
 struct DrawMode
@@ -62,14 +67,15 @@ struct Brush
         Hatched,      // `color` where `lines` has a 1, else `background`
         TwoColors,    // the colour of the text where `lines` has a 0, that of the background where it has a 1
         ManyColors,   // `pixels`; on a monochrome bitmap `lines`
+        Mixed,        // the same, with numbers of colours that never change
     } kind = Solid;
     uint16_t unused = 0;
     Color color = Black, background = White;
     std::array<uint8_t, 8> lines = {}; // of 8 pixels, a bit for each
-    std::array<uint8_t, 8 * 8 * Screen::PixelBytes> pixels = {};
+    std::array<uint8_t, 8 * 8 * Screen::ColorBytes> pixels = {};
 };
 Brush BrushOf(Color color); // solid, for what is not dithered
-constexpr size_t PlainBrushSize = offsetof(Brush, pixels); // of all kinds but ManyColors
+constexpr size_t PlainBrushSize = offsetof(Brush, pixels); // of all kinds but ManyColors and Mixed
 
 // And a pen
 struct Pen
@@ -93,15 +99,27 @@ class Surface
     Area All() const { return {0, 0, width, height}; }
     bool Mono() const { return mono; }
     bool SameAs(const Surface &other) const { return drawing ? other.drawing != nullptr : !other.drawing && bits == other.bits; }
-    size_t PixelBytes() const { return mono ? 1 : Screen::PixelBytes; }
+    size_t PixelBytes() const { return mono ? 1 : pixel_bytes; }
+    // Whether its pixels are numbers of colours; those of the screen are its own,
+    // those of a bitmap the numbers in a program's palette.
+    bool HasNumbers() const { return !mono && OfPaletteScreen(); }
+    bool OfPaletteScreen() const { return pixel_bytes == 1; }
+    bool IsScreen() const { return drawing != nullptr; }
 
     // Pixels outside the surface are read as 0. Written ones have to be inside.
     void Read(int x, int y, int count, uint8_t *pixels) const;
     void Write(int x, int y, int count, const uint8_t *pixels);
 
+    // Numbers of colours in a row from a bitmap become the screen's, and back.
+    void TakeNumbers(uint8_t *row, int count) const;
+    void GiveNumbers(uint8_t *row, int count) const;
+
     // In the form of this surface's pixels
     void Fill(uint8_t *pixels, int count, Color color) const;
     Color ColorOf(const uint8_t *pixel) const;
+    uint32_t RgbOfNumber(Color number) const; // 0x00RRGGBB
+    // Whether a pattern of this pixel is white on a monochrome bitmap
+    bool IsLight(const uint8_t *pixel) const;
 
   private:
     uint8_t *Bytes(int y, unsigned first, unsigned count) const;
@@ -109,6 +127,7 @@ class Surface
     const Kernel &kernel;
     int width = 0, height = 0;
     bool mono = false;
+    unsigned pixel_bytes; // of a colour surface
     Screen *screen = nullptr;
     std::unique_ptr<Screen::Drawing> drawing;
     // Of a bitmap: a line does not cross from one segment to the next.

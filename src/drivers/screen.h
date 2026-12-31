@@ -2,6 +2,7 @@
 // What the monitor of a PC would show: the pixels that DISPLAY draws, and the
 // mouse pointer above them. The guest's thread draws; other threads look.
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -17,7 +18,10 @@ class Screen
   public:
     static constexpr int UsualWidth = 1024, UsualHeight = 768;
     static constexpr int LeastWidth = 640, LeastHeight = 480, MostWidth = 4096, MostHeight = 4096;
-    static constexpr unsigned PixelBytes = 3; // blue, green, red
+    // Two kinds: a pixel is a colour itself, or the number of one in a palette.
+    enum class Kind { Colors, Palette };
+    static constexpr unsigned ColorBytes = 3; // blue, green, red
+    static constexpr unsigned PaletteSize = 256;
 
     // The mouse pointer: for each pixel, what stays of the screen (AND), and
     // what is then turned over (XOR); both 0 or FFh.
@@ -28,7 +32,10 @@ class Screen
     };
 
     Screen() { SetSize(UsualWidth, UsualHeight); }
-    void SetSize(int width, int height); // before Windows starts
+    // Before Windows starts
+    void SetSize(int width, int height, Kind kind = Kind::Colors);
+    bool HasPalette() const { return pixel_bytes == 1; }
+    unsigned PixelBytes() const { return pixel_bytes; }
     int Width() const { return width; }
     int Height() const { return height; }
 
@@ -48,7 +55,10 @@ class Screen
         Screen &screen;
         std::unique_lock<std::recursive_mutex> lock;
     };
-    uint8_t *Row(int y) { return &pixels[size_t(y) * size_t(width) * PixelBytes]; }
+    uint8_t *Row(int y) { return &pixels[size_t(y) * size_t(width) * pixel_bytes]; }
+    // 0x00RRGGBB
+    void SetPaletteColor(unsigned number, uint32_t color) { palette[number] = color; }
+    uint32_t PaletteColor(unsigned number) const { return palette[number]; }
     void SetPointer(const Pointer &shape);
     void MovePointer(int x, int y);
     // So many copies of the pointer follow it, where it was in the pictures
@@ -57,7 +67,8 @@ class Screen
 
     // --- for any thread
 
-    // A copy of what the screen shows, pointer included, row by row from the top.
+    // A copy of what the screen shows, pointer included, row by row from the top,
+    // with ColorBytes for each pixel.
     // False, and no copy, if nothing changed since the picture with this number;
     // 0 is before all.
     bool TakePicture(std::vector<uint8_t> &picture, uint64_t &number);
@@ -77,7 +88,9 @@ class Screen
 
     std::recursive_mutex mutex;
     int width = 0, height = 0;
+    unsigned pixel_bytes = ColorBytes;
     std::vector<uint8_t> pixels;
+    std::array<uint32_t, PaletteSize> palette = {};
     Pointer pointer;
     Place place, place_before; // of the pointer now, and in the last picture
     size_t trail_length = 0;

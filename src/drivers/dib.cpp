@@ -8,7 +8,9 @@
 #include <vector>
 #include "cpu/bytes.h"
 #include "drivers/display.h"
+#include "drivers/drivers.h"
 #include "drivers/raster.h"
+#include "drivers/screen.h"
 #include "drivers/surface.h"
 #include "kernel/exports.h"
 #include "kernel/kernel.h"
@@ -73,12 +75,41 @@ class Dib
 
 constexpr Color ColorOfBytes(const uint8_t *pixel) { return Color(pixel[0]) | Color(pixel[1]) << 8 | Color(pixel[2]) << 16; }
 
+// The number of the nearest colour in the palette that the screen has now
+class NearestNumber
+{
+  public:
+    explicit NearestNumber(const Screen &shown) : screen(shown) {}
+    uint8_t Of(uint32_t color)
+    {
+        if (!known || color != last)
+        {
+            uint32_t least = ~0u;
+            for (unsigned i = 0; i < PaletteColors && least; ++i)
+                if (const uint32_t distance = Distance(color, screen.PaletteColor(i)); distance < least)
+                    least = distance, number = uint8_t(i);
+            last = color;
+            known = true;
+        }
+        return number;
+    }
+
+  private:
+    const Screen &screen;
+    bool known = false;
+    uint32_t last = 0;
+    uint8_t number = 0;
+};
+
 // Puts pixels of a DIB on a surface.
 class DibPainter
 {
   public:
     // `left`, `top`: the place of the whole DIB. Only what is in `area` is drawn.
-    DibPainter(Surface &surface, const Dib &source, int left, int top, const Area &area)
+    // `numbers`: for a screen with a palette, GDI has put a word in place of each
+    // colour in the table: its number on the surface, or not 0 for white on a
+    // monochrome one.
+    DibPainter(Surface &surface, const Dib &source, int left, int top, const Area &area, bool numbers)
         : to(surface), dib(source), x(left), bottom(top + source.height - 1),
           inside(area.And({left, top, left + source.width, top + source.height}).And(surface.All())), pixel(surface.PixelBytes())
     {
@@ -86,8 +117,11 @@ class DibPainter
         for (unsigned i = 0; i < dib.Colors(); ++i)
         {
             // The table may be shorter than it could be.
-            const uint8_t *const entry = dib.kernel->guest.At(dib.table + i * 4, 4);
-            Put(&colors[i * pixel], entry ? ColorOfBytes(entry) : Black);
+            const uint8_t *const entry = dib.kernel->guest.At(dib.table + i * (numbers ? 2 : 4), numbers ? 2 : 4);
+            if (numbers)
+                to.Fill(&colors[i], 1, entry && Load16(entry) ? entry[0] | WhiteOnMono : Black);
+            else
+                Put(&colors[i * pixel], entry ? ColorOfBytes(entry) : Black);
         }
     }
 
@@ -174,7 +208,13 @@ class DibPainter
         default: return line[at];
         }
     }
-    void Put(uint8_t *pixels, Color color) const { to.Fill(pixels, 1, color | (to.Mono() && IsNearWhite(color) ? WhiteOnMono : 0)); }
+    void Put(uint8_t *pixels, uint32_t color) const
+    {
+        if (to.HasNumbers())
+            to.Fill(pixels, 1, nearest.Of(color));
+        else
+            to.Fill(pixels, 1, color | (to.Mono() && IsNearWhite(color) ? WhiteOnMono : 0));
+    }
     void Pixel(int column, int64_t line, unsigned index)
     {
         const int64_t y = bottom - line;
@@ -184,11 +224,35 @@ class DibPainter
 
     Surface &to;
     const Dib &dib;
+    mutable NearestNumber nearest{*dib.kernel->drivers->display.screen};
     int x, bottom; // of the DIB
     Area inside;
     size_t pixel;                // bytes, on the surface
     std::vector<uint8_t> colors; // in its form
 };
+
+// The same for a screen with a palette, where GDI knows the colours: `table` has a
+// byte for each number of a colour, the one that the DIB has for it.
+bool TakeLinesOfNumbers(const Surface &from, const Dib &dib, unsigned start, unsigned count, const uint8_t *table)
+{
+    const int width = std::min(dib.width, from.Width());
+    std::vector<uint8_t> row(size_t(width) * from.PixelBytes());
+    for (unsigned i = 0; i < count; ++i)
+    {
+        uint8_t *const line = dib.Bytes(i * dib.line_bytes, dib.line_bytes);
+        if (!line)
+            return false;
+        std::fill_n(line, (unsigned(width) * dib.pixel_bits + 7) / 8, uint8_t(0)); // the rest of the line stays
+        from.Read(0, dib.height - 1 - int(start + i), width, row.data());
+        for (unsigned x = 0; x < unsigned(width); ++x)
+        {
+            const unsigned index = table[row[x]];
+            uint8_t &byte = line[x * dib.pixel_bits / 8];
+            byte = uint8_t(byte | index << (8 - dib.pixel_bits - x * dib.pixel_bits % 8));
+        }
+    }
+    return true;
+}
 
 // Gives a program the lines of a surface, and the colours that they are in.
 bool TakeLines(const Surface &from, const Dib &dib, unsigned start, unsigned count)
@@ -219,7 +283,9 @@ bool TakeLines(const Surface &from, const Dib &dib, unsigned start, unsigned cou
         from.Read(0, dib.height - 1 - int(start + i), width, row.data());
         for (unsigned x = 0; x < unsigned(width); ++x)
         {
-            const Color color = from.ColorOf(&row[x * from.PixelBytes()]);
+            Color color = from.ColorOf(&row[x * from.PixelBytes()]);
+            if (from.HasNumbers())
+                color = from.RgbOfNumber(color);
             if (!entries)
             {
                 for (unsigned part = 0; part < 3; ++part)
@@ -238,7 +304,7 @@ bool TakeLines(const Surface &from, const Dib &dib, unsigned start, unsigned cou
 
 // Between a bitmap and a DIB whose upper left corners are at the same place.
 // Returns the number of lines, or 1 for a packed one.
-W DeviceBitmapBits(Kernel &kernel, L bitmap, W get, W start, W count, L bits, L info, L, L)
+W DeviceBitmapBits(Kernel &kernel, L bitmap, W get, W start, W count, L bits, L info, L, L table)
 {
     const std::optional<Dib> dib = Dib::Load(kernel, info, bits);
     if (!dib)
@@ -252,8 +318,12 @@ W DeviceBitmapBits(Kernel &kernel, L bitmap, W get, W start, W count, L bits, L 
         return 0;
     const auto lines = W(std::min<int>(count, dib->height - start));
     if (get)
-        return !dib->packed && TakeLines(surface, *dib, start, lines) ? lines : 0;
-    DibPainter painter(surface, *dib, 0, 0, surface.All());
+    {
+        const uint8_t *const numbers = surface.HasNumbers() && dib->Colors() && table ? kernel.guest.At(table, PaletteColors) : nullptr;
+        const bool taken = !dib->packed && (numbers ? TakeLinesOfNumbers(surface, *dib, start, lines, numbers) : TakeLines(surface, *dib, start, lines));
+        return taken ? lines : 0;
+    }
+    DibPainter painter(surface, *dib, 0, 0, surface.All(), kernel.drivers->display.screen->HasPalette());
     if (!dib->packed)
         return painter.Lines(start, lines), lines;
     painter.Packed(start);
@@ -267,7 +337,7 @@ W SetDIBitsToDevice(Kernel &kernel, L device, W x, W y, W start, W count, L clip
     if (!dib)
         return 0;
     Surface surface(kernel, device);
-    DibPainter painter(surface, *dib, int16_t(x), int16_t(y), LoadArea(kernel, clip, surface.All()));
+    DibPainter painter(surface, *dib, int16_t(x), int16_t(y), LoadArea(kernel, clip, surface.All()), kernel.drivers->display.screen->HasPalette());
     if (!dib->packed)
         return W(painter.Lines(start, count));
     painter.Packed(start);

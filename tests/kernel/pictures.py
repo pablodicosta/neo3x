@@ -22,6 +22,18 @@ def read(path):
     return width, height, [pixels[at:at + 3] for at in range(0, len(pixels), 3)]
 
 
+def like_neither(picture, *originals, but=()):
+    """Places of a picture whose colour is that of none of the originals, as far as 6 bits for each of red,
+    green and blue can tell: S3's cards have no more. but: areas that are not compared"""
+    width, _, pixels = read(picture)
+    meant = {bytes.fromhex(shown): bytes.fromhex(color) for shown, color in VGA.items()}
+    def rough(pixel):
+        return bytes(part & 0xFC for part in pixel)
+    others = [[rough(meant.get(pixel, pixel)) for pixel in read(original)[2]] for original in originals]
+    places = [divmod(at, width) for at, pixel in enumerate(pixels) if all(rough(pixel) != other[at] for other in others)]
+    return [(x, y) for y, x in places if not any(left <= x < right and top <= y < bottom for left, top, right, bottom in but)]
+
+
 def difference(original, neo3x, inverted=False, but=()):
     """In words where they differ, or nothing. inverted: colours of INVERTED count as the same.
     but: areas that are not compared, as (left, top, right, bottom)"""

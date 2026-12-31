@@ -283,6 +283,7 @@ class Kernel
     uint8_t *Database(const Task &task) const { return guest.At(FarPointer(task.handle, 0), tdb::Size); }
     uint8_t *Prefix(const Task &task) const { return guest.At(FarPointer(task.psp, 0), psp::Size); }
     Task *FindTask(uint16_t handle) const; // 0 is the current one
+    unsigned CountTasks() const; // without those that are ending
     Task *TaskOfPsp(uint16_t handle) const;
     uint16_t CurrentPsp() const { return current ? current->psp : kernel_psp; } // the owner of new memory
     Task *AddTask(Module &module, uint16_t instance, const CommandLine &tail, uint16_t show, uint16_t own_environment);
@@ -292,6 +293,7 @@ class Kernel
     // The same, and this task is the next one, if it has an event.
     void YieldTo(uint16_t handle);
     void Signal(const Task &task, uint16_t code, uint16_t exit_value);
+    void ExitWindowsAfterLastTask();
     void SetPriority(Task &task, int priority);
     uint16_t locked_task = 0; // no other one gets a turn
     void LockTask(uint16_t handle);

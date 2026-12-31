@@ -31,6 +31,8 @@ void Usage(std::FILE *out)
                  "  --program PATH  runs this Windows program, as 'C:\\WINDOWS\\CALC.EXE', in place of the\n"
                  "                  desktop (the shell in the machine's SYSTEM.INI: Program Manager)\n"
                  "  --size WxH      the pixels of the screen, at least 640x480; without this 1024x768\n"
+                 "  --colors 256    a screen with a palette of 256 colours, as many games want it;\n"
+                 "                  without this each pixel can have any colour\n"
                  "\n"
                  "For tests:\n"
                  "  --headless      opens no window\n"
@@ -57,7 +59,7 @@ int WrongUsage(const std::string &what)
 
 struct Options
 {
-    std::string machine, program, input_script, size;
+    std::string machine, program, input_script, size, colors;
     bool headless = false, kernel_only = false, move_memory = false, trace = false;
 };
 
@@ -73,6 +75,7 @@ bool Parse(int count, char **arguments, Options &options, std::string &error)
                        {"--program", nullptr, &options.program},
                        {"--input-script", nullptr, &options.input_script},
                        {"--size", nullptr, &options.size},
+                       {"--colors", nullptr, &options.colors},
                        {"--headless", &options.headless, nullptr},
                        {"--kernel-only", &options.kernel_only, nullptr},
                        {"--move-memory", &options.move_memory, nullptr},
@@ -95,14 +98,14 @@ bool Parse(int count, char **arguments, Options &options, std::string &error)
     return true;
 }
 
-bool SetScreenSize(neo3x::Screen &screen, const std::string &size)
+bool SetScreenSize(neo3x::Screen &screen, const std::string &size, neo3x::Screen::Kind kind)
 {
     using neo3x::Screen;
-    int width = 0, height = 0, used = 0;
-    if (std::sscanf(size.c_str(), "%dx%d%n", &width, &height, &used) != 2 || size_t(used) != size.size() || width < Screen::LeastWidth ||
-        width > Screen::MostWidth || height < Screen::LeastHeight || height > Screen::MostHeight)
+    int width = Screen::UsualWidth, height = Screen::UsualHeight, used = 0;
+    if (!size.empty() && (std::sscanf(size.c_str(), "%dx%d%n", &width, &height, &used) != 2 || size_t(used) != size.size() || width < Screen::LeastWidth ||
+        width > Screen::MostWidth || height < Screen::LeastHeight || height > Screen::MostHeight))
         return false;
-    screen.SetSize(width, height);
+    screen.SetSize(width, height, kind);
     return true;
 }
 
@@ -190,7 +193,9 @@ int main(int argc, char **argv)
     kernel.trace = options.trace;
     const auto screen = kernel.drivers->display.screen;
     const auto input = kernel.drivers->input;
-    if (!options.size.empty() && !SetScreenSize(*screen, options.size))
+    if (!options.colors.empty() && options.colors != "256")
+        return WrongUsage("--colors " + options.colors + ": the only number is 256; without --colors each pixel can have any colour");
+    if (!SetScreenSize(*screen, options.size, options.colors.empty() ? neo3x::Screen::Kind::Colors : neo3x::Screen::Kind::Palette))
         return WrongUsage("--size " + options.size + ": a size is, for example, 800x600; at least 640x480 and at most 4096x4096");
     if (!options.input_script.empty() && !neo3x::StartInputScript(options.input_script, input, screen, [&] { SwitchOff(kernel); }))
     {

@@ -52,6 +52,22 @@ class ProgramsOnNeo3x(unittest.TestCase):
     def test_same_results_while_all_memory_moves(self):
         self.check("--move-memory")
 
+    def test_the_display_driver_with_256_colours(self):
+        for name, others in programs.WITH_256_COLORS.items():
+            program = programs.assemble_one(self.folder / "256", name)
+            machine = self.folder / f"256-{name}"
+            programs.make_machine(machine, program, self.files)
+            s3 = programs.expected(name, ".256").splitlines()
+            vga = programs.expected(name).splitlines() if name in self.programs else s3
+            for options in ((), ("--move-memory",)):
+                with self.subTest(program=name, options=options):
+                    written, said = programs.run(machine, program, options=("--colors", "256", *options))
+                    self.assertEqual(said, "exit code 0\n")
+                    lines = written.splitlines()
+                    self.assertEqual(len(lines), len(s3))
+                    self.assertEqual([(number, line) for number, line in enumerate(lines, 1)
+                                      if line not in (s3[number - 1], vga[number - 1]) and number not in others], [])
+
     def test_programs_that_cannot_start(self):
         machine = self.machine("start")
         windows = machine / "drive_c/WINDOWS"

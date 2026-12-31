@@ -20,15 +20,26 @@ import w31run  # noqa: E402
 
 PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "folded", "turned", "tail", "resource", "handler", "tasks", "errors",
             "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
-            "insides", "stacks", "notices", "catches",
+            "insides", "stacks", "notices", "catches", "leaves",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libexp", "libbad", "libmiss", "penwin")
 OTHER_PROGRAMS = ("taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "damages", "unseen", "whole")
+# Those that call the display driver, on a screen with 256 colours. The originals are a
+# driver of S3 (expected/NAME.256.txt) and the VGA's (expected/NAME.txt): each line has to be
+# as from one of them, but for these numbers of lines (docs/DRIVERS.md, "256 colours"):
+WITH_256_COLORS = {"mixed": (), "blits": (), "lines": (), "letters": (),
+                   "colors": (267, 270, 279)}  # hatches begin where S3's do, and have the colours of the VGA's
 # These need the original USER and GDI and ask for pictures: only tests/vmtest_setup.py runs them.
 WITH_WINDOWS = {"draws": ("shapes", "bitmaps", "text", "regions"),
                 "trails": (),
                 "classes": (),
+                "scaled": (),
                 "desktop": ("progman", "menu", "groups", "calc", "control", "charmap", "winmine")}
+# The same with 256 colours: pictures, the numbers of lines that S3's driver gets wrong,
+# and the areas of pictures that it does: it cannot put a bitmap of 24 bits on this screen.
+WITH_WINDOWS_256 = {"draws": (("shapes", "bitmaps", "text", "regions"), (), ()),
+                    "palette": (("before", "animated"), (), ()),
+                    "bits": (("bits",), (48, 106), ((10, 200, 330, 280),))}
 # What a user does with the programs of Windows, as the ones above. Each picture has
 # areas (left, top, right, bottom) that cannot be the same:
 PALETTE = (408, 366, 610, 397)  # Paintbrush's colours that the original's 16 have to be mixed for
@@ -59,6 +70,9 @@ SESSIONS = {
     "trouble": dict.fromkeys(("choice", "fault", "before", "stack", "stack2", "exit", "instruction", "division", "missing",
                               "after"), ()),
 }
+# What a session logs with 256 colours in place of what it does on a VGA, by the number of the line: a file
+# with 16 colours has the light grey before the dark one then, as with S3's driver (program bits).
+SESSION_LINES_256 = {"painting": {4: " =000000808000800000008000800080800000C0C0C000808080000000FF0000FF", 19: " sum=3B4C"}}
 SESSION_FILES = {"trouble": ("faulty", "misses"), "watson": ("faulty",)}  # other programs that a session starts
 USER_AND_GDI = ("gdi", "user")
 IN_PLACE_OF_WINDOWS = dict.fromkeys(("boot", "boxes", "ignore"), USER_AND_GDI)  # files that replace those of Windows for this program
@@ -93,8 +107,9 @@ def system_files(program):
     return sorted(program.with_name(f"{program.stem.lower()}-system").glob("*"))
 
 
-def expected(name):
-    return (HERE / "expected" / f"{name}.txt").read_text(encoding="cp437")
+def expected(name, kind=""):
+    """kind: .256 for a screen with 256 colours"""
+    return (HERE / "expected" / f"{name}{kind}.txt").read_text(encoding="cp437")
 
 
 def make_machine(folder, program, files):
