@@ -305,6 +305,11 @@ bool Kernel::ShowFault(const Event &event)
     if (event.kind == Event::NotPresent && !load_failure.empty())
         what += ": " + load_failure;
     what += NextLine + ("in " + place) + Callers() + NextLine + guest.Describe(event);
+    if (InExitFunction())
+    {
+        ReportWithCalls("the exit function (WEP) of " + std::string(exit_function.module->FileName()) + " made a mistake and was ended: " + what);
+        throw ExitFunctionFailed{};
+    }
     Registers entry = r;
     UseFaultStack(entry);
     const bool of_memory = event.kind == Event::Exception && (event.number == StackFault || event.number == GeneralProtection);

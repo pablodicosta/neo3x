@@ -54,6 +54,8 @@ DONE = "NEO3X_RESULTS_COMPLETE"
 RESULT = "C:\\RESULT.TXT"
 SAID = "(said)"  # in place of a program's name: what came while it ran, such as OutputDebugString's texts
 ESCAPE = "@press esc"
+FLOPPY_ROOM = 1_200_000  # what DOS leaves on a floppy for the programs and their files, in bytes
+SETTINGS_ROOM = 4096  # of that, a program's SYSTEM.INI and the entries in the folders
 # The keys of a US keyboard by QMP's names, in the order of their scan codes
 KEYS = ("esc 1 2 3 4 5 6 7 8 9 0 minus equal backspace tab q w e r t y u i o p bracket_left bracket_right ret ctrl "
         "a s d f g h j k l semicolon apostrophe grave_accent shift backslash z x c v b n m comma dot slash shift_r "
@@ -149,6 +151,23 @@ def make_floppy(path, machine, programs, files, system, settings, dos=None):
             fat.write_file(path, 0, f"SYS{number}\\{file.name.upper()}", file.read_bytes())
         fat.write_file(path, 0, f"INI\\{number}.INI",
                        with_settings(shell_ini(machine, program.name.upper()), settings).replace("\n", "\r\n").encode("cp437"))
+
+
+def floppies(programs, files, system):
+    """The programs in groups, each of which fits on one floppy together with all the files."""
+    def size(paths):
+        return sum(-(-path.stat().st_size // 512) * 512 for path in paths)
+
+    groups = []
+    for program in programs:
+        needed = size([program, *system.get(program.name, ())]) + SETTINGS_ROOM
+        group = next((group for group in groups if group["used"] + needed <= FLOPPY_ROOM), None)
+        if group is None:
+            group = {"used": size(files), "programs": []}
+            groups.append(group)
+        group["programs"].append(program)
+        group["used"] += needed
+    return [group["programs"] for group in groups]
 
 
 def steps(line):
@@ -256,23 +275,33 @@ def split_results(text):
     return results
 
 
-def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None, sound=(), disks=None, dos=None, cd=None):
+def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None, sound=(), disks=None, dos=None, cd=None, accel="kvm"):
     """{program: the text of its RESULT.TXT}. timeout: seconds without a sign of life.
+    Programs that do not fit on one floppy run in several VMs, one after the other.
     system: {program's file name: files that replace those in C:\\WINDOWS\\SYSTEM for it}
     pictures: the folder for the pictures that programs ask for
     sound: the files of sound_drivers, for a PC with sound cards
     disks: the folder with the disks that programs ask for
-    dos: the image of a boot disk of Windows 98, for MS-DOS and a CD-ROM drive; cd: what is in that"""
+    dos: the image of a boot disk of Windows 98, for MS-DOS and a CD-ROM drive; cd: what is in that
+    accel: tcg for the processor that QEMU emulates: only there are errors of the coprocessor an interrupt"""
     qemu.require_tools(("qemu-system-i386", "nasm", "mformat", "mcopy"))
     programs, files = [pathlib.Path(p) for p in programs], [pathlib.Path(f) for f in files]
+    system = {program.name: [*(system or {}).get(program.name, ()), *sound] for program in programs}
+    results = {}
+    for some in floppies(programs, files, system):
+        results |= run_floppy(machine, some, files, timeout, system, pictures, sound, disks, dos, cd, accel)
+    return results
+
+
+def run_floppy(machine, programs, files, timeout, system, pictures, sound, disks, dos, cd, accel):
+    """run, for programs that fit on one floppy"""
     with tempfile.TemporaryDirectory(prefix="neo3x-w31run-") as folder:
         folder = pathlib.Path(folder)
-        system = {program.name: [*(system or {}).get(program.name, ()), *sound] for program in programs}
         make_floppy(folder / "tests.img", machine, programs, files, system, SOUND_SETTINGS if sound else {}, dos)
         vm = qemu.Machine(folder / "vm")
         disk = (pathlib.Path(machine) / "reference/disk.img").resolve()
         vm.launch([*qemu.qemu_args(run_dir=vm.run_dir, disk=disk, floppy=folder / "tests.img", cdrom=cd, boot="a",
-                                   disk_snapshot=True, accel="kvm"), *(SOUND_CARDS if sound else ()),
+                                   disk_snapshot=True, accel=accel), *(SOUND_CARDS if sound else ()),
                    "-debugcon", f"file:{folder / 'debug.log'}"])
         try:
             text, last, asked = "", time.monotonic(), 0

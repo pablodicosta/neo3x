@@ -1,0 +1,121 @@
+LIBBASE starts
+LIBMID starts
+LIBTOP starts
+LoadLibrary LIBTOP.DLL=0001
+FreeLibrary of LIBTOP
+LIBMID ends
+  LIBBASE in use=0000
+  LIBMID in use=0000
+  LIBTOP in use=8000
+  it still works=0101
+LIBBASE ends
+  LIBBASE in use=0000
+  LIBMID in use=0000
+  LIBTOP in use=8000
+LIBTOP ends
+  LIBBASE in use is gone
+  LIBMID in use is gone
+  LIBTOP in use=0000
+  removed=LIBMID
+  removed=LIBBASE
+  removed=LIBTOP
+LIBBASE starts
+LoadLibrary LIBBASE.DLL=0001
+LIBMID starts
+LIBTOP starts
+LoadLibrary LIBTOP.DLL=0001
+FreeLibrary of LIBBASE, which others use
+FreeLibrary of LIBTOP
+LIBMID ends
+  LIBBASE in use=0000
+  LIBMID in use=0000
+  LIBTOP in use=8000
+  it still works=0101
+LIBBASE ends
+  LIBBASE in use=0000
+  LIBMID in use=0000
+  LIBTOP in use=8000
+LIBTOP ends
+  LIBBASE in use is gone
+  LIBMID in use is gone
+  LIBTOP in use=0000
+  removed=LIBMID
+  removed=LIBBASE
+  removed=LIBTOP
+LIBBASE starts
+LIBMID starts
+LoadLibrary LIBMID.DLL=0001
+LIBTOP starts
+LoadLibrary LIBTOP.DLL=0001
+FreeLibrary of LIBTOP
+LIBTOP ends
+  LIBBASE in use=0001
+  LIBMID in use=0001
+  LIBTOP in use=0000
+  it still works=0202
+  removed=LIBTOP
+FreeLibrary of LIBMID
+LIBBASE ends
+  LIBBASE in use=0000
+  LIBMID in use=8000
+  LIBTOP in use is gone
+LIBMID ends
+  LIBBASE in use is gone
+  LIBMID in use=0000
+  LIBTOP in use is gone
+  removed=LIBBASE
+  removed=LIBMID
+LoadLibrary LIBSICK.DLL=0001
+FreeLibrary of LIBSICK
+LIBSICK ends
+  removed=LIBSICK
+a program that uses them
+LIBBASE starts
+LIBMID starts
+LIBTOP starts
+USER1 runs
+USER1 ends
+LIBTOP ends
+  LIBBASE in use=0000
+  LIBMID in use=0000
+  LIBTOP in use=0000
+  it still works=0202
+LIBMID ends
+  LIBBASE in use=0000
+  LIBMID in use=0000
+  LIBTOP in use=0000
+  it still works=0101
+LIBSICK ends
+LIBBASE ends
+  LIBBASE in use=0000
+  LIBMID in use=0000
+  LIBTOP in use=0000
+  removed=LIBTOP
+  removed=LIBMID
+  removed=LIBSICK
+  removed=LIBBASE
+  removed=USER1
+LIBBASE starts
+LIBMID starts
+LIBTOP starts
+USER2 runs
+USER2 ends
+LIBMID ends
+  LIBBASE in use=0000
+  LIBMID in use=0000
+  LIBTOP in use=0000
+  it still works=0101
+LIBBASE ends
+  LIBBASE in use=0000
+  LIBMID in use=0000
+  LIBTOP in use=0000
+LIBTOP ends
+  LIBBASE in use=0000
+  LIBMID in use=0000
+  LIBTOP in use=0000
+  it still works=0202
+  removed=LIBMID
+  removed=LIBBASE
+  removed=LIBTOP
+  removed=USER2
+end

@@ -299,10 +299,7 @@ bool Kernel::ServeDpmi(Registers &r)
         return false;
     case 0x0502:
         if (GlobalHeap::Block *const block = FindMemory(*this, memory))
-        {
-            heap.Free(*block);
-            return true;
-        }
+            return FreeForProgram(*block);
         return false;
     case 0x0503:
         if (GlobalHeap::Block *const block = FindMemory(*this, memory);

@@ -1,0 +1,10 @@
+coprocessor=0001
+the hardware has=137C
+and the program=133F
+a number that is too large, and no error is wanted
+    it went on
+    7=0007
+    it went on
+eleven numbers
+    their sum=0042
+end

@@ -83,6 +83,8 @@ boot_app:
     note "BootApp"
     mov es, [bp + 8]
     log " the module begins with", word [es:0]
+    log " SP in its table", word [es:0x18]
+    log " SS in its table", word [es:0x1a]
     IS_ZERO " no file", word [bp + 6]
     SHOW_SELECTOR " rights of the module", word [bp + 8]
     mov ax, ss
@@ -179,6 +181,19 @@ boot_app:
     push word 0
     pop ds
     kernel FreeSelector, ax
+    ; Some write the whole size of the data segment into the table, with heap and stack,
+    ; and where the stack begins, which KERNEL would get wrong then.
+    mov es, [bp + 8]
+    mov ax, [es:0x0e]
+    call segment_entry
+    mov cx, [es:0x12]
+    add cx, [es:bx + 6]
+    sub cx, 0x100
+    mov [es:0x18], cx
+    mov cx, [es:0x10]
+    add cx, [es:0x12]
+    add [es:bx + 6], cx
+    log " room for data", word [es:bx + 6]
     note "BootApp ends"
     MOV_IMPORT ax, KERNEL, KERNEL_CONST_0040H
     mov es, ax
@@ -324,9 +339,13 @@ exit_program:
 
 start:
     mov [previous], si
+    mov [first_sp], sp
     kernel InitTask
     kernel WaitEvent, 0
     note "start"
+    log " SP", word [first_sp]
+    kernel GlobalSize, ds
+    log " size of the data", ax
     IS_ZERO " the only instance", word [previous]
     logs " its data", ds, text
     kernel GetModuleHandle, ds, word name
@@ -341,6 +360,7 @@ start:
     or ax, 1
     sub ax, cx
     log " DS less the handle in the table", ax
+    log " SP in the table", word [es:0x18]
     cmp word [previous], 0
     jne .end
 %macro CALL_IT 2                ; title, ordinal
@@ -408,6 +428,7 @@ kernel_name: db 'KERNEL', 0
 program: db 'SELFLOAD.EXE', 0
 module: dw 0
 previous: dw 0
+first_sp: dw 0
 pointer: dd 0
 SEGMENT_BEGIN 3, CODE | MOVEABLE | PRELOAD
     EXPORT 1, 'THREE', three

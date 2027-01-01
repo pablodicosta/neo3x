@@ -51,6 +51,8 @@ void Usage(std::FILE *out)
                  "                  each disk of a program, or name a folder with all images. The bar below\n"
                  "                  Windows' screen changes them while it runs, and has the CDs too.\n"
                  "  --cd PATH       a CD: an .ISO image, a .CUE sheet, or a folder. Its drive is D:\n"
+                 "  --network       programs may use the network of this computer (WINSOCK.DLL), and so\n"
+                 "                  the internet; without this they are told that it is not ready\n"
                  "  --drive E=DIR   this folder of the host is drive E:. Of all these, only here do\n"
                  "                  programs write: floppies and CDs stay as they are.\n"
                  "\n"
@@ -86,7 +88,7 @@ struct Options
 {
     std::string machine, program, input_script, size, colors, sound, microphone;
     std::vector<std::string> floppies, cds, drives;
-    bool headless = false, kernel_only = false, move_memory = false, trace = false;
+    bool headless = false, kernel_only = false, move_memory = false, network = false, trace = false;
 };
 
 // False with the reason if there is an option that nobody knows
@@ -111,6 +113,7 @@ bool Parse(int count, char **arguments, Options &options, std::string &error)
                        {"--headless", &options.headless, nullptr},
                        {"--kernel-only", &options.kernel_only, nullptr},
                        {"--move-memory", &options.move_memory, nullptr},
+                       {"--network", &options.network, nullptr},
                        {"--trace", &options.trace, nullptr}};
     for (int i = 0; i < count; ++i)
     {
@@ -317,7 +320,8 @@ int main(int argc, char **argv)
         return 2;
     }
     const sigset_t signals = HoldBackSignals(); // before there are other threads
-    const neo3x::Devices devices;
+    neo3x::Devices devices;
+    devices.network = options.network;
     const auto disks = std::make_shared<neo3x::Disks>();
     for (const auto &[kind, given] : {std::pair(neo3x::Files::Kind::Floppy, &options.floppies), std::pair(neo3x::Files::Kind::CdRom, &options.cds)})
         if (!disks->Add(kind, {given->begin(), given->end()}, error))

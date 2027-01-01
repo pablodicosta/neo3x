@@ -51,6 +51,11 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
       products for TCP/IP. No access to the network without the user's choice when neo3x starts.
     - Exit criterion: a test program resolves a name, connects, sends and receives, also with WSAAsyncSelect; a browser of the
       time shows a page from a server on the same computer.
+    - Done: docs/INVARIANTS.md, M11. docs/WINSOCK.md has how it works, and where it had to choose. A browser of 1998 shows pages from this computer and from
+      the internet. Two browsers and their setups found older mistakes, which are fixed and
+      have tests: where a program's stack begins, errors of the coprocessor, in which order libraries go, the handles of resources of more than
+      64 KB, functions that DOS does not have, reading into a block that just fits the file, the size of the memory from the clock chip, and BP
+      after a call that USER or GDI refuses.
 12. **M12 Accuracy: where neo3x still differs from the original** (was M13 in phase 3; moved here and extended by the user, 2026-12-31):
     - Why now: what programs stumble over is often not a missing function, but a known one with a kind of argument that no test had. GetExePtr was
       in five test programs, and none asked about memory that a program had allocated (docs/KERNEL.md, "Whose memory it is").
@@ -102,6 +107,9 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
       the time. In that way of drawing it gives StretchDIBits a table of colours that nothing has filled (docs/DRIVERS.md).
     - Known already: some games ask KERNEL which mode Windows runs in, and want a 486 in Enhanced Mode. neo3x says Standard Mode, as it is
       one (docs/ARCHITECTURE.md).
+    - Programs whose network library needs Enhanced Mode on the original are tested here, not in M11 (decided by the user, 2027-01-01). Open, to
+      be decided when this milestone starts: whether neo3x gets an Enhanced Mode of its own, which no milestone has so far, or only the original
+      that it is compared with runs in it.
     - Each program gets a script that starts and uses it; what breaks is fixed, and becomes a test of its cause. A person plays the games.
     - All of them run in the debug mode of M12, also when a person plays, and each run keeps its log in a file. The logs are read even when a
       program seems to work: what was refused or never compared there is looked at.

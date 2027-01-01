@@ -79,6 +79,21 @@ start:
     mov ax, sp
     sub ax, [saved_sp]
     log " SP", ax
+
+    ; A function that marks its frame as that of a far call, with BP + 1; and a caller with an odd BP
+    mov bp, 0x6666
+    push word 0x9999
+    push cs
+    call marked_function_of_ours
+    log "K327 with a marked frame leaves BP", bp
+    mov ax, sp
+    sub ax, [saved_sp]
+    log " SP", ax
+    mov bp, 0x6667
+    push word 0x9999
+    push cs
+    call far_function_of_ours
+    log " an odd BP without a mark", bp
     xor bp, bp
 
     ; A warning only
@@ -186,6 +201,19 @@ divided:                        ; an interrupt frame: IP, CS, flags
     pop ds
     pop bp
     iret
+
+marked_function_of_ours:
+    inc bp
+    push bp
+    mov bp, sp
+    push word far_function_of_ours.end
+    mov bx, 0x6041
+    CALL_IMPORT KERNEL, KERNEL_HandleParamError
+    note "K327 came back"
+    mov sp, bp
+    pop bp
+    dec bp
+    retf 2
 
     EXPORT 1, 'REFUSES', far_function_of_ours
 far_function_of_ours:           ; as USER's functions begin: the address where the

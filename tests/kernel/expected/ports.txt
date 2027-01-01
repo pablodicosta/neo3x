@@ -1,0 +1,5 @@
+below 1 MB=0280
+both numbers for the rest, one less the other=0000
+at least 1 MB more=0001
+the same with DX=5500
+its battery is good=0080

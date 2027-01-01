@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -110,6 +111,12 @@ void Dos::SelectDrive(unsigned drive)
     current->place = {drive, directories[drive]};
 }
 
+DosError Dos::GoTo(const std::string &full)
+{
+    SelectDrive(unsigned(full[0] - 'A'));
+    return ChangeDirectory(full);
+}
+
 DosError Dos::ChangeDirectory(const std::string &full)
 {
     unsigned attributes = 0;
@@ -205,7 +212,18 @@ DosError Dos::Read(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t &
         return BadHandle;
     if (!file->readable)
         return AccessDenied;
-    return Transfer(pointer, count, done, [&](uint8_t *at, uint32_t size) { return file->file->Read(at, size); });
+    // Only what the file has needs room: programs ask for more than their block can hold (program `reads`).
+    std::vector<uint8_t> bytes(count);
+    const ssize_t found = count ? file->file->Read(bytes.data(), count) : 0;
+    if (found < 0)
+        return AccessDenied;
+    const DosError error = Transfer(pointer, uint32_t(found), done, [&](uint8_t *at, uint32_t size) {
+        std::copy_n(bytes.begin() + ptrdiff_t(done), size, at);
+        return ssize_t(size);
+    });
+    if (error)
+        file->file->Seek(int64_t(done) - found, SEEK_CUR);
+    return error;
 }
 
 DosError Dos::Write(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t &done)
@@ -921,8 +939,18 @@ DosError Dos::AfterFailure(uint8_t function, DosError error) const
 
 bool Dos::Interrupt(Registers &r)
 {
+    constexpr uint8_t NoFunction = 0x6b, LastFunction = 0x6c, LongNames = 0x71;
     bool known = true;
     const auto function = uint8_t(r.eax >> 8);
+    if (function == NoFunction || function > LastFunction)
+    {
+        // What DOS does not have itself is no error, only AL is 0 (program `notdos`). Of the functions
+        // for long names, which came with Windows 95, programs ask whether they are there.
+        Registers::Low(r.eax, uint16_t(r.ax() & 0xff00));
+        if (function == LongNames)
+            r.eflags |= Registers::Carry;
+        return function == LongNames;
+    }
     const DosError failure = WithDisk([&] { return Serve(r, known); });
     DosError error = AfterFailure(function, failure);
     if (failure == NotReady && (function == 0x11 || function == 0x32 || function == 0x36))

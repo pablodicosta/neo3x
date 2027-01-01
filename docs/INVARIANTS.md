@@ -288,3 +288,28 @@ The original that says what is right runs on MS-DOS with MSCDEX, from the user's
 | Resources whose names are in a table of type 15 are found, as KRNL386 does it | program `named` |
 | An option, a disk or a folder that cannot be used is refused at the start, with the reason | `tests/kernel/test_kernel.py` |
 | The installer adds the driver for audio CDs, which Setup leaves on the disks | `tests/vmtest_setup.py` |
+
+## M11: networking
+
+The specification of Windows Sockets 1.1 says what is right (docs/WINSOCK.md). The tests use no other computer.
+
+| Guarantee | Test |
+|---|---|
+| **No program uses the network without the option `--network`**: it is told that the network is not ready, and the user which program it was | `tests/kernel/test_kernel.py` |
+| Every function of WINSOCK.DLL for sockets, options, addresses and names, and every error that a program can cause | program `sockets` |
+| A call that waits lets the program's blocking hook run, can be cancelled there, and refuses other calls meanwhile | program `sockets` |
+| WSAAsyncSelect: each event comes once, and again after the function that asks for it; closing is told after the data; a full queue loses no message | program `posts` |
+| Names, services and protocols are looked up without waiting, with a message at the end; too little room and cancelling are told | program `posts` |
+| WM_QUIT ends a call that waits, and the program still gets it | program `posts` |
+| A file comes from a web server whole, by its name, with calls that wait and with messages, also with the original USER | program `fetch`, `tests/kernel/test_kernel.py`, `tests/vmtest_setup.py` |
+| A program's stack begins where its file or its own loader says | programs `stacked`, `apart`, `selves` |
+| Errors of the coprocessor are interrupt 75h; WIN87EM.DLL keeps them from programs that have turned them off, and makes room for more than 8 numbers | programs `latch`, `numbers` |
+| A call that USER or GDI refuses leaves the caller's BP as it was, also behind a frame with the mark of a far call | program `errors` |
+| A local heap is made in any memory, also over the rest of an old one, without a word about damage | program `heaps` |
+| A program can ask to read more than its block holds, if the file has not more than that | program `reads` |
+| Functions that DOS does not have answer as on the original, so that programs see that there are no long names for files | program `notdos` |
+| Programs can read the size of the memory from the PC's clock chip | program `ports` |
+| A resource of more than 64 KB keeps its handle when it is read, thrown out and read again | program `large` |
+| No program can free the tables of libraries and tasks, and take neo3x down with them | `tests/kernel/test_kernel.py` |
+| Libraries that use each other go in the original's order, each WEP finds what the original's finds, and a mistake in one ends only that WEP | program `layers` |
+| A program that `--program` names finds the files beside it | `tests/kernel/test_kernel.py` |

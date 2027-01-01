@@ -52,17 +52,17 @@ bool HasLocalHeap(const Kernel &kernel, uint16_t selector)
     return info && word(info + Mark) == HeapMark;
 }
 
-LocalHeap::LocalHeap(Kernel &owner, uint16_t data_segment) : kernel(owner), selector(data_segment)
+LocalHeap::LocalHeap(Kernel &owner, uint16_t data_segment, bool is_new) : kernel(owner), selector(data_segment)
 {
-    Refresh();
+    Refresh(is_new);
 }
 
-void LocalHeap::Refresh()
+void LocalHeap::Refresh(bool is_new)
 {
     const Segment *segment = kernel.guest.ldt.Find(selector);
     base = kernel.guest.ldt.Pointer(selector, 0, 1);
     size = base ? std::min<uint32_t>(segment->limit, 0xffff) + 1 : 0;
-    info = size > HeapWord + 1 ? Word(HeapWord) : uint16_t(0);
+    info = !is_new && size > HeapWord + 1 ? Word(HeapWord) : uint16_t(0);
     if (info && (info + DescriptionSize > size || Word(info + Mark) != HeapMark))
         info = 0;
     if (!info)

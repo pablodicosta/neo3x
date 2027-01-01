@@ -30,6 +30,9 @@ K327 leaves AX=0000
  BP=6666
  ES=0000
  SP=0000
+K327 with a marked frame leaves BP=6666
+ SP=0000
+ an odd BP without a mark=6666
 a warning
 a warning keeps AX=1111
  BX=E001

@@ -1,6 +1,8 @@
 - WinExec
 BootApp
  the module begins with=454E
+ SP in its table=0000
+ SS in its table=0002
  no file=0000
  rights of the module=F200
  SS is DS=0000
@@ -10,14 +12,14 @@ BootApp
  EntryAddrProc is not there=0000
  SetOwner is not there=0000
  segment=0001
-  length=0A5C
+  length=0B18
   flags=4156
-  room=0A5C
+  room=0B18
   has a handle=0001
  segment=0002
-  length=004C
+  length=004E
   flags=0051
-  room=004C
+  room=004E
   has a handle=0000
   MyAlloc: CX is 0=0000
   CX less DX=0000
@@ -30,7 +32,7 @@ LoadAppSeg=0002
  without a file=0000
  flags=0053
  it was thrown out=0000
- bytes read=004C
+ bytes read=004E
  segment=0003
   length=0004
   flags=4050
@@ -58,11 +60,15 @@ LoadAppSeg=0003
   rights=7A00
   GlobalFlags=4900
   GlobalSize=0000
+ room for data=184E
 BootApp ends
 start
+ SP=134E
+ size of the data=1860
  the only instance=0001
  its data=read by its own loader
  DS less the handle in the table=0000
+ SP in the table=134E
 EntryAddrProc of 1: CX less DX=0000
 EntryAddrProc of 1=0000
  no segment=0000
@@ -103,11 +109,14 @@ LoadAppSeg=0002
  without a file=0001
  flags=0053
  it was thrown out=0000
- bytes read=004C
+ bytes read=004E
 start
+ SP=134E
+ size of the data=3060
  the only instance=0000
  its data=read by its own loader
  DS less the handle in the table=0000
+ SP in the table=134E
 end
 - it was started=0001
  it was started=0001
@@ -120,6 +129,8 @@ end
 - WinExec
 BootApp
  the module begins with=454E
+ SP in its table=0000
+ SS in its table=0002
  no file=0000
  rights of the module=F200
  SS is DS=0000
@@ -129,14 +140,14 @@ BootApp
  EntryAddrProc is not there=0000
  SetOwner is not there=0000
  segment=0001
-  length=0A5C
+  length=0B18
   flags=4156
-  room=0A5C
+  room=0B18
   has a handle=0001
  segment=0002
-  length=004C
+  length=004E
   flags=0051
-  room=004C
+  room=004E
   has a handle=0000
   MyAlloc: CX is 0=0000
   CX less DX=0000
@@ -149,7 +160,7 @@ LoadAppSeg=0002
  without a file=0000
  flags=0053
  it was thrown out=0000
- bytes read=004C
+ bytes read=004E
  segment=0003
   length=0004
   flags=4050
@@ -177,11 +188,15 @@ LoadAppSeg=0003
   rights=7A00
   GlobalFlags=4900
   GlobalSize=0000
+ room for data=184E
 BootApp ends
 start
+ SP=134E
+ size of the data=1860
  the only instance=0001
  its data=read by its own loader
  DS less the handle in the table=0000
+ SP in the table=134E
 EntryAddrProc of 1: CX less DX=0000
 EntryAddrProc of 1=0000
  no segment=0000
@@ -222,11 +237,14 @@ LoadAppSeg=0002
  without a file=0001
  flags=0053
  it was thrown out=0000
- bytes read=004C
+ bytes read=004E
 start
+ SP=134E
+ size of the data=3060
  the only instance=0000
  its data=read by its own loader
  DS less the handle in the table=0000
+ SP in the table=134E
 end
 - it was started=0001
  it was started=0001
@@ -239,6 +257,8 @@ end
 - its loader gives 1Fh
 BootApp
  the module begins with=454E
+ SP in its table=0000
+ SS in its table=0002
  no file=0000
  rights of the module=F200
  SS is DS=0000
@@ -248,14 +268,14 @@ BootApp
  EntryAddrProc is not there=0000
  SetOwner is not there=0000
  segment=0001
-  length=0A5C
+  length=0B18
   flags=4156
-  room=0A5C
+  room=0B18
   has a handle=0001
  segment=0002
-  length=004C
+  length=004E
   flags=0051
-  room=004C
+  room=004E
   has a handle=0000
   MyAlloc: CX is 0=0000
   CX less DX=0000
@@ -268,7 +288,7 @@ LoadAppSeg=0002
  without a file=0000
  flags=0053
  it was thrown out=0000
- bytes read=004C
+ bytes read=004E
  segment=0003
   length=0004
   flags=4050
@@ -296,6 +316,7 @@ LoadAppSeg=0003
   rights=7A00
   GlobalFlags=4900
   GlobalSize=0000
+ room for data=184E
 BootApp ends
 - WinExec=001F
 - end

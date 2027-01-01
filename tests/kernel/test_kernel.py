@@ -2,6 +2,7 @@
 """Runs the test programs on neo3x: each has to write what it wrote on the
 original KRNL386 (expected/), whatever moves in memory meanwhile."""
 import difflib
+import functools
 import os
 import pathlib
 import re
@@ -16,6 +17,7 @@ import unittest
 import disks
 import pictures
 import programs
+import webserver
 
 
 @unittest.skipUnless(shutil.which("nasm"), "needs nasm")
@@ -74,6 +76,62 @@ class ProgramsOnNeo3x(unittest.TestCase):
                     written, said = self.with_disks(name, *cd, *options)
                     self.assertEqual(written, programs.expected(name).splitlines(), said)
                     self.assertTrue(said.startswith("exit code 0\n"), said)
+
+    def test_tables_of_windows_cannot_be_freed(self):
+        """Not by a program that takes them for its own memory, as one does after a mistake."""
+        machine = self.machine("modules")
+        program = programs.assemble_one(machine / "drive_c", "greedy", of="WINDOWS")
+        written, said = programs.run(machine, program)
+        self.assertEqual([line for line in written.splitlines() if not line.startswith((" ", "LIBONE"))],
+                         ["GlobalFree=0000", "FreeSelector=0000", "FreeResource=0000", "GlobalFree=0000", "LoadLibrary again=0000", "end"])
+        self.assertTrue(said.startswith("exit code 0\n"), said)
+        self.assertEqual(len(re.findall(r"wanted to free the table of LIBONE, handle [0-9A-F]{4}h, which Windows still needs", said)), 3, said)
+
+    def test_a_program_finds_the_files_beside_it(self):
+        """As when Program Manager starts it: its folder is the current one."""
+        machine = self.machine("exported")
+        windows, own = machine / "drive_c/WINDOWS", machine / "drive_c/APPS/OWN"
+        own.mkdir(parents=True)
+        for name in ("EXPORTED.EXE", "LIBEXP.DLL"):
+            (windows / name).rename(own / name)
+        done = self.neo3x(machine, "C:\\APPS\\OWN\\EXPORTED.EXE", "--headless", "--kernel-only")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+
+    def test_errors_of_the_coprocessor(self):
+        """They are interrupt 75h, for a program that has a function there."""
+        machine = self.machine("start")
+        program = programs.assemble_one(machine / "drive_c", "latch", of="WINDOWS")
+        self.assertEqual(programs.run(machine, program), (programs.expected("latch"), "exit code 0\n"))
+
+    def with_network(self, name, program, *options):
+        machine = pathlib.Path(tempfile.mkdtemp(prefix=f"{name}-", dir=self.folder))
+        programs.make_machine(machine, program, [])
+        return programs.run(machine, program, options=options)
+
+    def test_windows_sockets(self):
+        """WINSOCK.DLL: each function, each error, and the messages, as the specification has them."""
+        for name in programs.WITH_NETWORK:
+            program = programs.assemble_with_postbox(self.folder / "network", name)
+            for options in ((), ("--move-memory",)):
+                with self.subTest(program=name, options=options):
+                    written, said = self.with_network(name, program, "--network", *options)
+                    self.assertEqual(written.splitlines(), programs.expected(name).splitlines(), said)
+                    self.assertEqual(said, "exit code 0\n")
+
+    def test_no_network_without_the_option(self):
+        program = programs.assemble_with_postbox(self.folder / "offline", "sockets", "-DOFFLINE")
+        written, said = self.with_network("offline", program)
+        self.assertEqual(written.splitlines()[-3:], ["WSAStartup 1.0=276B", "socket=FFFF", "    its error=276D"])
+        self.assertEqual(said, "exit code 0\nneo3x: SOCKETS wants to use the network, which neo3x does not allow without the option --network\n")
+
+    def test_a_file_from_a_web_server(self):
+        """By its name, with calls that wait and with messages, while the server takes its time."""
+        page = bytes(range(251)) * 100
+        with webserver.serve({"/page": page}, pause=0.05) as port:
+            program, expected = programs.assemble_fetch(functools.partial(programs.assemble_with_postbox, self.folder / "fetch", "fetch"), port, page)
+            written, said = self.with_network("fetch", program, "--network")
+        self.assertEqual([line for line in written.splitlines() if "received" in line or "sum" in line], expected, written)
+        self.assertEqual(said, "exit code 0\n")
 
     def test_windows_starts_again(self):
         """At once, and after what Microsoft's setup toolkit left to do."""

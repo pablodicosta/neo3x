@@ -100,7 +100,11 @@ void FatalAppExit(Kernel &kernel, uint16_t, uint32_t text)
 // Where imports of functions that do not exist lead
 void UndefinedFunction(Kernel &kernel)
 {
-    kernel.Report(kernel.CallerPlace() + " was ended: it called a function that was missing when it was loaded");
+    const bool only_exit = kernel.InExitFunction();
+    kernel.Report((only_exit ? "the exit function (WEP) at " : "") + kernel.CallerPlace() +
+                  " was ended: it called a function that was missing when it was loaded");
+    if (only_exit)
+        throw Kernel::ExitFunctionFailed{};
     kernel.ShowErrorBox(kernel.guest.cpu.registers, "Call to Undefined Dynalink", Kernel::ErrorTitle);
     kernel.Exit(0xff);
 }
@@ -136,7 +140,7 @@ void HandleParamError(Kernel &kernel)
     if (!frame)
         return;
     r.eip = Load16(frame);
-    Registers::Low(r.ebp, Load16(frame + 2));
+    Registers::Low(r.ebp, uint16_t(Load16(frame + 2) & ~1)); // the mark for a frame of a far call goes
     Registers::Low(r.esp, uint16_t(bp + 2));
     Registers::Low(r.eax, 0);
     Registers::Low(r.ecx, 0);

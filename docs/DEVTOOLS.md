@@ -72,7 +72,8 @@ A program can ask for keys and mouse movements: it writes a line such as `@press
 `@click` or `@drag 100 50` to COM1 (`tests/kernel/ask.inc`; the tool's description has the commands). `@picture NAME` saves the
 screen as a PPM file in the folder `--pictures` and then presses Esc (`tests/kernel/picture.inc`); `@wait 12` waits 1.2 seconds before
 the next line. `tests/kernel/pictures.py` compares such a file with one of neo3x. With `run(..., system=)`, a
-program gets files in place of those in `C:\WINDOWS\SYSTEM`, as `boot` does for GDI and USER.
+program gets files in place of those in `C:\WINDOWS\SYSTEM`, as `boot` does for GDI and USER. The programs come to the VM on a floppy; what does
+not fit on one runs in another VM after the first.
 
 **Disks:** `@disk NAME` puts NAME.img from the folder `--disks` into drive A:, `@disk none` takes it out, and `@disk back` has to come before the
 program ends, because DOS goes on from the first one (`tests/kernel/drives.inc`). With `--dos BOOT.img`, a boot disk of Windows 98 (`NEO3X_DOS_FLOPPY` in

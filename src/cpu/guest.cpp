@@ -201,6 +201,8 @@ std::string Guest::Describe(const Event &event) const
         add("exception %u, error code %04X", event.number, event.error);
         if (event.number == 14)
             add(", linear address %08X", event.address);
+        if (event.number == 16)
+            add(", coprocessor control %04X, status %04X", cpu.fpu.cwd, cpu.fpu.swd);
         break;
     case Event::Break:
         add("%s", "break");

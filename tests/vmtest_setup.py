@@ -29,6 +29,7 @@ import sounds  # noqa: E402
 import w31probe  # noqa: E402
 import w31run  # noqa: E402
 import w31s3  # noqa: E402
+import webserver  # noqa: E402
 
 OUT = ROOT / "build/tmp/vmtest-setup"
 MEDIA = os.environ.get("NEO3X_WIN31_MEDIA", "")
@@ -368,6 +369,35 @@ class InstallFromDisks(unittest.TestCase):
         self.assertEqual(played[1], (4, 3.0), "the last track to its end")
         for (_, seconds), wanted in zip(played[::2], (1.6, 1.1), strict=True):  # 30 and 20 ticks
             self.assertAlmostEqual(seconds, wanted, delta=0.3)
+
+    def test_errors_of_the_coprocessor(self):
+        """WIN87EM.DLL gets them at interrupt 75h: turned off, they stay without effect, and more numbers than the
+        coprocessor has room for are not lost."""
+        folder = OUT / "coprocessor"
+        made = {name: programs.assemble_one(folder, name) for name in programs.WITH_COPROCESSOR}
+        original = w31run.run(self.machine, list(made.values()), accel="tcg", timeout=120)
+        for name, emulated in programs.WITH_COPROCESSOR.items():
+            expected = programs.expected(name).splitlines()
+            with self.subTest(program=name, on="the original"):
+                self.assertEqual(original[made[name].name].splitlines(), [emulated.get(i, line) for i, line in enumerate(expected, 1)])
+            for options in ((), ("--move-memory",)):
+                with self.subTest(program=name, options=options):
+                    machine = self.copy(f"coprocessor/{name}{''.join(options)}", shell=made[name].name)
+                    shutil.copy(made[name], machine / "drive_c/WINDOWS")
+                    written, said = programs.run(machine, made[name], options=("--size", "640x480", *options))
+                    self.assertEqual((written.splitlines(), said), (expected, "exit code 0\n"))
+
+    def test_a_file_from_a_web_server(self):
+        """WINSOCK.DLL with the original USER: its messages, and its blocking hook."""
+        page = bytes(range(251)) * 400
+        for options in ((), ("--move-memory",)):
+            with self.subTest(options=options), webserver.serve({"/page": page}, pause=0.03) as port:
+                machine = self.copy(f"network/neo3x{''.join(options)}")
+                program, expected = programs.assemble_fetch(
+                    lambda *given, to=machine: programs.assemble_one(to / "drive_c", "fetch", of="WINDOWS", options=given), port, page, "-DWITH_USER")
+                written, said = programs.run(machine, program, options=("--size", "640x480", "--network", *options))
+                self.assertEqual([line for line in written.splitlines() if "received" in line or "sum" in line], expected, written)
+                self.assertEqual(said, "exit code 0\n")
 
     def test_a_person_records_and_plays(self):
         """Sound Recorder saves what the microphone hears, and Media Player plays music, for as long as nobody stops it."""

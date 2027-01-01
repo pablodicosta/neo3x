@@ -25,6 +25,7 @@
 #include "kernel/ne_builder.h"
 #include "kernel/profile.h"
 #include "kernel/task.h"
+#include "winsock/winsock.h"
 
 namespace neo3x
 {
@@ -269,7 +270,7 @@ bool Kernel::SetUp(std::string &error)
     guest.on_not_present = [this](Guest &, uint16_t selector) {
         return SegmentMissing(selector) || Fault({Event::NotPresent, 11, selector & ~3u, selector, 0});
     };
-    guest.on_exception = [this](Guest &, const Event &event) { return LoadBiosSelector(event) || Fault(event); };
+    guest.on_exception = [this](Guest &, const Event &event) { return LoadBiosSelector(event) || ServePort(event) || ServeCoprocessor(event) || Fault(event); };
     guest.on_break = [this](Guest &) { return drivers->Interrupt(), true; };
     heap.may_discard = [this](GlobalHeap::Block &block) {
         // The function of the task that owns the block decides, in whatever
@@ -283,6 +284,10 @@ bool Kernel::SetUp(std::string &error)
         return uint16_t(CallGuest(function, entry, {block.Handle()})) != 0;
     };
     ReplaceFile("TOOLHELP", "TOOLHELP.DLL", AddToolhelp);
+    // Windows has none itself. Where programs look for it, and in place of one that they bring
+    constexpr const char *WinsockFile = "WINSOCK.DLL";
+    ReplaceFile("WINSOCK", WinsockFile, AddWinsock);
+    replaced_files[std::string(SystemDirectory) + "\\" + WinsockFile] = replaced_files[WinsockFile];
     return drivers->Start(error);
 }
 
@@ -291,6 +296,13 @@ bool Kernel::Run(const std::string &program, std::string &error)
     if (!SetUp(error))
         return false;
     UseKernelStack(guest.cpu.registers);
+    // The user's own choice finds the files beside it, as when Program Manager starts it.
+    if (const size_t name = program.rfind('\\'); name != std::string::npos)
+    {
+        DosError none = NoError;
+        if (const std::string folder = dos.FullPathOf(program.substr(0, std::max<size_t>(name, 3)), none); !none)
+            dos.GoTo(folder);
+    }
     try
     {
         Task *first = StartWindows(error) ? StartShell(program.empty() ? SystemSetting("boot", "shell", "PROGMAN.EXE") : program, error) : nullptr;

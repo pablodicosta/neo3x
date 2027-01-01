@@ -18,13 +18,15 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import disks  # noqa: E402
 import w31run  # noqa: E402
+import webserver  # noqa: E402
 
-PROGRAMS = ("start", "memory", "results", "local", "strings", "files", "settings", "modules", "exported", "folded", "turned", "tail", "resource", "named", "handler", "tasks", "errors",
-            "small", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
+# None may be called NOTHERE: several look for a program of that name, which has to be missing.
+PROGRAMS = ("start", "stacked", "apart", "memory", "results", "local", "heaps", "strings", "files", "settings", "modules", "layers", "exported", "folded", "turned", "tail", "resource", "large", "named", "handler", "tasks", "errors",
+            "small", "ports", "notdos", "reads", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
             "insides", "stacks", "notices", "catches", "leaves", "owners",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
-LIBRARIES = ("libone", "libtwo", "libexp", "libbad", "libmiss", "penwin")
-OTHER_PROGRAMS = ("taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "several", "damages", "unseen", "whole")
+LIBRARIES = ("libone", "libtwo", "libbase", "libmid", "libtop", "libsick", "libexp", "libbad", "libmiss", "penwin")
+OTHER_PROGRAMS = ("user1", "user2", "taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "several", "damages", "unseen", "whole")
 # Those that call the display driver, on a screen with 256 colours. The originals are a
 # driver of S3 (expected/NAME.256.txt) and the VGA's (expected/NAME.txt): each line has to be
 # as from one of them, but for these numbers of lines (docs/DRIVERS.md, "256 colours"):
@@ -82,6 +84,13 @@ CD = "cd"  # the one that is in the drive at first
 # A CD with music: expected/albums.txt is from the original with the CD-ROM drive of DOSBox-X, which cannot go on after a pause
 # (51 and 53) and does not say where it is after "seek" (66 and 67): there neo3x does as Microsoft's description of MCI says.
 MUSIC_CD, MUSIC_SECONDS = "music", (5, 4, 3)
+# Errors of the coprocessor: the original needs the processor that QEMU emulates (w31run.run, accel="tcg"). That one
+# differs from a real one in the lines that WITH_COPROCESSOR names: a bit of the control word that is always 1, and
+# more numbers than fit into the coprocessor, which WIN87EM.DLL is there for. expected/ has what a real one gives.
+WITH_COPROCESSOR = {"latch": {}, "numbers": {2: "the hardware has=133C", 9: "    their sum=0038"}}
+# With WINSOCK.DLL, which the original does not have: expected/ is right by the specification of Windows Sockets 1.1
+# (docs/WINSOCK.md). postbox.asm stands in for USER in the second one.
+WITH_NETWORK = ("sockets", "posts")
 WITH_SOUND_CARDS = ("sounding", "panel", "desktop")  # the original has some for these: without one, Control Panel has less to show
 # Those that use MMSYSTEM. For the first ones the original has sound cards (w31run.sound_drivers); QEMU's has no
 # microphone, so nothing is ever recorded there. The original has no driver for a joystick, and none that can
@@ -119,6 +128,22 @@ def assemble(folder, *options):
         make("font", "FON", of="fonts", module=module)
     programs = {name: make(name, "EXE") for name in PROGRAMS}
     return programs, [make(name, "DLL") for name in LIBRARIES] + [make(name, "EXE") for name in OTHER_PROGRAMS]
+
+
+def assemble_with_postbox(folder, name, *options):
+    """A program for which postbox.asm stands in for USER and GDI"""
+    for module in ("USER", "GDI"):
+        assemble_one(folder, "postbox", of=f"{name}-system", module=module)
+    for module in FONTS.values():
+        assemble_one(folder, "font", "FON", of="fonts", module=module)
+    return assemble_one(folder, name, options=options)
+
+
+def assemble_fetch(assemble_it, port, page, *options):
+    """fetch.asm for a file of webserver.py; and what it has to log of it, both times that it gets it"""
+    program = assemble_it("-DHOST='localhost'", f"-DPORT={port}", "-DFILE='/page'", *options)
+    answer = webserver.head(page) + page
+    return program, [f"received={len(answer):08X}", f"    sum={sum(answer) & 0xFFFF:04X}"] * 2
 
 
 def make_disks(folder):

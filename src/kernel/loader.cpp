@@ -531,6 +531,8 @@ bool Kernel::Relocate(Module &module, unsigned number, uint8_t *data, uint32_t s
                                            : 0;
             wanted = "its own segment " + std::to_string(first & 0xff) + " or function " + std::to_string(second);
         }
+        else if (first && first <= module.imports.size() && !module.imports[first - 1])
+            wanted = "a function of a library that was removed before it";
         else if (first && first <= module.imports.size())
         {
             const Module &from_module = *module.imports[first - 1];
@@ -768,7 +770,7 @@ std::vector<Module *> Kernel::Closure(Module &module) const
     std::vector<Module *> all = {&module};
     for (size_t i = 0; i < all.size(); ++i)
         for (Module *imported : all[i]->imports)
-            if (std::find(all.begin(), all.end(), imported) == all.end())
+            if (imported && std::find(all.begin(), all.end(), imported) == all.end())
                 all.push_back(imported);
     return all;
 }
@@ -907,32 +909,58 @@ void Kernel::CallExitFunction(Module &module, uint16_t reason)
     if (!module.library || !module.started || !function)
         return;
     module.started = false;
-    Registers entry = guest.cpu.registers;
+    const Registers before = guest.cpu.registers;
+    Registers entry = before;
     entry.ds = InstanceOf(module) | 1;
     entry.es = 0;
-    CallGuest(function, entry, {reason});
+    const ExitFunction outer = std::exchange(exit_function, {&module, current});
+    try
+    {
+        CallGuest(function, entry, {reason});
+    }
+    catch (const ExitFunctionFailed &)
+    {
+        guest.cpu.registers = before;
+    }
+    catch (...) // the task ends, or Windows
+    {
+        exit_function = outer;
+        throw;
+    }
+    exit_function = outer;
 }
 
 void Kernel::Release(Module &module)
 {
-    std::vector<Module *> unused;
-    for (Module *one : Closure(module))
-    {
-        uint8_t *const usage = Table(*one) + table::Usage;
-        if (Load16(usage))
-            Store16(usage, Load16(usage) - 1u);
-        if (!Load16(usage))
-            unused.push_back(one);
-    }
-    // A program that ends is the running task until its libraries' functions
-    // have been called, so its module goes last.
-    if (current)
-        std::stable_partition(unused.begin(), unused.end(), [this](const Module *one) { return one != current->module; });
-    for (Module *one : unused)
-    {
+    constexpr uint16_t Leaves = 0x8000; // what the original shows meanwhile
+    if (module.goes)
+        return;
+    const std::vector<Module *> all = Closure(module);
+    const auto usage = [this](const Module &one) { return Table(one) + table::Usage; };
+    for (const Module *const one : all)
+        if (Load16(usage(*one)))
+            Store16(usage(*one), Load16(usage(*one)) - 1u);
+    // What it used goes before it, the newest first. The exit functions of all those are
+    // called before the first is removed, so that each still finds the others (program
+    // `layers`). It is the last, also for a program, which is the running task until then.
+    std::vector<Module *> others;
+    for (auto one = modules.rbegin(); one != modules.rend(); ++one)
+        if (one->get() != &module && !(*one)->goes && std::find(all.begin(), all.end(), one->get()) != all.end() && !Load16(usage(**one)))
+            others.push_back(one->get());
+    for (Module *const one : others)
+        one->goes = true;
+    module.goes = !Load16(usage(module));
+    if (module.goes)
+        Store16(usage(module), Leaves);
+    for (Module *const one : others)
         CallExitFunction(*one, 0);
+    for (Module *const one : others)
         Remove(*one);
-    }
+    if (!module.goes)
+        return;
+    Store16(usage(module), 0);
+    CallExitFunction(module, 0);
+    Remove(module);
 }
 
 void Kernel::Remove(Module &module)
@@ -947,6 +975,8 @@ void Kernel::Remove(Module &module)
     const auto found = std::find_if(modules.begin(), modules.end(), [&](const auto &one) { return one.get() == &module; });
     Store16(Table(**(found - 1)) + table::Next, Load16(Table(module) + table::Next));
     heap.FreeOwned(module.handle); // its table too
+    for (const auto &other : modules)
+        std::replace(other->imports.begin(), other->imports.end(), &module, static_cast<Module *>(nullptr));
     modules.erase(found);
 }
 

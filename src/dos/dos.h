@@ -53,6 +53,8 @@ class Dos
     bool Select(uint16_t psp);
     Process *current = nullptr;
     uint16_t current_psp = 0;
+    // The current drive and directory of that program: C:\WINDOWS
+    DosError GoTo(const std::string &full);
 
     // INT 21h with these registers; the result goes into them, with the carry
     // flag for an error. False for a function that DOS does not have here.

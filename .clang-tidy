@@ -41,4 +41,4 @@ HeaderFilterRegex: '/(src|tests)/'
 CheckOptions:
   # Private parts of the C library's, GLib's and SDL's headers: their public
   # header is the one to include, which this check cannot tell.
-  misc-include-cleaner.IgnoreHeaders: 'bits/.*;sys/ucontext\.h;ucontext\.h;glib.*;linux/prctl\.h;sched\.h;elf\.h;SDL.*'
+  misc-include-cleaner.IgnoreHeaders: 'bits/.*;sys/ucontext\.h;ucontext\.h;glib.*;linux/prctl\.h;sched\.h;elf\.h;SDL.*;asm-generic/.*;sys/e?poll\.h'

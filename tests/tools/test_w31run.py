@@ -23,6 +23,18 @@ class W31Run(unittest.TestCase):
         with self.assertRaises(qemu.QemuError):
             w31run.shell_ini(self.folder, "START.EXE")
 
+    def test_programs_that_do_not_fit_on_one_floppy(self):
+        def file(name, size):
+            path = self.folder / name
+            path.write_bytes(bytes(size))
+            return path
+        room = w31run.FLOPPY_ROOM
+        small, large, other, shared = (file("A.EXE", 1000), file("B.EXE", room // 2), file("C.EXE", room // 4), file("D.DLL", room // 4))
+        self.assertEqual(w31run.floppies([small, other], [shared], {}), [[small, other]])
+        self.assertEqual(w31run.floppies([small, other, large], [shared], {}), [[small, other], [large]])
+        self.assertEqual(w31run.floppies([other, large, small], [shared], {}), [[other, small], [large]], "those that fit fill the first one")
+        self.assertEqual(w31run.floppies([small, other], [], {"A.EXE": [large], "C.EXE": [large]}), [[small], [other]], "with their own files")
+
     def test_results_of_several_programs(self):
         text = (f"noise\r\n@keys 1E\r\n== A.EXE\r\none\r\n = two\r\n@mouse 1 1\r\n@keys 57 D7\r\n== B.EXE\r\n"
                 f"== C.EXE\r\nthree\r\n{w31run.DONE}\r\n")

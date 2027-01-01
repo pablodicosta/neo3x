@@ -34,7 +34,7 @@ class GlobalHeap
     {
         uint32_t address = 0, size = 0; // size 0: thrown out, or never filled
         uint16_t selector = 0;          // the first of its selectors
-        unsigned selectors = 1;         // one for each 64 KB
+        unsigned selectors = 1;         // one for each 64 KB, also while it is empty
         uint16_t owner = 0;             // the PSP of a task, or a module
         bool moveable = false, discardable = false, notify = false;
         bool low = false;  // below 640 KB
@@ -53,6 +53,8 @@ class GlobalHeap
     // All return null or 0 when they fail. An allocation may move other blocks:
     // host addresses into guest memory do not survive one.
     Block *Allocate(uint32_t size, unsigned flags, uint16_t owner, bool low = false);
+    // An empty one with the selectors for this size, so that it keeps its handle when it is filled
+    Block *AllocateEmpty(uint32_t later, unsigned flags, uint16_t owner);
     Block *AllocateCode(uint32_t size, unsigned flags, uint16_t owner);
     // Another size; `may_move` false: only in place.
     bool Resize(Block &block, uint32_t size, bool zero, bool may_move = true);
@@ -103,6 +105,7 @@ class GlobalHeap
 
     uint32_t FindSpace(uint32_t size, bool low, bool from_top) const;
     uint32_t MakeSpace(uint32_t size, bool low, bool from_top);
+    bool ChangeSelectors(Block &block, unsigned count);
     bool Describe(Block &block);                  // writes its descriptors,
     bool Describe(Block &block, Segment segment); // of this kind
     void Move(Block &block, uint32_t address);

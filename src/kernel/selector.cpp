@@ -57,10 +57,7 @@ uint16_t AllocSelector(Kernel &kernel, uint16_t selector)
 uint16_t FreeSelector(Kernel &kernel, uint16_t selector)
 {
     if (GlobalHeap::Block *block = kernel.heap.Find(selector))
-    {
-        kernel.heap.Free(*block);
-        return 0;
-    }
+        return kernel.FreeForProgram(*block) ? uint16_t(0) : selector;
     if (const Segment *segment = kernel.guest.ldt.Find(selector))
         for (unsigned count = Tiles(*segment), i = 0; i < count; ++i)
             kernel.guest.ldt.Clear(Ldt::Slot(selector) + i);

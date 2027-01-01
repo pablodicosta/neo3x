@@ -17,7 +17,7 @@ namespace table
 {
 constexpr unsigned Usage = 2, Entries = 4, Next = 6, DataSegmentEntry = 8, LoadInfo = 0x0a, Flags = 0x0c,
                    DataSegment = 0x0e, HeapSize = 0x10, StackSize = 0x12, StartIp = 0x14, StartSegment = 0x16,
-                   SegmentCount = 0x1c, ImportCount = 0x1e, Segments = 0x22, Resources = 0x24, ResidentNames = 0x26,
+                   StackPointer = 0x18, StackSegment = 0x1a, SegmentCount = 0x1c, ImportCount = 0x1e, Segments = 0x22, Resources = 0x24, ResidentNames = 0x26,
                    Imports = 0x28, ImportedNames = 0x2a, NonResidentNames = 0x2c, Shift = 0x32, ExpectedVersion = 0x3e,
                    HeaderSize = 0x40;
 // An entry of the segment table
@@ -46,11 +46,12 @@ struct Module
     uint16_t handle = 0; // the selector of its table
     std::string name, path;
     std::vector<uint8_t> file;
-    std::vector<Module *> imports;
+    std::vector<Module *> imports; // null: one that was removed before this one
     std::vector<Entry> entries; // by ordinal - 1
     bool library = false;
     bool loads_itself = false; // all segments but the first (own_loader.cpp)
     bool started = false; // its start function has run
+    bool goes = false;    // nobody uses it, and it is being removed
 
     // The file's name without its directory
     std::string_view FileName() const { return std::string_view(path).substr(path.rfind('\\') + 1); }

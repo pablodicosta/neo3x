@@ -149,6 +149,17 @@ GlobalHeap::Block *GlobalHeap::Allocate(uint32_t size, unsigned flags, uint16_t 
     return nullptr;
 }
 
+GlobalHeap::Block *GlobalHeap::AllocateEmpty(uint32_t later, unsigned flags, uint16_t owner)
+{
+    Block *const block = Allocate(0, flags, owner);
+    const unsigned needed = SelectorsFor(Rounded(later));
+    if (!block || needed == 1)
+        return block;
+    if (ChangeSelectors(*block, needed) && Describe(*block))
+        return block;
+    Free(*block);
+    return nullptr;
+}
 GlobalHeap::Block *GlobalHeap::AllocateCode(uint32_t size, unsigned flags, uint16_t owner)
 {
     Block *block = Allocate(size, flags, owner);
@@ -189,6 +200,24 @@ void GlobalHeap::Move(Block &block, uint32_t address)
         }
 }
 
+// More selectors have to lie in a row: the handle changes. Fewer: the rest is given back.
+bool GlobalHeap::ChangeSelectors(Block &block, unsigned count)
+{
+    const unsigned old = Ldt::Slot(block.selector);
+    unsigned slot = old;
+    if (count > block.selectors && !(slot = guest.ldt.Allocate(count)))
+        return false;
+    for (unsigned i = slot == old ? count : 0; i < block.selectors; ++i)
+        guest.ldt.Clear(old + i);
+    if (slot != old)
+    {
+        auto entry = blocks.extract(block.selector);
+        block.selector = entry.key() = Ldt::Selector(slot);
+        blocks.insert(std::move(entry));
+    }
+    block.selectors = count;
+    return true;
+}
 bool GlobalHeap::Resize(Block &block, uint32_t size, bool zero, bool may_move)
 {
     if (size > HighEnd)
@@ -225,25 +254,8 @@ bool GlobalHeap::Resize(Block &block, uint32_t size, bool zero, bool may_move)
     kind.code = block.code;
     if (const Segment *now = before ? guest.ldt.Find(block.selector) : nullptr)
         kind = *now;
-    const unsigned selectors = SelectorsFor(size);
-    if (selectors != block.selectors)
-    {
-        // More selectors have to lie in a row: the handle changes. Fewer: the
-        // rest is given back.
-        const unsigned old = Ldt::Slot(block.selector);
-        unsigned slot = old;
-        if (selectors > block.selectors && !(slot = guest.ldt.Allocate(selectors)))
-            return false;
-        for (unsigned i = slot == old ? selectors : 0; i < block.selectors; ++i)
-            guest.ldt.Clear(old + i);
-        if (slot != old)
-        {
-            auto entry = blocks.extract(block.selector);
-            block.selector = entry.key() = Ldt::Selector(slot);
-            blocks.insert(std::move(entry));
-        }
-        block.selectors = selectors;
-    }
+    if (!ChangeSelectors(block, SelectorsFor(size)))
+        return false;
     if (before)
         placed.erase(block.address);
     if (before && address != block.address)
@@ -266,10 +278,7 @@ bool GlobalHeap::Discard(Block &block)
         return false;
     placed.erase(block.address);
     block.address = block.size = 0;
-    for (unsigned i = 1; i < block.selectors; ++i)
-        guest.ldt.Clear(Ldt::Slot(block.selector) + i);
-    block.selectors = 1;
-    return Describe(block);
+    return Describe(block); // it keeps all its selectors, and so its handle when it is filled again
 }
 
 void GlobalHeap::Free(Block &block)

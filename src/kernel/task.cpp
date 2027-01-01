@@ -187,13 +187,18 @@ Task *Kernel::AddTask(Module &module, uint16_t instance, const CommandLine &tail
     r.eflags = 0x202;
     r.cs = start ? uint16_t(Load16(start + table::Handle) | 1) : uint16_t(0);
     r.eip = Load16(header + table::StartIp);
-    r.ds = r.ss = instance | 1;
+    r.ds = instance | 1;
     r.es = task->psp;
     r.ebx = stack;
     r.ecx = Load16(header + table::HeapSize);
     r.esi = previous;
     r.edi = instance;
-    r.esp = data ? uint16_t((Load16(data + table::Room) + stack) & ~1) : 0u;
+    // The stack begins where the program's file or its own loader says, or else above the data.
+    const uint8_t *const stack_segment = SegmentEntry(module, Load16(header + table::StackSegment));
+    r.ss = stack_segment && stack_segment != data ? uint16_t(Load16(stack_segment + table::Handle) | 1) : r.ds;
+    r.esp = Load16(header + table::StackPointer);
+    if (!r.esp && data)
+        r.esp = uint16_t((Load16(data + table::Room) + stack) & ~1);
     Store16(database + tdb::StackSegment, r.ss);
     Store16(database + tdb::StackPointer, r.sp());
     task->fpu = first_fpu;
@@ -231,7 +236,7 @@ void Kernel::InitTask(Registers &r)
         Store16(data + StackLowest, r.sp());
         Store16(data + StackStart, r.sp());
         if (r.cx())
-            LocalHeap(*this, r.ds).Init(0, r.cx());
+            LocalHeap(*this, r.ds, true).Init(0, r.cx());
         Registers::Low(r.ecx, limit);
     }
     uint8_t *prefix = Prefix(*current);
@@ -340,6 +345,19 @@ void Kernel::Yield(bool wait)
     Store16(events(), Load16(events()) - 1u);
 }
 
+void Kernel::Rest()
+{
+    guest.cpu.interrupts_enabled = true;
+    const auto events = [this] { return Database(*current) + tdb::Events; };
+    Store16(events(), Load16(events()) + 1u);
+    Task *const next = NextTask();
+    if (next && next != current)
+        SwitchTo(*next);
+    else
+        drivers->Wait();
+    Store16(events(), Load16(events()) - 1u);
+}
+
 void Kernel::YieldTo(uint16_t handle)
 {
     if (current)
@@ -417,6 +435,7 @@ void Kernel::EndTask(Task &task, uint16_t exit_value)
     CallSafely([&] { Notify(Notice::TaskEnds, exit_value & 0xff); });
     listeners.Remove(task.handle);
     catchers.Remove(task.handle);
+    drivers->winsock.TaskEnds(task.handle);
     // One that ends itself is not counted from here on, and gets no signal if
     // it is the last; after a fault it does.
     task.leaves = exit_value != TaskEnd::AfterFault;

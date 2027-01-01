@@ -29,20 +29,22 @@ constexpr auto MostToMakeUp = 1s;  // the ticks of a longer time are lost, as on
 constexpr unsigned TimesWithoutInput = 1000; // far more than USER needs to draw a box
 constexpr uint32_t DirectionFlag = 0x400;
 
-void Interrupting(Kernel &kernel, uint32_t function, Registers registers, Kernel::InterruptLevel level,
+uint32_t Interrupting(Kernel &kernel, uint32_t function, Registers registers, Kernel::InterruptLevel level,
                   std::initializer_list<uint16_t> arguments = {})
 {
     kernel.UseInterruptStack(registers, level);
     registers.ds = registers.es = registers.ss;
     registers.eflags &= ~DirectionFlag;
-    kernel.CallGuest(function, registers, arguments);
+    const uint32_t result = kernel.CallGuest(function, registers, arguments);
     kernel.guest.cpu.interrupts_enabled = true;
+    return result;
 }
 
 } // namespace
 
 Drivers::Drivers(Kernel &owner, const Devices &devices)
-    : kernel(owner), input(devices.input), wave_out(*this, devices), wave_in(*this, devices.recorder), display(devices.screen)
+    : kernel(owner), input(devices.input), wave_out(*this, devices), wave_in(*this, devices.recorder), display(devices.screen),
+      winsock(owner, devices.network)
 {
 }
 
@@ -103,6 +105,7 @@ bool Drivers::Start(std::string &error)
     };
     wave_out.player->Notify(interrupt);
     wave_in.recorder->Notify(interrupt);
+    winsock.Notify(interrupt);
     return true;
 }
 
@@ -138,6 +141,7 @@ void Drivers::Interrupt()
         wave_out.Run();
         wave_in.Run(true);
     }
+    winsock.Run();
     // What comes before Windows has started waits.
     if (serving_input || !TakesInput())
         return;
@@ -156,7 +160,7 @@ void Drivers::Interrupt()
 
 bool Drivers::CanInterrupt() const
 {
-    return timers.AnyRuns() || events.AnyRuns() || wave_out.AnyPlays() || wave_in.IsRecording() || (input->IsOpen() && TakesInput());
+    return timers.AnyRuns() || events.AnyRuns() || wave_out.AnyPlays() || wave_in.IsRecording() || winsock.AnyWaits() || (input->IsOpen() && TakesInput());
 }
 
 void Drivers::Wait()
@@ -210,6 +214,13 @@ void Drivers::TellOfSound(std::initializer_list<uint16_t> arguments, bool interr
 void Drivers::TellOfInput(uint32_t function, const Registers &registers) const
 {
     Interrupting(kernel, function, registers, Kernel::InputLevel);
+}
+
+uint16_t Drivers::AskUser(unsigned ordinal, std::initializer_list<uint16_t> arguments) const
+{
+    const Module *const user = kernel.FindModule("USER");
+    const uint32_t function = user ? kernel.EntryPoint(*user, ordinal) : 0;
+    return function ? uint16_t(Interrupting(kernel, function, kernel.guest.cpu.registers, Kernel::NetworkLevel, arguments)) : uint16_t(0);
 }
 
 } // namespace neo3x

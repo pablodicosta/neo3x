@@ -1,0 +1,8 @@
+CX of InitTask=F487
+SP=07F1
+BX=1400
+CX=0400
+SS is DS=0000
+SP now=07EF
+size of DS=1820
+size of SS=1020

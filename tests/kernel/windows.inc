@@ -63,6 +63,7 @@ MODULE_REFERENCE USER, 'USER'
 %define GDI_CreateDIBPatternBrush 445
 %define GDI_PolyPolygon 450
 %define USER_InitApp 5
+%define USER_PostQuitMessage 6
 %define USER_ExitWindows 7
 %define USER_SetTimer 10
 %define USER_KillTimer 12
@@ -79,6 +80,7 @@ MODULE_REFERENCE USER, 'USER'
 %define USER_DrawText 85
 %define USER_GetMessage 108
 %define USER_PeekMessage 109
+%define USER_PostMessage 110
 %define USER_DispatchMessage 114
 %define USER_GetWindowLong 135
 %define USER_SetWindowLong 136

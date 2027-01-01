@@ -529,6 +529,10 @@ modules it imports, by handle.
   GlobalPageLock count for all.
 - A block of more than 64 KB has a selector for every 64 KB, 8 apart. Each reaches to the block's end.
   GlobalSize knows only the first.
+- **A block keeps all its selectors while it is empty,** and so its handle when it gets its contents again. Only when it grows over another 64 KB
+  does GlobalReAlloc give a new handle. A resource has the selectors for its size from LoadResource on, also if it is read later (program `large`).
+- After GlobalFree of a resource, in place of FreeResource, the old handle stays in the module's table, and LoadResource gives it again.
+- neo3x does not free the table of a module or a task for a program, which the original does (and Windows goes down then). It says so on the terminal.
 - A discarded block keeps its selector, not present: rights 73h (code 7Bh), flags 4100h (code 4900h).
 - GlobalReAlloc(h, 0, GMEM_MODIFY | GMEM_SHARE) makes the module that calls it the owner. USER does that with what a program puts on
   the clipboard, so that it stays when the program ends (program `blocks`).
@@ -568,7 +572,7 @@ modules it imports, by handle.
 - **`__GP`:** as described above under "When something goes wrong". The error code is 0, or the bad selector without its two
   low bits, also for a block that was thrown out. HasGPHandler finds an address from the row's first offset up to, but
   not including, its end.
-- **K327 without bit 15:** SP = BP + 2, BP = [BP], AX = CX = DX = ES = 0, SI and DI kept; it goes on at
+- **K327 without bit 15:** SP = BP + 2, BP = [BP] without its bit 0, which marks the frame of a far call, AX = CX = DX = ES = 0, SI and DI kept; it goes on at
   the offset [BP-2] in the segment that called K327. So Wine is right, and not w16's K327, which returns.
 - **A program that faults** (measured with SetErrorMode(2), which leaves the box out): its signal function gets 666h, then
   the usual 20h; the exit value is FFFFh both times. UW has 4CFFh.
@@ -657,7 +661,11 @@ GDI asks for `FONTDIR` in every .FON file. Those made for Windows 3.0 only have 
 
 - InitTask fills in the first 16 bytes of the data segment: what a program has there is lost.
 - It leaves a word of 0 on the stack, and BP pointing there: the last frame of a stack trace (program `start`).
-- A program's own module is removed last: the WEPs of its libraries run while it is still the running task.
+- **When a module goes,** with FreeLibrary or at a program's end, so do the modules that only it still used (program `layers`). First the WEPs of all
+  those run, the module that was loaded last first; each still finds the others, and can call them. Then they are removed, in the same order.
+  Only then comes the WEP of the module itself: what it used is gone, and a call of that fails. Meanwhile its own count is 8000h.
+- A program's own module is the last too: the WEPs of its libraries run while it is still the running task.
+- A mistake in a WEP ends only the WEP, without a box. neo3x tells it on the terminal.
 - A WEP that returns without removing its argument is accepted. Paintbrush's PBRUSH.DLL has such a one (library `LIBTWO` of
   the program `modules`).
 
@@ -702,6 +710,37 @@ original does in Standard mode (program `dpmi`):
 An operating-system fixup of type 5 turns `9B` into `90`; type 6 turns `90 9B` into `CD 3D`, which is the emulator's `FWAIT`.
 KERNEL serves INT 3Dh until WIN87EM sets it.
 
+### Errors of the coprocessor
+
+On a PC they are no fault (exception 16) but an interrupt of the hardware, which programs find at INT 75h. WIN87EM.DLL has its function there and
+needs it: it leaves two errors on in the coprocessor, "invalid operation" and "denormal", also when the program has turned all off (control word
+137Ch for 133Fh, program `numbers`). With the first it makes the coprocessor's stack longer than 8 numbers: the oldest go into memory. An error
+that the program has turned off is cleared, and nothing else happens. Without this, a program that rounds a number that is too large ends with a
+fault, although it wanted none.
+
+- neo3x calls the function at INT 75h, if there is one, when Linux reports the error. Writing to the ports F0h, A0h and 20h, with which such a
+  function ends the interrupt, does nothing.
+- WIN87EM reads the failed instruction and repeats a copy of it, both through the addresses that the coprocessor gives. Processors since about
+  2013 give only the offsets, and 0 for the segments. neo3x finds the segment by comparing the instruction there with the bits that the
+  coprocessor keeps of it, in the code that runs and in what called it, and gives it to WIN87EM when that uses the selector 0.
+- **A difference that stays:** a PC interrupts right after the failed instruction, Linux before the next one for the coprocessor. If the program
+  has changed the number in memory in between, WIN87EM repeats the instruction with the new one.
+- The reference VM cannot show any of this under KVM, whose processor gives exception 16 and ends the program. `w31run.run(accel="tcg")` has a
+  processor made by QEMU that does it right for the first error; it does not know that the coprocessor's stack can be full.
+
+### Ports of the hardware
+
+In Standard mode a program can use them. neo3x has those that programs of Windows were seen to use (`src/kernel/ports.cpp`): the PC's clock chip (70h
+and 71h), which tells how much memory there is, as Windows Setup, MSD and a browser ask it (program `ports`), and the ones that end an
+interrupt. Any other port is a fault of the program. Other registers of the clock chip give 0, and the terminal says so.
+
+### Where a program's stack begins
+
+At the address that the header of its file has at 18h, in the segment that 1Ah names; if the address is 0, above its data and the room for the
+stack (programs `stacked`, `apart`). An odd address stays odd. The segment can be another one than that of the data. KERNEL looks there only
+when the program starts: the loader of a program that loads itself can write it there, and some have to, because they make the size of the data
+in the table larger first (program `selves`).
+
 ### Strings and atoms
 
 - lstrcmp and lstrcmpi compare in lower case. AnsiUpper of FFh gives 9Fh, which is a mistake of 3.1's own.
@@ -714,6 +753,9 @@ KERNEL serves INT 3Dh until WIN87EM sets it.
 ### Files
 
 - INT 21h 60h (the full path) never works in Standard mode: always error 2, and nothing is written.
+- Reading needs room only for what the file has. Programs ask for 8 KB with a block that just fits a small file (program `reads`).
+- A function that DOS does not have (6Bh, and all after 6Ch) is no error: AL is 0, and the carry flag stays as it was. 71h, for the long names of Windows
+  95, gives 7100h with the carry flag, and programs then use the old functions (program `notdos`, also on MS-DOS 7.1).
 - FileCDR's function gets the path as drive, directory and the name as the program gave it (`C:\FTEST\watched.txt`), in its
   own case. It is called only after success (39h, 3Ah, 3Ch, 41h, 4301h, 56h were seen), and not when a private
   .INI file that exists is written.

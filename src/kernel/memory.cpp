@@ -64,9 +64,8 @@ uint16_t GlobalReAlloc(Kernel &kernel, uint16_t handle, uint32_t size, uint16_t 
 
 uint16_t GlobalFree(Kernel &kernel, uint16_t handle)
 {
-    if (GlobalHeap::Block *block = kernel.heap.Find(handle))
-        kernel.heap.Free(*block);
-    return 0;
+    GlobalHeap::Block *const block = kernel.heap.Find(handle);
+    return !block || kernel.FreeForProgram(*block) ? uint16_t(0) : handle;
 }
 
 uint32_t GlobalLock(Kernel &kernel, uint16_t handle)
@@ -225,7 +224,7 @@ LocalHeap Heap(Kernel &kernel) { return LocalHeap(kernel, Caller(kernel).ds); }
 
 uint16_t LocalInit(Kernel &kernel, uint16_t segment, uint16_t start, uint16_t end)
 {
-    return LocalHeap(kernel, segment ? segment : Caller(kernel).ds).Init(start, end);
+    return LocalHeap(kernel, segment ? segment : Caller(kernel).ds, true).Init(start, end);
 }
 uint16_t LocalAlloc(Kernel &kernel, uint16_t flags, uint16_t size) { return Heap(kernel).Alloc(flags, size); }
 uint16_t LocalReAlloc(Kernel &kernel, uint16_t handle, uint16_t size, uint16_t flags)
@@ -260,6 +259,19 @@ uint32_t GetHeapSpaces(Kernel &kernel, uint16_t handle)
 }
 
 } // namespace
+
+bool Kernel::FreeForProgram(GlobalHeap::Block &block)
+{
+    if (block.owner != block.selector) // those that own themselves are such tables
+    {
+        heap.Free(block);
+        return true;
+    }
+    const Module *const module = ModuleOf(block.selector);
+    Report(CallerPlace() + " wanted to free the table of " + (module ? module->name : "a task") + ", handle " + Hex(block.selector) +
+           ", which Windows still needs; it stays");
+    return false;
+}
 
 // Only discardable blocks count how often they are locked: the selector of any
 // other stays good wherever the block moves.

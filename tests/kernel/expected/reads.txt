@@ -1,0 +1,9 @@
+8 KB wanted, 100 bytes there=0064
+    carry=0000
+    the first=01020304
+up to the last byte of the block=0064
+    carry=0000
+    the last=61626364
+at the end of the file=0000
+    carry=0000
+_lread=0064

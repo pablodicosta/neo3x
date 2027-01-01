@@ -155,11 +155,13 @@ uint32_t SizeOf(const Kernel &kernel, const Resource &resource)
     return uint32_t(Load16(Field(kernel, resource, FileLength))) << ResourceTable(kernel, *resource.module).Shift();
 }
 
+// Without a size it is empty, until it is read.
 GlobalHeap::Block *Allocate(Kernel &kernel, const Resource &resource, uint32_t size)
 {
     const bool discardable = Load16(Field(kernel, resource, ResourceFlags)) & DiscardableResource;
-    return kernel.heap.Allocate(size, GlobalHeap::Moveable | (discardable ? unsigned(GlobalHeap::Discardable) : 0u),
-                                resource.module->handle);
+    const unsigned flags = GlobalHeap::Moveable | (discardable ? unsigned(GlobalHeap::Discardable) : 0u);
+    return size ? kernel.heap.Allocate(size, flags, resource.module->handle)
+                : kernel.heap.AllocateEmpty(SizeOf(kernel, resource), flags, resource.module->handle);
 }
 
 // Reads a resource as it is in the file, into the memory given or into new.
@@ -309,9 +311,8 @@ uint16_t FreeResource(Kernel &kernel, uint16_t memory)
         Store16(Field(kernel, resource, ResourceHandle), 0);
         SetInMemory(kernel, resource, false);
     }
-    if (GlobalHeap::Block *block = kernel.heap.Find(memory))
-        kernel.heap.Free(*block);
-    return 0;
+    GlobalHeap::Block *const block = kernel.heap.Find(memory);
+    return !block || kernel.FreeForProgram(*block) ? uint16_t(0) : memory;
 }
 
 // The module's file, opened, at the resource

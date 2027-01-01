@@ -32,7 +32,8 @@ class LocalHeap
         Discarding = 2,
     };
 
-    LocalHeap(Kernel &owner, uint16_t data_segment);
+    // `is_new`: Init makes it now, and what the segment has of an older one does not count
+    LocalHeap(Kernel &owner, uint16_t data_segment, bool is_new = false);
 
     bool Exists() const { return info != 0; }
     bool Init(uint16_t start, uint16_t end);
@@ -71,7 +72,7 @@ class LocalHeap
   private:
     uint16_t Word(unsigned at) const;
     void Set(unsigned at, unsigned value);
-    void Refresh();
+    void Refresh(bool is_new = false);
 
     // Blocks, by the address of their header
     unsigned Next(unsigned block) const { return Word(block + 2); }

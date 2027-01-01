@@ -8,8 +8,10 @@
 #include <iterator>
 #include <string.h>
 #include <string>
+#include <utility>
 #include "cpu/bytes.h"
 #include "cpu/instruction.h"
+#include "cpu/ldt.h"
 #include "cpu/native_cpu.h"
 #include "dos/dos.h"
 #include "kernel/kernel.h"
@@ -107,6 +109,91 @@ bool Kernel::LoadBiosSelector(const Event &event)
     (opcode == 0xc4 ? r.es : r.ds) = bios_selector;
     r.eip = after;
     return true;
+}
+
+// Whether the coprocessor's last instruction can be in this segment; then `operand` is the
+// segment of what it reads or writes in memory.
+bool IsCalculation(const Guest &guest, uint16_t segment, uint16_t &operand)
+{
+    constexpr unsigned MostPrefixes = 4, FirstOfCoprocessor = 0xd8, OperationMask = 0x7ff;
+    const Registers &r = guest.cpu.registers;
+    const auto at = uint16_t(guest.cpu.fpu.rip);
+    const unsigned operation = guest.cpu.fpu.fop & OperationMask; // the lower bits of its two bytes
+    uint16_t given = 0;
+    for (unsigned i = 0; i <= MostPrefixes; ++i)
+    {
+        const uint8_t *const code = guest.At(FarPointer(segment, uint16_t(at + i)), 2);
+        if (!code)
+            return false;
+        const unsigned mode = code[1] >> 6, base = code[1] & 7;
+        switch (code[0])
+        {
+        case 0x26: given = r.es; break;
+        case 0x2e: given = segment; break;
+        case 0x36: given = r.ss; break;
+        case 0x3e: given = r.ds; break;
+        case 0x64: given = r.fs; break;
+        case 0x65: given = r.gs; break;
+        default:
+            if (code[0] != (FirstOfCoprocessor | operation >> 8) || code[1] != (operation & 0xff))
+                return false;
+            operand = given                                                 ? given
+                      : base == 2 || base == 3 || (base == 6 && mode) ? r.ss // those with BP
+                                                                            : r.ds;
+            return true;
+        }
+    }
+    return false;
+}
+
+// An error of the coprocessor is interrupt 75h on a PC, and no fault. WIN87EM.DLL has its
+// function there: docs/KERNEL.md, "Errors of the coprocessor".
+bool Kernel::ServeCoprocessor(const Event &event)
+{
+    constexpr unsigned GeneralProtection = 13, CoprocessorError = 16, CoprocessorInterrupt = 0x75;
+    constexpr uint8_t FirstOfCoprocessor = 0xd8;
+    Registers &r = guest.cpu.registers;
+    if (event.kind != Event::Exception)
+        return false;
+    if (event.number == CoprocessorError && HasHandler(CoprocessorInterrupt))
+    {
+        FindCalculation();
+        EnterHandler(Vector(CoprocessorInterrupt));
+        return true;
+    }
+    if (event.number != GeneralProtection || event.error)
+        return false;
+    const uint8_t *const code = guest.At(FarPointer(r.cs, r.ip()), 1);
+    // It reads the instruction that failed, and repeats a copy of it, with DS as the coprocessor told it.
+    const bool repeats = code && (code[0] & FirstOfCoprocessor) == FirstOfCoprocessor && failed_calculation.operand;
+    const Module *const module = ModuleOf(r.cs);
+    if (r.ds & ~3 || !(repeats || (failed_calculation.code && module && module->name == "WIN87EM")))
+        return false;
+    r.ds = std::exchange(repeats ? failed_calculation.operand : failed_calculation.code, uint16_t(0));
+    return true;
+}
+
+// Modern processors tell the offsets of the failed instruction and of its operand, but not
+// the segments any more. It is in the code that runs, or, as an error comes only with the
+// next instruction for the coprocessor, in code that called it: a word on the stack.
+void Kernel::FindCalculation()
+{
+    constexpr unsigned MostWords = 32;
+    const Registers &r = guest.cpu.registers;
+    failed_calculation = {r.cs, r.ds};
+    if (IsCalculation(guest, r.cs, failed_calculation.operand))
+        return;
+    for (unsigned i = 0; i < MostWords; ++i)
+    {
+        const uint8_t *const word = guest.At(FarPointer(r.ss, uint16_t(r.sp() + i * 2)), 2);
+        const uint16_t selector = word ? Load16(word) : uint16_t(0);
+        const Segment *const segment = guest.ldt.Find(selector);
+        if (segment && segment->code && IsCalculation(guest, selector, failed_calculation.operand))
+        {
+            failed_calculation.code = selector;
+            return;
+        }
+    }
 }
 
 uint32_t Kernel::Vector(unsigned number) const

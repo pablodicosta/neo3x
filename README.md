@@ -73,13 +73,21 @@ another drive. Programs can write there, but never to a floppy or a CD.
 
 When a setup program wants to restart Windows, let it: neo3x's window stays open.
 
+## The network
+
+    dist/neo3x --machine DIR --network
+
+lets programs use the network of your computer, and so the internet: browsers, mail, FTP, IRC. neo3x brings the WINSOCK.DLL
+that they need; nothing has to be installed or set. Without the option they are told that the network is not ready.
+
+Most web sites of today want encryption that the browsers of that time do not know. Pages with plain `http://` work.
+
 **What works:** Program Manager, File Manager, Notepad, Write, Paintbrush,
 Calculator, Clock, Cardfile, Calendar, Character Map, Control Panel, Solitaire,
 Minesweeper, Object Packager, Dr. Watson, Sound Recorder, Media Player and Help. Some other programs
 can be installed from their disks, and run, too.
 
-**What does not, yet:** printing, serial ports and
-networks, and the MS-DOS Prompt with DOS programs.
+**What does not, yet:** printing, serial ports, and the MS-DOS Prompt with DOS programs.
 
 If a program fails, the terminal says more than its box: which program, where,
 and what it did before. With `--trace` it shows every call.
@@ -90,7 +98,7 @@ and what it did before. With `--trace` it shows every call.
 - [docs/PLAN.md](docs/PLAN.md): what is done, and what comes next
 - [docs/INVARIANTS.md](docs/INVARIANTS.md): what must always hold, and the tests for it
 - [docs/DEVTOOLS.md](docs/DEVTOOLS.md): the tools, and running programs on the original Windows
-- [docs/CPU.md](docs/CPU.md), [docs/KERNEL.md](docs/KERNEL.md), [docs/DRIVERS.md](docs/DRIVERS.md):
+- [docs/CPU.md](docs/CPU.md), [docs/KERNEL.md](docs/KERNEL.md), [docs/DRIVERS.md](docs/DRIVERS.md), [docs/WINSOCK.md](docs/WINSOCK.md):
   how the parts work, and what was measured on the original
 
 ## License

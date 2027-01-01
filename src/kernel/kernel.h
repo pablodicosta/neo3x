@@ -95,6 +95,7 @@ class Kernel
         EventLevel,
         SoundLevel,
         InputLevel,
+        NetworkLevel,
         FaultLevel,
         InterruptLevels
     };
@@ -254,6 +255,8 @@ class Kernel
     // protected. True if the user has changed that, and it is to try again.
     bool AskForDisk(unsigned drive, DosError error);
     bool ErrorModeHas(uint16_t flag) const; // of SetErrorMode
+    // Calls a function of USER. `otherwise`: the result when there is none
+    uint16_t CallUser(unsigned ordinal, std::initializer_list<uint16_t> arguments, uint16_t otherwise = 0);
     // Lets other tasks run, as the function Yield does: a task that has a
     // queue for messages does it through USER.
     void YieldTask();
@@ -296,7 +299,12 @@ class Kernel
     // The code touched a segment that is not in memory: loads it, or returns false.
     bool SegmentMissing(uint16_t selector);
     uint16_t NewInstance(Module &module);
+    // A mistake in that function ends only the function, as on the original.
     void CallExitFunction(Module &module, uint16_t reason);
+    struct ExitFunctionFailed // thrown for that
+    {
+    };
+    bool InExitFunction() const { return exit_function.module && exit_function.task == current; }
     std::string SearchFile(std::string_view name, DosError &error) const;
     // Whether neo3x has its own in place of this file, which may be on no disk
     bool IsReplaced(const std::string &path) const { return replaced_files.contains(path); }
@@ -318,6 +326,9 @@ class Kernel
     void Yield(bool wait);
     // The same, and this task is the next one, if it has an event.
     void YieldTo(uint16_t handle);
+    // The running task asks again and again for something that is no event: lets others
+    // run, or waits for what is due next if none wants to.
+    void Rest();
     void Signal(const Task &task, uint16_t code, uint16_t exit_value);
     void ExitWindowsAfterLastTask();
     void SetPriority(Task &task, int priority);
@@ -326,6 +337,9 @@ class Kernel
 
     // --- memory (memory.cpp)
 
+    // For the functions with which programs free memory. The table of a module or a task
+    // stays, because Windows cannot do without it; the user is told.
+    bool FreeForProgram(GlobalHeap::Block &block);
     // GlobalLock: a far pointer, or 0.
     uint32_t LockMemory(uint16_t handle);
 
@@ -386,12 +400,15 @@ class Kernel
     // From the disk, or neo3x's own in its place
     std::vector<uint8_t> ModuleFile(const std::string &path) const;
     std::map<std::string, std::vector<uint8_t>> replaced_files; // by path or name
+    struct ExitFunction
+    {
+        const Module *module = nullptr; // whose function is at work, in this task
+        const Task *task = nullptr;
+    } exit_function;
     bool StartWindows(std::string &error);
     bool BecomeTask();
     Task *StartShell(const std::string &program, std::string &error);
     uint32_t UserFunction(unsigned ordinal) const;
-    // `otherwise`: the result when there is no such function
-    uint16_t CallUser(unsigned ordinal, std::initializer_list<uint16_t> arguments, uint16_t otherwise = 0);
     void TellUserOfFirstTask();
     void TellUserIdle();
     void ExitThroughUser();
@@ -405,6 +422,16 @@ class Kernel
     void EnterFaultHandler(const Event &event, uint32_t handler);
     uint16_t LeaveFaultHandler(uint16_t frame);
     bool LoadBiosSelector(const Event &event);
+    bool ServePort(const Event &event);
+    uint8_t ReadClockChip();
+    uint8_t clock_register = 0;
+    bool ServeCoprocessor(const Event &event);
+    void FindCalculation();
+    // The segments of the coprocessor's instruction whose error is being served, and of its operand
+    struct Calculation
+    {
+        uint16_t code = 0, operand = 0;
+    } failed_calculation;
     void ServeDos(Registers &registers, bool tell);
     bool ServeDpmi(Registers &registers);
     bool RealModeInterrupt(unsigned number, uint8_t *block);

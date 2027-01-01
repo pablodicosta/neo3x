@@ -17,6 +17,7 @@ struct Devices
     std::shared_ptr<Screen> screen = std::make_shared<Screen>();
     std::shared_ptr<Player> player = std::make_shared<Player>();
     std::shared_ptr<Recorder> recorder = std::make_shared<Recorder>();
+    bool network = false; // whether programs may use the host's
 };
 
 } // namespace neo3x

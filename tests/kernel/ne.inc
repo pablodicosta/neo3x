@@ -7,6 +7,8 @@
 ;   %define DATA_SEGMENT 2      the automatic data segment, 0 for none
 ;   %define START_SEGMENT 1     where `start` is (default 1); 0 for none
 ;   %define STACK_SIZE, HEAP_SIZE
+;   %define STACK_SEGMENT, STACK_POINTER   where the stack begins (default: DATA_SEGMENT, and 0: above the data)
+;   %define SEGMENT_ROOM        how much of the file each segment gets (default 8 KB)
 ;   %define SELF_LOADING        a program whose first segment has its own loader
 ;   %include "ne.inc"
 ;   MODULE_REFERENCE LIB2, 'LIBTWO'   other modules than KERNEL to import from
@@ -40,11 +42,21 @@ DISCARDABLE equ 0x1000
 %ifndef DATA_SEGMENT
   %define DATA_SEGMENT 2
 %endif
+%ifndef STACK_SEGMENT
+  %define STACK_SEGMENT DATA_SEGMENT
+%endif
+%ifndef STACK_POINTER
+  %define STACK_POINTER 0
+%endif
 %ifndef START_SEGMENT
   %define START_SEGMENT 1
 %endif
 
-; Where the parts are in the file. Segments and resource data have 8 KB each.
+%ifndef SEGMENT_ROOM
+  %define SEGMENT_ROOM 0x2000
+%endif
+
+; Where the parts are in the file. Segments and resource data have SEGMENT_ROOM each.
 SHIFT equ 4
 HEADER          equ 0x40
 SEGMENT_TABLE   equ 0x80
@@ -54,7 +66,7 @@ MODULE_TABLE    equ 0x340
 IMPORTED_NAMES  equ 0x360
 ENTRY_TABLE     equ 0x440
 NON_RESIDENT    equ 0x700
-%define PLACE(n) (0x800 + ((n) - 1) * 0x2000)
+%define PLACE(n) (0x800 + ((n) - 1) * SEGMENT_ROOM)
 
 section mz start=0
     db 'MZ'
@@ -247,7 +259,7 @@ MODULE_REFERENCE KERNEL, 'KERNEL'
     %ifdef LIBRARY
         dw 0, 0
     %else
-        dw 0, DATA_SEGMENT
+        dw STACK_POINTER, STACK_SEGMENT
     %endif
         dw segment_count, module_count, nonresident_end - nonresident_begin
         dw SEGMENT_TABLE - HEADER

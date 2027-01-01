@@ -1,0 +1,96 @@
+resource 1
+    LoadResource
+      size=00000000
+      flags=4100
+      entry: flags=1030
+      entry: handle=0001
+      entry: used=0001
+    LockResource: selector=0001
+      offset=0000
+      it begins=6669727374
+      the next selector reaches to=117F
+      there=11
+      entry: flags=1034
+      entry: handle=0001
+      entry: used=0001
+    LoadResource again=0001
+    GlobalDiscard=0001
+      size=00000000
+      flags=4100
+      entry: flags=1034
+      entry: handle=0001
+      entry: used=0002
+    LockResource: selector=0001
+      offset=0000
+      it begins=6669727374
+      the next selector reaches to=117F
+      there=11
+      entry: flags=1034
+      entry: handle=0001
+      entry: used=0002
+    FreeResource=0001
+    FreeResource again=0000
+      size=00011180
+      flags=0100
+      entry: flags=1034
+      entry: handle=0001
+      entry: used=0000
+resource 2
+    LoadResource
+      size=00011180
+      flags=0000
+      entry: flags=0034
+      entry: handle=0001
+      entry: used=0001
+    LockResource: selector=0001
+      offset=0000
+      it begins=6F74686572
+      the next selector reaches to=117F
+      there=22
+      entry: flags=0034
+      entry: handle=0001
+      entry: used=0001
+    LoadResource again=0001
+    GlobalDiscard=0000
+      size=00011180
+      flags=0000
+      entry: flags=0034
+      entry: handle=0001
+      entry: used=0002
+    LockResource: selector=0001
+      offset=0000
+      it begins=6F74686572
+      the next selector reaches to=117F
+      there=22
+      entry: flags=0034
+      entry: handle=0001
+      entry: used=0002
+    FreeResource=0001
+    FreeResource again=0000
+      size=00000000
+      flags=0000
+      entry: flags=0030
+      entry: handle=0000
+      entry: used=0000
+GlobalFree of a resource
+    GlobalFree=0000
+      entry: flags=0034
+      entry: handle=0001
+      entry: used=0001
+    a new block=0002
+    LoadResource again=0001
+      entry: flags=0034
+      entry: handle=0001
+      entry: used=0002
+    FreeResource=0000
+    size of the new block=00000080
+GlobalReAlloc of an empty block
+    it=0002
+GlobalReAlloc of a small one
+    it=0002
+GlobalReAlloc of a large one that was thrown out
+    GlobalDiscard=0001
+    its second selector is there=0001
+    to the same size=0001
+    to a small one=0001
+end

@@ -24,6 +24,7 @@
 #include "drivers/wave.h"
 #include "drivers/wave_in.h"
 #include "kernel/exports.h"
+#include "winsock/winsock.h"
 
 namespace neo3x
 {
@@ -164,6 +165,8 @@ class Drivers
     // MMSYSTEM's DriverCallback, which tells the program; as an interrupt or not
     void TellOfSound(std::initializer_list<uint16_t> arguments, bool interrupting) const;
     void TellOfInput(uint32_t function, const Registers &registers) const;
+    // Calls a function of USER that an interrupt may call, as PostMessage; 0 without USER
+    uint16_t AskUser(unsigned ordinal, std::initializer_list<uint16_t> arguments) const;
 
     Kernel &kernel;
     const std::shared_ptr<InputQueue> input;
@@ -177,6 +180,7 @@ class Drivers
     Keyboard keyboard;
     Mouse mouse;
     Display display;
+    Winsock winsock;
 
   private:
     using Clock = InputQueue::Clock;

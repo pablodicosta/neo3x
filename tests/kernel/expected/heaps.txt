@@ -1,0 +1,49 @@
+to the size
+    LocalInit=0001
+    the first=0064
+    the second=00CC
+    a handle=019A
+    size of the first=0064
+    the largest free=0C9E
+again, over it
+    LocalInit=0001
+    the first=0064
+    the second=00CC
+    a handle=019A
+    size of the first=0064
+    the largest free=0C9E
+again, to the last byte
+    LocalInit=0001
+    the first=0064
+    the second=00CC
+    a handle=019A
+    size of the first=0064
+    the largest free=0C9E
+from another place
+    LocalInit=0001
+    the first=0070
+    the second=00D8
+    a handle=01A6
+    size of the first=0064
+    the largest free=0C92
+the size alone
+    LocalInit=0001
+    the first=0070
+    the second=00D8
+    a handle=01A6
+    size of the first=0064
+    the largest free=0C92
+in new memory
+    LocalInit=0001
+    the first=0064
+    the second=00CC
+    a handle=019A
+    size of the first=0064
+    the largest free=0C9E
+over a damaged one
+    LocalInit=0001
+    the first=0064
+    the second=00CC
+    a handle=019A
+    size of the first=0064
+    the largest free=0C9E
