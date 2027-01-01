@@ -20,7 +20,7 @@ Everything above the core stays original and comes from the user's disks: USER.E
 The approach and some code come from [Neo98](https://github.com/horvath456/neo98), which runs Windows 98 programs natively on Linux by rewriting the OS core; NOTICE lists what was adapted.
 
 **Decisions:**
-- Target Windows 3.1. Programs see **Standard mode**, so no WIN386/VxD layer is needed.
+- Target Windows 3.1. Programs see **Standard mode**, so no WIN386/VxD layer is needed. Enhanced mode comes with M12 (docs/PLAN.md).
 - KERNEL, DOS and the drivers are neo3x's own; USER, GDI and the programs stay original.
 - Linux x86-64 only.
 - Native execution, no CPU emulation.
