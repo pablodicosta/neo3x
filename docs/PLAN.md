@@ -72,10 +72,13 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
     - Exit criterion: the test programs give the same as on the original in Enhanced mode, a program that refuses Standard mode runs, and the
       sessions of phase 1 show and save the same as before.
 13. **M13 32-bit programs** (moved here by the user, 2027-01-01, because they need M12):
-    - The programs that run on Windows 3.1 with Win32s. A decision comes first: Microsoft's Win32s from the user's own files, with neo3x in the
-      place of its driver for Enhanced mode, or functions of neo3x's own.
-    - Neo98 runs 32-bit programs of Windows 98 with functions of its own. It has nothing for Win32s, but much for the second way, such as the
-      loader, that can be adapted (the user's hint, 2027-01-01).
+    - The programs that run on Windows 3.1 with Win32s: Microsoft's Win32s from the user's own files, which many of these programs bring, with
+      neo3x in the place of its driver for Enhanced mode, W32S.386 (decided by the user, 2027-01-01).
+    - Little is published about that driver. What helps: Wine has a replacement for it, whose source tells facts (LGPL, nothing is copied); Neo98
+      runs 32-bit code beside 16-bit code, and its code can be adapted; and what Win32s asks of the driver is measured on the original.
+    - Known already, from Wine: Win32s wants flat selectors with the base FFFF0000h, which Linux refuses. Wine gives them the base 0 and moves
+      every address by 10000h.
+    - Not now: functions of neo3x's own in the place of Win32s. Only if this way fails, or to run such programs without Microsoft's files.
     - 32-bit code can run directly on the processor, as the 16-bit code does.
     - Programs for Windows 95 and later are not meant.
     - Exit criterion: test programs give the same results as with Win32s on the original, and a small list of programs, fixed before the
@@ -136,10 +139,10 @@ because they touch what neo3x is built on. The real programs come last, as the t
     - The machines: make, choose, remove.
     - Real widgets of a toolkit, which has the window, with Windows' picture as one widget in it; SDL stays for sound and gamepads. Proposed: Qt 6
       (native on KDE, also without a screen for the tests). It is chosen when this milestone starts.
-    - Open, to be decided when this milestone starts: a menu bar as below, or everything in the bar below Windows' screen (the user's idea,
-      2026-12-31): a button that opens the menu, and the drives, sound and network beside it. Windows' programs have menus of their own at the
-      top. In both cases what M10 drew by itself goes away: `status_bar.cpp`, `canvas.cpp` and, if the toolkit has its own dialog for files,
-      `file_chooser.cpp`.
+    - Two ways, and both are built as a trial, so that the user can try them and choose the better one (decided by the user, 2027-01-01): a menu
+      bar as below, or everything in the bar below Windows' screen (the user's idea, 2026-12-31): a button that opens the menu, and the drives,
+      sound and network beside it. Windows' programs have menus of their own at the top. In both cases what M10 drew by itself goes away:
+      `status_bar.cpp`, `canvas.cpp` and, if the toolkit has its own dialog for files, `file_chooser.cpp`.
     - A menu bar in neo3x's window, after the example of Neo98's. In full screen it is hidden, and a key shows it.
       - File: open a program, settings, quit.
       - Edit: cut, copy, paste (with M17).
