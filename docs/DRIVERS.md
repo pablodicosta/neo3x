@@ -376,7 +376,7 @@ UpdateColors), and measured:
   first q - (64 - b) / 2; of the dark ones, in the first 2q. Lit parts give the bright or the dark one of the VGA's colours; all three white,
   or 808080h. "First" is the order of the Bayer square that monochrome brushes have, from its end.
 - Program Manager writes its icons into the group files in the form that the screen has.
-- **Open, for M21:** WinG tries several ways of drawing at its first start, and writes the ones it chose into WIN.INI, in the section [WinG]. In one of them it
+- **Open, for M20:** WinG tries several ways of drawing at its first start, and writes the ones it chose into WIN.INI, in the section [WinG]. In one of them it
   calls StretchDIBits with numbers of its palette (the last parameter 1) and a table that it copied from the block of its own bitmap (at 850h), where nothing
   was written. S3's driver shows the right colours at that point. That neo3x has no StretchDIBits of its own is not the reason: with one that leaves it to GDI,
   the table is the same. A program that does the same with a filled table looks as on the original.
@@ -392,7 +392,7 @@ mouse movements, and Windows runs in another. So the window answers whatever Win
 - **The mouse** goes to USER as an absolute place (flag 8000h, 0 to 65535 across the screen), so Windows' pointer
   is always where the host's is, without acceleration.
 - **The bar below Windows' screen** (`status_bar.cpp`) has a floppy and a CD with the names of the disks that are in. neo3x draws it itself, with the letters
-  of SSERIFE.FON from the user's Windows, so it needs no toolkit until M16. For files it asks the desktop's portal
+  of SSERIFE.FON from the user's Windows, so it needs no toolkit until M15. For files it asks the desktop's portal
   (`org.freedesktop.portal.FileChooser`), which shows KDE's or GNOME's own dialog. The host's pointer is seen only over the bar.
 - When the window loses the focus, all keys that are down are released, so that none stays down for Windows.
 - **Shortcuts that the desktop has too**, such as Alt+Tab, Alt+F4 and Ctrl+Esc, are for Windows while the window has the focus (wanted by the user,

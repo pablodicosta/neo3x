@@ -29,7 +29,7 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
      Windows' own disks are for. A short trial comes first.
    - Exit criterion: the drawing tests give what that driver gives; the desktop works in both kinds.
    - Done: docs/INVARIANTS.md, M8; `--colors 256`. docs/DRIVERS.md has how such a driver works, where S3's is wrong, and what is open for WinG
-     (M21).
+     (M20).
 9. **M9 Sound:**
    - Timer events first (timeSetEvent), which playing MIDI files needs. Then wave output, MIDI, wave input and the joystick, as drivers for
      the original MMSYSTEM; sounds for events; the PC's speaker, for SOUND and MessageBeep.
@@ -41,11 +41,11 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
 10. **M10 Drives:**
     - Folders and images of the host as more drives: a floppy drive whose disk can be changed while Windows runs, a CD-ROM drive (also its
       audio tracks, for MCI), and what programs ask to find them. So far DOS knows only drive C:.
-    - The box for an empty drive, a bar below Windows' screen to change the disks (decided by the user, 2026-12-31; M16 makes it anew, with real
+    - The box for an empty drive, a bar below Windows' screen to change the disks (decided by the user, 2026-12-31; M15 makes it anew, with real
       widgets), and Windows starting again when a setup program asks for it.
     - Exit criterion: programs are installed from the images of their floppies, with changes of the disk, and one runs from the image of its CD.
     - Done: docs/INVARIANTS.md, M10. docs/KERNEL.md, "Drives and their disks" and "Windows starts again", has what was measured. Open: programs
-      of DOS that a setup program wants between two starts of Windows are only named on the terminal (M19).
+      of DOS that a setup program wants between two starts of Windows are only named on the terminal (M18).
 11. **M11 Networking:**
     - neo3x's own WINSOCK.DLL (Windows Sockets 1.1, a published specification) on the host's sockets. Windows 3.1 had none itself; it came with
       products for TCP/IP. No access to the network without the user's choice when neo3x starts.
@@ -91,7 +91,7 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
 14. **M14 Accuracy: where neo3x still differs from the original** (moved before the real programs and extended by the user, 2026-12-31):
     - Why now: what programs stumble over is often not a missing function, but a known one with a kind of argument that no test had. GetExePtr was
       in five test programs, and none asked about memory that a program had allocated (docs/KERNEL.md, "Whose memory it is").
-    - First a debug mode, because the rest of this milestone and M21 use it. An option of neo3x writes a log into a file, and costs so little
+    - First a debug mode, because the rest of this milestone and M20 use it. An option of neo3x writes a log into a file, and costs so little
       that a person can play a game with it. `--trace` stays for every single call; its tens of thousands of lines hide the one that matters.
       - The error handling of KERNEL, DOS, DPMI and the drivers logs each time that it refuses something, gives up, or answers "none": which
         function, with which arguments, who called it, and why.
@@ -136,12 +136,10 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
 
 ## Phase 3: for everyone
 
-M17 to M20 and the menu bar of M16 were added by the user, 2026-12-30. M17 to M20 each begin with a trial, a measurement or a decision,
-because they touch what neo3x is built on. The real programs come last, as the test of all of it.
+M16 to M19 and the menu bar of M15 were added by the user, 2026-12-30. M16 to M19 each begin with a trial, a measurement or a decision,
+because they touch what neo3x is built on. The real programs come after them, as the test of all of it, and the AppImage last.
 
-15. **M15 AppImage:** one file that runs on common Linux distributions, with an entry for the application menu, made on this computer, for the user.
-    Nothing is published for now (decided by the user, 2027-01-01).
-16. **M16 A menu bar, and a window for the settings:**
+15. **M15 A menu bar, and a window for the settings:**
     - An assistant for the first start: choose the disks or an installed folder, watch Setup, start Windows.
     - The machines: make, choose, remove.
     - Real widgets of a toolkit, which has the window, with Windows' picture as one widget in it; SDL stays for sound and gamepads. Proposed: Qt 6
@@ -152,17 +150,17 @@ because they touch what neo3x is built on. The real programs come last, as the t
       `status_bar.cpp`, `canvas.cpp` and, if the toolkit has its own dialog for files, `file_chooser.cpp`.
     - A menu bar in neo3x's window, after the example of Neo98's. In full screen it is hidden, and a key shows it.
       - File: open a program, settings, quit.
-      - Edit: cut, copy, paste (with M17).
+      - Edit: cut, copy, paste (with M16).
       - Machine: pause, also when the window is not in front; restart Windows; send Ctrl+Alt+Del; release the mouse; write a report of an
         error.
-      - View: full screen, the picture at 1x or 2x, size and colours of the screen, seamless (with M17).
+      - View: full screen, the picture at 1x or 2x, size and colours of the screen, seamless (with M16).
       - Drives: a disk image or folder as the floppy drive, a CD image or folder as the CD-ROM drive, a folder as another drive, eject.
       - Sound and Network: on or off.
       - Window: the windows that are open in Windows.
       - Help: about neo3x.
     - What Neo98 has for Windows 98 or the Mac only is left out: safe mode, taskbar, Dock, Wi-Fi. So are its game machines and saved states.
     - Exit criterion: everything that `--help` offers a user can be chosen without a terminal, and each entry of the menu has a test.
-17. **M17 Seamless mode and the clipboard:**
+16. **M16 Seamless mode and the clipboard:**
     - The clipboard first, in the normal window too: text and pictures, from Linux to Windows and back.
     - Seamless mode: the desktop of Windows steps aside, and each program has a window of its own on the Linux desktop, with its title and
       icon in the task bar. It is moved, resized, minimized and closed from either side.
@@ -176,14 +174,14 @@ because they touch what neo3x is built on. The real programs come last, as the t
     - Also in the trial: whether USER can be asked often enough, while a menu is open or a window is moved.
     - Exit criterion: the essential tools can be used in windows of their own, menus and dialog boxes included, and text and pictures are
       copied both ways between them and a Linux program.
-18. **M18 Printing, to PDF:**
+17. **M17 Printing, to PDF:**
     - A printer that is always there and makes a PDF file in a folder of the user's. WIN.INI stays as it is: neo3x answers as if the printer
       were in it, as for sound in M9.
     - A trial decides between the PostScript driver on the user's own disks, whose output is converted, and a printer driver of neo3x's own.
       Text has to stay text in the PDF.
     - Exit criterion: Write, Notepad, Paintbrush and Cardfile print, with Print Manager on and off; pages, text and pictures are compared
       with what the original prints to a file.
-19. **M19 MS-DOS programs, in DOSBox:**
+18. **M18 MS-DOS programs, in DOSBox:**
     - The MS-DOS Prompt, DOS programs and .PIF files start DOSBox, with the same drives as Windows, in a window of its own. When the program
       ends, Windows is told, as WINOLDAP does it.
     - DOS programs need real mode, which neo3x does not have. So they are emulated, by DOSBox; Windows and its programs still run
@@ -191,7 +189,7 @@ because they touch what neo3x is built on. The real programs come last, as the t
     - To decide: the DOSBox that is installed, or one that comes with neo3x. Text can be copied from and to the DOS window.
     - Exit criterion: the MS-DOS Prompt opens from Program Manager, a DOS program changes a file that a program of Windows then opens, and a
       DOS game runs.
-20. **M20 Windows 3.11:**
+19. **M19 Windows 3.11:**
     - The small update of 3.1 from the end of 1993: corrected versions of a few files, USER and KRNL386 among them, and no new features. It still
       has Standard mode. The installer refuses it so far.
     - First what its USER and GDI use of KERNEL that those of 3.1 do not, measured in the reference VM.
@@ -202,7 +200,7 @@ because they touch what neo3x is built on. The real programs come last, as the t
       COMMCTRL imports a function that neo3x does not have, KERNEL 328. NETAPI.DLL is missing then, and it does without the network.
     - Exit criterion: 3.11 is installed from its own disks, and the sessions of phase 1 show and save the same as on its original; the File
       Manager with the toolbar copies, moves, renames and deletes files, and its toolbar can be changed.
-21. **M21 Real programs** (moved to the end by the user, 2027-01-01):
+20. **M20 Real programs** (moved behind the other milestones by the user, 2027-01-01):
     - The test of everything together: what the milestones before it test part by part is used here as a person does.
     - A small list, fixed before the milestone starts: office and graphics programs, and a few key games.
     - The games are chosen by how they work, one for each way, not by number: WinG, palette animation, mixed sounds (WaveMix), MIDI, video
@@ -216,15 +214,17 @@ because they touch what neo3x is built on. The real programs come last, as the t
       program seems to work: what was refused or never compared there is looked at.
     - The programs come from the user's own media and are not in the repository.
     - Exit criterion: all of the list work.
+21. **M21 AppImage** (moved to the end by the user, 2027-01-02, for when everything works): one file that runs on common Linux distributions,
+    with an entry for the application menu, made on this computer, for the user. Nothing is published for now (decided by the user, 2027-01-01).
 
 ## Without a phase yet
 
 - File associations: a file opened on the Linux desktop starts its program in Windows.
-- Serial ports and Terminal; printers other than the one of M18.
+- Serial ports and Terminal; printers other than the one of M17.
 - Closing the window could ask Windows to exit in order, so that programs can save.
 
 Not planned: Windows for Workgroups 3.11 (decided by the user, 2026-12-30). What it adds is mostly networking between computers and faster
-access to files, which neo3x leaves to Linux anyway; to look at, there is little more than File Manager's toolbar, which comes with M20. It has
+access to files, which neo3x leaves to Linux anyway; to look at, there is little more than File Manager's toolbar, which comes with M19. It has
 no Standard mode.
 
 ## Phase 1: the desktop (done, 2026-12-30)
