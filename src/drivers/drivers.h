@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
@@ -85,8 +86,8 @@ class TimerEvents
         bool again = false;
         Clock::time_point due;
     };
-    // Its number, or 0: without a time, or if there is no place left
-    uint16_t Set(Event event);
+    // Its number, or 0: without a time, or if so many run already
+    uint16_t Set(Event event, size_t most);
     bool End(uint16_t number);
     bool AnyRuns() const;
     Clock::time_point Next() const;
@@ -202,6 +203,7 @@ uint16_t DoBeep(Kernel &kernel, uint16_t kind); // SOUND's
 void AddCommDriver(Exports &table);
 void AddTimerDriver(Exports &table);
 void AddMultimediaDriver(Exports &table);
-uint32_t Milliseconds(); // since the start, as TIMER tells them
+std::chrono::microseconds SinceStartOfWindows();
+uint32_t Milliseconds(); // the same, as TIMER tells them
 
 } // namespace neo3x

@@ -38,7 +38,7 @@ add_library(neo3x_kernel STATIC
     src/kernel/messages.cpp src/kernel/module_functions.cpp src/kernel/ne_builder.cpp src/kernel/notices.cpp src/kernel/own_loader.cpp src/kernel/ports.cpp src/kernel/profile.cpp
     src/kernel/resource.cpp
     src/kernel/selector.cpp src/kernel/strings.cpp src/kernel/system.cpp src/kernel/task.cpp src/kernel/toolhelp.cpp src/kernel/toolhelp_insides.cpp
-    src/kernel/windows.cpp
+    src/kernel/virtual_devices.cpp src/kernel/windows.cpp
     src/sound/cd_player.cpp src/sound/player.cpp src/sound/recorder.cpp src/sound/synth.cpp
     src/winsock/names.cpp src/winsock/network.cpp src/winsock/sockets.cpp src/winsock/winsock.cpp)
 target_link_libraries(neo3x_kernel PUBLIC neo3x_cpu Threads::Threads)

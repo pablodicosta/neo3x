@@ -152,7 +152,6 @@ Programs are in `tests/kernel`, as for M3 and M4. Tests without a file name are 
 | Device-independent bitmaps: all formats, in and out, in parts, compressed | program `dibs` |
 | KERNEL's functions leave in CX, DX and ES what the original leaves there | program `results` |
 | Resources that come with the module get to the function from SetResourceHandler at their first use, once | program `handler` |
-| TIMER answers MMSYSTEM's messages as the original does | program `clock` |
 | Keys arrive as a PC's scan codes by their place on the keyboard; those that are down are released when the window loses the focus | `keys`, `focus` |
 | The mouse arrives as places on the screen, never outside it, and buttons | `mouse` |
 | Closing the window ends neo3x whatever Windows does, as soon as changed settings are written (M6); without a display neo3x says why it cannot open a window | `closing`, `no_display` |
@@ -245,7 +244,6 @@ card, with the drivers from Windows' own disks.
 
 | Guarantee | Test |
 |---|---|
-| Timer events come once or again and again, as often as they should, to the function with its arguments; they end when the program says so; 15 at once | program `clock` |
 | Wave output: results, errors, flags, positions, who is told what and when, pause, loops, reset, sounds from files | program `waves` |
 | A block is reported only when it has been heard to its end; the position is then the end | program `waves`, `tests/sound/test_sound.cpp` |
 | What programs play reaches the host sample by sample, without a gap between blocks | `tests/sound/test_sound.cpp`, `tests/vmtest_setup.py` |
@@ -313,3 +311,22 @@ The specification of Windows Sockets 1.1 says what is right (docs/WINSOCK.md). T
 | No program can free the tables of libraries and tasks, and take neo3x down with them | `tests/kernel/test_kernel.py` |
 | Libraries that use each other go in the original's order, each WEP finds what the original's finds, and a mistake in one ends only that WEP | program `layers` |
 | A program that `--program` names finds the files beside it | `tests/kernel/test_kernel.py` |
+
+## M12: 386 Enhanced mode
+
+Both modes have the original in the same mode as their measure (docs/KERNEL.md, "386 Enhanced mode"). For Standard mode there are only the fast
+tests; the VM tests are for Enhanced mode, the usual one (decided by the user, 2027-01-01).
+
+| Guarantee | Test |
+|---|---|
+| **Windows runs in 386 Enhanced mode, and with the option `--standard` in Standard mode** | `tests/kernel/test_kernel.py` |
+| All test programs give the same as on the original, in each of the modes; in Enhanced mode also while all memory moves | `tests/kernel/test_kernel.py`; for Enhanced mode also `tests/vmtest_setup.py` |
+| In Enhanced mode, what Windows' own programs show and save is the same as on the original in that mode | `tests/vmtest_setup.py` |
+| A program finds out the mode and the version in every way that there is, and which virtual device drivers have functions for it | program `whatmode` |
+| A virtual device driver that is not there is told as such; one that is there refuses the functions that neo3x does not have, and the terminal names them | programs `whatmode`, `host386`, `tests/kernel/test_kernel.py` |
+| The clock of Enhanced mode goes on, and its two counts agree | program `whatmode` |
+| INT 31h answers as in Enhanced mode, also for functions that nobody knows | programs `dpmi`, `host386` |
+| A block of up to 16 MB less 64 KB can be had, and no larger one | program `mem386` |
+| In Enhanced mode GlobalCompact(-1) throws out code too, also that of its caller, which comes back when it is needed | program `mem386` |
+| A program can ask whether DOS is at work, also from a timer's function | program `dosbusy` |
+| TOOLHELP refuses a structure without its right size, and only MemManInfo takes any | program `toolsize` |

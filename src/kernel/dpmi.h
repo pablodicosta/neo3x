@@ -6,12 +6,12 @@
 namespace neo3x
 {
 
-class GlobalHeap;
+class Kernel;
 
 constexpr uint32_t PageSize = 0x1000;
 
 // The first numbers of INT 31h 0500h, which MemManInfo tells too: the largest
-// free block in bytes, and what is free in pages. Most are not known.
-void TellFreeMemory(const GlobalHeap &heap, uint8_t *at, unsigned count);
+// free block in bytes, and how many pages there are and are free.
+void TellFreeMemory(const Kernel &kernel, uint8_t *at, unsigned count);
 
 } // namespace neo3x

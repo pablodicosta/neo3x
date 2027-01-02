@@ -95,8 +95,11 @@ bool LoadDescriptor(const uint8_t *at, Segment &segment)
 
 bool FreeSelector(Kernel &kernel, uint16_t selector)
 {
-    // Those of memory that Windows gave are Windows' own.
-    if (!kernel.guest.ldt.Find(selector) || kernel.heap.Find(selector))
+    constexpr uint16_t NoSelector = 0xffff; // in the last slot
+    // Those of memory that Windows gave are Windows' own. In Enhanced mode one that was freed before may be freed again.
+    if (!kernel.guest.ldt.Find(selector))
+        return kernel.enhanced && Ldt::Slot(selector) >= Ldt::FirstSlot && selector != NoSelector;
+    if (kernel.heap.Find(selector))
         return false;
     kernel.guest.ldt.Clear(Ldt::Slot(selector));
     Registers &r = kernel.guest.cpu.registers;
@@ -107,6 +110,9 @@ bool FreeSelector(Kernel &kernel, uint16_t selector)
 }
 
 // --- Memory
+
+// A limit of more than 1 MB counts pages.
+bool IsWholePages(uint32_t limit) { return limit <= MostBytes || limit % PageSize == PageSize - 1; }
 
 // The handle, twice, is the selector that KERNEL gives such a block. A program
 // uses its own, for the address.
@@ -126,22 +132,29 @@ void TellMemory(Registers &r, const GlobalHeap::Block &block)
 
 } // namespace
 
-void TellFreeMemory(const GlobalHeap &heap, uint8_t *at, unsigned count)
+// Standard mode knows only some of the numbers. In Enhanced mode all are there but those that are for later.
+void TellFreeMemory(const Kernel &kernel, uint8_t *at, unsigned count)
 {
-    constexpr unsigned LargestBlock = 0, FreePages = 5, FreeAddresses = 7, SwapFile = 8;
-    constexpr uint32_t Unknown = 0xffffffff;
+    constexpr uint32_t Unknown = 0xffffffff, AllPages = GuestMemory::Size / PageSize;
+    const uint32_t largest = kernel.heap.LargestFree(), free_pages = kernel.heap.TotalFree() / PageSize, largest_pages = largest / PageSize;
+    const uint32_t standard[] = {largest, Unknown, Unknown, Unknown, Unknown, free_pages, Unknown, free_pages, 0};
+    const uint32_t enhanced[] = {
+        largest_pages * PageSize, largest_pages, // which can be had,
+        largest_pages,                           // and locked
+        AllPages,                                // of addresses; those that are not locked; free ones
+        AllPages, free_pages,
+        AllPages,                                // of the PC
+        free_pages, 0,                           // the swap file
+    };
     for (unsigned i = 0; i < count; ++i)
-        Store32(at + i * 4, i == LargestBlock                       ? heap.LargestFree()
-                            : i == FreePages || i == FreeAddresses ? heap.TotalFree() / PageSize
-                            : i == SwapFile                        ? 0
-                                                                   : Unknown);
+        Store32(at + i * 4, i >= std::size(standard) ? Unknown : kernel.enhanced ? enhanced[i] : standard[i]);
 }
 
 // The registers for it are in a block of 50 bytes. Segments there are those of
 // real mode, so nothing that takes a pointer can be served.
 bool Kernel::RealModeInterrupt(unsigned number, uint8_t *block)
 {
-    constexpr unsigned FlagsPlace = 0x20, EsPlace = 0x22, CdRom = 0x15, Dos = 0x21, Multiplex = 0x2f, Keyboard = 0x16, KeyWaiting = 1;
+    constexpr unsigned FlagsPlace = 0x20, EsPlace = 0x22, CdRom = 0x15, Dos = 0x21, Multiplex = 0x2f, Keyboard = 0x16, KeyWaiting = 1, FunctionsOfDevice = 0x1684;
     static constexpr uint8_t without_pointers[] = {0x19, 0x2a, 0x2c, 0x30, 0x36}; // of DOS
     static constexpr uint8_t of_the_bios[] = {0x10, 0x11, 0x12, 0x15, 0x16, 0x1a, 0x33}; // and the mouse's: nobody is there
     Registers r = guest.cpu.registers;
@@ -156,7 +169,7 @@ bool Kernel::RealModeInterrupt(unsigned number, uint8_t *block)
     r.es = Load16(block + EsPlace);
     if (number == Multiplex && r.ax() >> 8 == CdRom)
         drivers->cd_rom.FromRealMode(r);
-    else if (number == Multiplex)
+    else if (number == Multiplex && r.ax() != FunctionsOfDevice) // which would be for real mode
         DefaultInterrupt(number, r);
     else if (number == Dos && is_one_of(without_pointers, r.ax() >> 8))
         DosCall(r);
@@ -220,7 +233,7 @@ bool Kernel::ServeDpmi(Registers &r)
             return true;
         });
     case 0x0008:
-        return ChangeSegment(*this, selector, [&](Segment &segment) {
+        return (!enhanced || IsWholePages(value)) && ChangeSegment(*this, selector, [&](Segment &segment) {
             segment.limit = value;
             return true;
         });
@@ -278,7 +291,7 @@ bool Kernel::ServeDpmi(Registers &r)
     }
     case 0x0400: // version 0.90, a 486, and where the interrupts of the hardware begin
         Registers::Low(r.eax, 0x005a);
-        Registers::Low(r.ebx, 0x000a);
+        Registers::Low(r.ebx, enhanced ? 0x0005 : 0x000a); // also for 32-bit programs, and with a swap file
         Registers::Low(r.ecx, uint16_t((r.cx() & 0xff00) | 4));
         Registers::Low(r.edx, 0x0870);
         return true;
@@ -287,10 +300,12 @@ bool Kernel::ServeDpmi(Registers &r)
         constexpr unsigned Count = 12;
         uint8_t *const place = at_es_di(Count * 4);
         if (place)
-            TellFreeMemory(heap, place, Count);
+            TellFreeMemory(*this, place, Count);
         return place;
     }
     case 0x0501:
+        if (enhanced && !FarPointer(selector, r.cx()))
+            return false;
         if (const GlobalHeap::Block *const block = heap.Allocate(std::max(FarPointer(selector, r.cx()), 1u), 0, CurrentPsp()))
         {
             TellMemory(r, *block);
@@ -316,17 +331,33 @@ bool Kernel::ServeDpmi(Registers &r)
         Registers::Low(r.ebx, 0);
         Registers::Low(r.ecx, PageSize);
         return true;
-    case 0x0900: // interrupts off, on, and are they: always on
+    case 0x0702: // pages that are not needed soon, or no more: Linux sees to them
+    case 0x0703:
+        return enhanced;
+    case 0x0900: // interrupts off, on, and are they: in Standard mode always on
     case 0x0901:
     case 0x0902:
-        r.eax |= 1;
-        r.eax &= ~0xfeu;
+        Registers::Low(r.eax, uint16_t((function & 0xff00) | (!enhanced || guest.cpu.interrupts_enabled)));
+        if (enhanced && function != 0x0902)
+            guest.cpu.interrupts_enabled = function == 0x0901;
+        return true;
+    case 0x0e00:
+        if (!enhanced)
+            break;
+        Registers::Low(r.eax, 0x0034); // a 387, which programs use directly
         return true;
     default:
-        ReportMissingFunction("INT 31h (DPMI) function " + Hex(function));
-        Registers::Low(r.eax, 0x8001);
-        return false;
+        break;
     }
+    ReportMissingFunction("INT 31h (DPMI) function " + Hex(function));
+    if (function == 0x0100) // memory below 1 MB for real mode: none
+    {
+        Registers::Low(r.eax, 0x0008);
+        Registers::Low(r.ebx, 0);
+    }
+    else if (!enhanced) // where the original's DOS extender crashes
+        Registers::Low(r.eax, 0x8001);
+    return false;
 }
 
 void Kernel::DpmiCall(Registers &r)

@@ -70,8 +70,8 @@ class GlobalHeap
     // Moves blocks together; returns the largest free space. With `throw_out`,
     // throws out unlocked discardable blocks until `wanted` bytes are free.
     uint32_t Compact(uint32_t wanted, bool throw_out);
-    // Throws out every unlocked discardable block that is not code.
-    void DiscardData();
+    // Throws out every unlocked discardable block; those with code only if wanted
+    void DiscardAll(bool code);
     uint32_t LargestFree() const;
     // All of it in the order of the addresses: blocks, free places, and the end
     // of the heap, which has neither a block nor a size

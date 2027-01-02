@@ -83,6 +83,8 @@ class Dos
     static constexpr uint32_t BiosTicks = 0x46c, TicksOfDay = 0x1800b0;
     void SetTicks();
     void CountTick();
+    // A program that changes the time changes the ticks, and the other way round. Not in Enhanced mode
+    bool follows_ticks = true;
     std::string FullPathOf(std::string_view name, DosError &error) const;
 
     Guest &guest;
@@ -128,7 +130,11 @@ class Dos
     // How far the guest's clock, which a program may set, is ahead of the host's
     std::chrono::microseconds clock_ahead{0};
     uint32_t ticks = 0; // as they should be in the BIOS data
-    uint16_t disk_selector = 0; // of the block that DOS keeps for a drive
+    // In the memory below 1 MB that DOS has on a PC
+    static constexpr uint32_t OwnPlace = 0x700, OwnSize = 0x30;
+    static constexpr uint16_t AtWork = 0x24; // in it
+    uint16_t OwnSegment();
+    uint16_t own_selector = 0;
     // Of the drives that are nobody's current one: all programs share them, as in DOS.
     std::array<std::string, Files::DriveCount> directories;
     std::map<uint16_t, Process> processes;

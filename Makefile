@@ -11,13 +11,14 @@
 # build/tmp/ has what the tools and tests leave behind (virtual machines, test
 # machines, logs); make clean keeps it.
 # Paths to the media the VM tests use go in test.local.mk (not in git):
-#   NEO3X_DOS_FLOPPY := /path/to/a/dos-boot-floppy.img
+#   NEO3X_DOS_FLOPPY := /path/to/a/dos-boot-floppy.img   (of Windows 98)
+#   NEO3X_DOS_DISKS := /path/to/a/folder   (the setup disks of MS-DOS 6.22)
 #   NEO3X_WIN31_MEDIA := /path/to/the/windows-3.1-disks
 #   NEO3X_LIZARD := /path/to/a/lizard-checkout   (the duplicate-code check)
 #   NEO3X_S3_DRIVERS := /path/to/a/folder   (a display driver of S3: .DRV, .386, .3GR)
 BUILD ?= build
 -include test.local.mk
-export NEO3X_DOS_FLOPPY NEO3X_WIN31_MEDIA NEO3X_LIZARD NEO3X_S3_DRIVERS
+export NEO3X_DOS_DISKS NEO3X_DOS_FLOPPY NEO3X_WIN31_MEDIA NEO3X_LIZARD NEO3X_S3_DRIVERS
 
 .PHONY: all build strict-build dist test test-vm lint fix check milestone clean
 

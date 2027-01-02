@@ -183,6 +183,8 @@ bool Kernel::AddKernelModule(std::string &error)
     AddStringFunctions(functions);
     AddSystemFunctions(functions);
     AddTaskFunctions(functions);
+    AddVirtualDevices(functions);
+    functions.AddConstant(178, "__WINFLAGS", WinFlags());
 
     BuiltInModule built;
     built.name = "KERNEL";
@@ -228,6 +230,7 @@ bool Kernel::AddKernelModule(std::string &error)
         fault_handlers[number] = default_fault_handlers[number] = FarPointer(code, first_fault + number * Guest::StubSize);
     fault_return = FarPointer(code, built.internal.at("FaultReturn"));
     break_return = FarPointer(code, built.internal.at("BreakReturn"));
+    KeepDeviceFunctions(built.internal, code);
     catcher_return = FarPointer(code, built.internal.at("CatcherReturned"));
     end_itself = FarPointer(code, built.internal.at("EndItself"));
     own_loader_functions = {FarPointer(code, built.internal.at("MyAlloc")), FarPointer(code, built.internal.at("EntryAddrProc"))};
@@ -253,6 +256,7 @@ bool Kernel::SetUp(std::string &error)
     if (!guest.Create(error) || !AddKernelModule(error))
         return false;
     first_fpu = guest.cpu.fpu;
+    dos.follows_ticks = !enhanced;
     GlobalHeap::Block *prefix = heap.Allocate(psp::Size, GlobalHeap::ZeroInit, 0, true);
     if (!prefix)
         return false;

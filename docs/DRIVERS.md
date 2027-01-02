@@ -194,12 +194,12 @@ fails where neo3x does as Microsoft describes: `play` goes on after `pause`, and
 
 ## TIMER
 
-Program `clock`. TIMER.DRV is the driver behind MMSYSTEM's timeGetTime and timeSetEvent. MMSYSTEM is loaded by the `[boot]` line
+TIMER.DRV is the driver behind MMSYSTEM's timeGetTime and timeSetEvent. MMSYSTEM is loaded by the `[boot]` line
 `drivers=mmsystem.dll` when the first program starts, and opens it with USER's OpenDriver, under the name in the line
 `timer=` of `[drivers]`. The original programs the clock of the PC through its ports. neo3x puts its own module in the
 place of the file when Windows loads it (`Kernel::ReplaceFile`); the file is not read.
 
-w16 describes the messages (its `ARCHITECTURE.md`, section 21); the program compares the answers:
+w16 describes the messages (its `ARCHITECTURE.md`, section 21); the answers were compared with the original's:
 
 | Message | Answer |
 |---|---|

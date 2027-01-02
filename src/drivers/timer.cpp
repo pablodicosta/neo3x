@@ -3,6 +3,7 @@
 // docs/DRIVERS.md, "TIMER", describes the messages.
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include "cpu/bytes.h"
 #include "cpu/guest.h"
@@ -14,10 +15,11 @@
 namespace neo3x
 {
 
-uint16_t TimerEvents::Set(Event event)
+uint16_t TimerEvents::Set(Event event, size_t most)
 {
-    const auto free = std::find_if(events.begin(), events.end(), [](const Event &one) { return !one.number; });
-    if (free == events.end() || event.period.count() == 0)
+    const auto end = events.begin() + ptrdiff_t(std::min(most, events.size()));
+    const auto free = std::find_if(events.begin(), end, [](const Event &one) { return !one.number; });
+    if (free == end || event.period.count() == 0)
         return 0;
     // The original's have the place in the last digit, and others before it each time.
     event.number = uint16_t(++sequence << 4 | unsigned(free - events.begin() + 1));
@@ -99,6 +101,9 @@ uint32_t DriverProc(Kernel &kernel, uint32_t, uint16_t, uint16_t message, uint32
 {
     constexpr uint32_t CapabilitiesSize = 4, EventSize = 14;
     constexpr uint16_t Periodic = 1;
+    // In Enhanced mode a virtual device driver has the events. It has room for less, and names no errors.
+    constexpr size_t MostEvents = 15, MostEventsEnhanced = 8;
+    const uint32_t refused = kernel.enhanced ? 0 : CannotDo;
     switch (message)
     {
     case Load:
@@ -117,10 +122,10 @@ uint32_t DriverProc(Kernel &kernel, uint32_t, uint16_t, uint16_t message, uint32
             Store16(place + 2, 0xffff);
             return 0;
         }
-        return CannotDo;
+        return refused;
     case BeginPeriod: // the time is exact to the millisecond anyway
     case EndPeriod:
-        return first >= 1 && first <= LongestPeriod ? 0 : CannotDo;
+        return first >= 1 && first <= LongestPeriod ? 0 : refused;
     case SetEvent: // its place: delay, resolution, function, the user's double word, flags
         if (const uint8_t *const place = kernel.guest.At(first, EventSize))
         {
@@ -129,13 +134,13 @@ uint32_t DriverProc(Kernel &kernel, uint32_t, uint16_t, uint16_t message, uint32
             event.function = Load32(place + 4);
             event.user = Load32(place + 8);
             event.again = Load16(place + 12) & Periodic;
-            const uint16_t number = kernel.drivers->events.Set(event);
+            const uint16_t number = kernel.drivers->events.Set(event, kernel.enhanced ? MostEventsEnhanced : MostEvents);
             kernel.drivers->Schedule();
             return number;
         }
         return 0;
     case KillEvent:
-        return kernel.drivers->events.End(uint16_t(first)) ? 0 : CannotDo;
+        return kernel.drivers->events.End(uint16_t(first)) ? 0 : refused;
     default:
         return 0;
     }
@@ -145,12 +150,14 @@ uint16_t Wep(Kernel &, uint16_t) { return 1; }
 
 } // namespace
 
-uint32_t Milliseconds()
+std::chrono::microseconds SinceStartOfWindows()
 {
     using Clock = std::chrono::steady_clock;
     static const Clock::time_point start = Clock::now();
-    return uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count());
+    return std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start);
 }
+
+uint32_t Milliseconds() { return uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(SinceStartOfWindows()).count()); }
 
 void AddTimerDriver(Exports &table)
 {

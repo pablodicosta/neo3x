@@ -311,11 +311,11 @@ bool GlobalHeap::DiscardOldest()
     return std::any_of(candidates.begin(), candidates.end(), [&](Block *block) { return Discard(*block); });
 }
 
-void GlobalHeap::DiscardData()
+void GlobalHeap::DiscardAll(bool code)
 {
     std::vector<uint16_t> selectors;
     for (const auto &[selector, block] : blocks)
-        if (block->discardable && !block->code)
+        if (block->discardable && (code || !block->code))
             selectors.push_back(selector);
     for (const uint16_t selector : selectors) // the owner's function may free some
         if (Block *block = Find(selector))

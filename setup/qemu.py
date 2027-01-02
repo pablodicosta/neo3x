@@ -27,9 +27,10 @@ class QemuError(RuntimeError):
 
 
 def qemu_args(*, run_dir, disk=None, disk_format="raw", floppy=None, cdrom=None, boot="c", memory_mb=16,
-              cpu="pentium", gdb_port=None, no_reboot=False, disk_snapshot=False, accel="tcg"):
+              cpu="pentium", gdb_port=None, no_reboot=False, disk_snapshot=False, accel="tcg",
+              floppy_snapshot=True):
     """The command line of the reference PC: no display, no network.
-    disk_snapshot: writes to the disk go to a temporary layer.
+    disk_snapshot: writes to the disk go to a temporary layer; floppy_snapshot: the same for the floppy
     accel: "tcg" emulates the processor, without checking the limits and rights
     of segments; "kvm" runs on the real one, which does."""
     run_dir = pathlib.Path(run_dir)
@@ -44,8 +45,7 @@ def qemu_args(*, run_dir, disk=None, disk_format="raw", floppy=None, cdrom=None,
     if cdrom is not None:
         args += ["-drive", f"file={cdrom},format=raw,media=cdrom,if=ide,index=2,readonly=on"]
     if floppy is not None:
-        # The floppy stays unchanged: writes go to a temporary layer.
-        args += ["-drive", f"file={floppy},format=raw,if=floppy,index=0,snapshot=on"]
+        args += ["-drive", f"file={floppy},format=raw,if=floppy,index=0" + (",snapshot=on" if floppy_snapshot else "")]
     args += ["-boot", f"order={boot}"]
     if gdb_port:
         args += ["-gdb", f"tcp:127.0.0.1:{int(gdb_port)}"]

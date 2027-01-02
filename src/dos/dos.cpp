@@ -421,32 +421,27 @@ DosError Dos::DiskParameters(const Registers &r, unsigned drive) const
     return NoError;
 }
 
-// The block in which DOS itself keeps what it knows of a disk (docs/KERNEL.md).
-// Zero when there is no selector for it, or none for such a drive.
-DosError Dos::DiskBlock(unsigned drive, uint32_t &block)
+// The selector for what programs read of DOS itself: the block of a drive, and whether DOS is at work
+uint16_t Dos::OwnSegment()
 {
-    constexpr uint32_t Place = 0x700, Size = 33; // in the memory below 1 MB that DOS has on a PC
-    constexpr unsigned None = 0xffff;
-    block = 0;
-    DiskShape shape;
-    if (files.KindOf(drive) == Files::Kind::CdRom)
-        return NoError;
-    if (const DosError error = ShapeOf(drive, shape))
-        return error == NotReady ? error : NoError;
-    if (!disk_selector)
+    if (!own_selector)
     {
         const unsigned slot = guest.ldt.Allocate();
         std::string error;
-        if (!slot || !guest.ldt.Set(slot, {Place, Size - 1}, error))
-        {
+        if (slot && guest.ldt.Set(slot, {OwnPlace, OwnSize - 1}, error))
+            own_selector = Ldt::Selector(slot);
+        else
             guest.ldt.Clear(slot);
-            return NoError;
-        }
-        disk_selector = Ldt::Selector(slot);
     }
-    uint8_t *const at = guest.memory.At(Place);
-    std::memset(at, 0, Size);
-    at[0] = at[1] = uint8_t(drive);
+    return own_selector;
+}
+
+namespace
+{
+
+// What a drive's block says about its disk
+void FillBlock(uint8_t *at, const DiskShape &shape)
+{
     Store16(at + 2, uint16_t(shape.sector_size));
     at[4] = uint8_t(shape.cluster_sectors - 1);
     at[5] = uint8_t(std::countr_zero(shape.cluster_sectors));
@@ -458,9 +453,31 @@ DosError Dos::DiskBlock(unsigned drive, uint32_t &block)
     Store16(at + 0x0f, uint16_t(shape.fat_sectors));
     Store16(at + 0x11, uint16_t(shape.RootSector()));
     at[0x17] = shape.medium;
+}
+
+} // namespace
+
+// The block in which DOS itself keeps what it knows of a disk (docs/KERNEL.md).
+// Zero when there is no selector for it, or none for such a drive.
+DosError Dos::DiskBlock(unsigned drive, uint32_t &block)
+{
+    constexpr uint32_t Size = 33;
+    constexpr unsigned None = 0xffff;
+    block = 0;
+    DiskShape shape;
+    if (files.KindOf(drive) == Files::Kind::CdRom)
+        return NoError;
+    if (const DosError error = ShapeOf(drive, shape))
+        return error == NotReady ? error : NoError;
+    if (!OwnSegment())
+        return NoError;
+    uint8_t *const at = guest.memory.At(OwnPlace);
+    std::memset(at, 0, Size);
+    at[0] = at[1] = uint8_t(drive);
+    FillBlock(at, shape);
     Store32(at + 0x19, 0xffffffff); // no other disk
     Store16(at + 0x1f, None);       // the free clusters are not known
-    block = FarPointer(disk_selector, 0);
+    block = FarPointer(own_selector, 0);
     return NoError;
 }
 
@@ -557,7 +574,7 @@ timeval Dos::Clock() const
 void Dos::FollowTicks()
 {
     const uint32_t found = Load32(guest.memory.At(BiosTicks));
-    if (found == ticks)
+    if (found == ticks || !follows_ticks)
         return;
     std::chrono::microseconds behind = SinceMidnight(Clock()) - TimeOf(ticks);
     if (behind < -Day / 2) // midnight is between them
@@ -609,7 +626,8 @@ bool Dos::SetClock(const Registers &r, bool date)
     clock_ahead += std::chrono::seconds(then - now.tv_sec);
     if (!date)
         clock_ahead += std::chrono::milliseconds(low * 10) - std::chrono::microseconds(now.tv_usec);
-    SetTicks();
+    if (follows_ticks)
+        SetTicks();
     return true;
 }
 
@@ -707,6 +725,10 @@ DosError Dos::Serve(Registers &r, bool &known)
             Registers::Low(r.edx, uint16_t(r.dx() & 0xff00));
         else if (low == 5)
             Registers::Low(r.edx, uint16_t((r.dx() & 0xff00) | (Files::DriveC + 1)));
+        return NoError;
+    case 0x34: // where a byte says whether DOS is at work: never while a program can look
+        r.es = OwnSegment();
+        Registers::Low(r.ebx, AtWork);
         return NoError;
     case 0x36:
         return FreeSpace(r, DriveOf(uint8_t(r.edx)));
@@ -962,7 +984,9 @@ bool Dos::Interrupt(Registers &r)
     }
     // FileExists from opening is an error that a program sees as such; making
     // a directory or another name for a file gives "access denied" instead.
-    r.eflags = error ? r.eflags | Registers::Carry : r.eflags & ~Registers::Carry;
+    const bool leaves_flags = function == 0x34; // it has no errors
+    if (error || !leaves_flags)
+        r.eflags = error ? r.eflags | Registers::Carry : r.eflags & ~Registers::Carry;
     if (error)
     {
         Registers::Low(r.eax, error);

@@ -289,18 +289,16 @@ void Kernel::DefaultInterrupt(unsigned number, Registers &r)
             Store16(flags, r.eflags & 0xffff);
         break;
     case 0x2f:
-        if (r.ax() == 0x1600) // 386 Enhanced mode: no
-            r.eax &= ~0xffu;
-        else if (r.ax() >> 8 == 0x15)
+        if (r.ax() >> 8 == 0x15)
             drivers->cd_rom.Interrupt(r);
-        else if (r.ax() == 0x1686) // protected mode: yes
-            Registers::Low(r.eax, 0);
         else if (r.ax() == 0x4b20) // where USER writes the name of a program that is to run while Windows is down
         {
             Registers::Low(r.eax, 0);
             Registers::Low(r.edx, uint16_t(InBetween >> 4));
             Registers::Low(r.ecx, InBetween & 15);
         }
+        else
+            ModeCall(r);
         break;
     case 0x31:
         DpmiCall(r);

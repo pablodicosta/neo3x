@@ -72,6 +72,9 @@ class Kernel
     bool Run(const std::string &program, std::string &error);
     // Without GDI and USER, for programs that need neither
     bool kernel_only = false;
+    // 386 Enhanced mode, as with WIN /3; otherwise Standard mode, as with WIN /S
+    bool enhanced = true;
+    uint16_t WinFlags() const; // of GetWinFlags
     // Writes each call of a function of KERNEL or a driver to stderr, and those
     // that programs and libraries make of each other's.
     bool trace = false;
@@ -367,6 +370,8 @@ class Kernel
     void DebugBreak();
     // KERNEL's own answer to an interrupt nobody took over
     void DefaultInterrupt(unsigned number, Registers &registers);
+    // INT 2Fh, for what depends on the mode (virtual_devices.cpp)
+    void ModeCall(Registers &registers);
     // INT 31h (dpmi.cpp)
     void DpmiCall(Registers &registers);
     // A function that was called for a fault comes back.
@@ -390,6 +395,8 @@ class Kernel
   private:
     bool SetUp(std::string &error);
     bool AddKernelModule(std::string &error);
+    void KeepDeviceFunctions(const std::map<std::string, uint16_t> &places, uint16_t code_selector);
+    std::map<uint16_t, uint32_t> device_functions; // of the virtual device drivers, by their numbers
     // Puts a structure for a program where notices have their place. It begins
     // with its size, which is not in `words`.
     uint32_t NoticeStructure(std::initializer_list<uint16_t> words, std::string_view name = {});

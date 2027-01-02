@@ -109,6 +109,8 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
       USER, GDI, MMSYSTEM and the other libraries are the original's on both sides. Their functions are called too, because they reach neo3x's
       parts in the ways in which programs do.
     - What M12 and M13 brought is compared too, each in the mode that it belongs to.
+    - For DOS the measure becomes MS-DOS 6.22, in place of FreeDOS, which answers some calls in its own way (docs/KERNEL.md, "386 Enhanced mode").
+      Found already: three answers, and which functions leave the carry flag alone.
     - **1. Every function with every kind of input, on both systems, without a person.** About 25 kinds of handles, selectors and pointers: a
       program's own memory (fixed, moveable, shared, as code), freed, thrown out, a library's, another program's, a task, its queue and prefix,
       a module, an instance, a thunk, an alias, null, past the end, ... Every function that takes one is called with each of them, and the

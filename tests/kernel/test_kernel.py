@@ -41,18 +41,24 @@ class ProgramsOnNeo3x(unittest.TestCase):
                               capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
 
     def check(self, *options):
+        standard = programs.STANDARD[0] in options
         for name, program in self.programs.items():
+            if standard and name in programs.ONLY_ENHANCED:
+                continue
             with self.subTest(program=name):
                 written, said = programs.run(self.machine(name), program, options=options)
-                difference = "\n".join(difflib.unified_diff(
-                    programs.expected(name).splitlines(), written.splitlines(), "original", "neo3x", n=2, lineterm=""))
+                lines = (programs.expected(name).splitlines(), written.splitlines()) if standard else programs.expected_enhanced(name, written)
+                difference = "\n".join(difflib.unified_diff(*lines, "original", "neo3x", n=2, lineterm=""))
                 self.assertFalse(difference, f"{difference}\n{said}")
                 self.assertTrue(said.startswith("exit code 0\n"), said)
 
     def test_same_results_as_the_original(self):
+        self.check(*programs.STANDARD)
+
+    def test_same_results_as_the_original_in_enhanced_mode(self):
         self.check()
 
-    def test_same_results_while_all_memory_moves(self):
+    def test_same_results_in_enhanced_mode_while_all_memory_moves(self):
         self.check("--move-memory")
 
     def with_disks(self, name, *options):
@@ -553,7 +559,7 @@ class ProgramsOnNeo3x(unittest.TestCase):
         self.assertRegex(done.stderr, r"(?m)^MODULES\.EXE, segment 1 at [0-9A-F]{4}h: LIBONE\.COUNT \(2\), "
                                       r"the last of these are its arguments:( [0-9A-F]{4})+$")
         self.assertEqual((machine / "drive_c/RESULT.TXT").read_text(encoding="cp437"),
-                         programs.expected("modules"), "the program does not notice")
+                         programs.expected("modules", programs.ENHANCED), "the program does not notice")
 
     def test_the_trace_shows_calls_and_results(self):
         done = self.neo3x(self.machine("start"), "WAITS.EXE", "--kernel-only", "--trace")

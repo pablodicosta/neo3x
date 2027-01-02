@@ -55,6 +55,8 @@ void Usage(std::FILE *out)
                  "                  the internet; without this they are told that it is not ready\n"
                  "  --drive E=DIR   this folder of the host is drive E:. Of all these, only here do\n"
                  "                  programs write: floppies and CDs stay as they are.\n"
+                 "  --standard      Windows runs in Standard mode, as with WIN /S; without this it is\n"
+                 "                  386 Enhanced mode, as with WIN /3, which some programs want\n"
                  "\n"
                  "For tests:\n"
                  "  --headless      opens no window, and uses no sound card and no microphone\n"
@@ -88,7 +90,7 @@ struct Options
 {
     std::string machine, program, input_script, size, colors, sound, microphone;
     std::vector<std::string> floppies, cds, drives;
-    bool headless = false, kernel_only = false, move_memory = false, network = false, trace = false;
+    bool headless = false, kernel_only = false, move_memory = false, network = false, standard = false, trace = false;
 };
 
 // False with the reason if there is an option that nobody knows
@@ -114,6 +116,7 @@ bool Parse(int count, char **arguments, Options &options, std::string &error)
                        {"--kernel-only", &options.kernel_only, nullptr},
                        {"--move-memory", &options.move_memory, nullptr},
                        {"--network", &options.network, nullptr},
+                       {"--standard", &options.standard, nullptr},
                        {"--trace", &options.trace, nullptr}};
     for (int i = 0; i < count; ++i)
     {
@@ -183,6 +186,7 @@ class Session
         auto built = std::make_unique<neo3x::Kernel>(DriveC(options), devices);
         built->heap.move_always = options.move_memory;
         built->kernel_only = options.kernel_only;
+        built->enhanced = !options.standard;
         built->trace = options.trace;
         for (const std::string &wish : options.drives)
             if (!AddFolder(built->dos.files, wish, error))

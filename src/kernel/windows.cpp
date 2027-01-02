@@ -29,7 +29,7 @@ constexpr unsigned ExitWindowsFunction = 7, UserSeeUserDo = 216, GetFreeSystemRe
                    FinalUserInit = 400;
 
 // WIN.COM leaves blanks for the switches it took.
-constexpr CommandLine ShellCommandLine = {4, ' ', ' ', ' ', ' '};
+constexpr CommandLine ShellCommandLine = {4, ' ', ' ', ' ', ' '}, ShellCommandLineEnhanced = {3, ' ', ' ', ' '};
 
 } // namespace
 
@@ -111,7 +111,7 @@ Task *Kernel::StartShell(const std::string &program, std::string &error)
     current = nullptr;
     heap.Free(*heap.Find(first_task->handle));
     first_task.reset();
-    Task *first = started ? AddTask(*module, InstanceOf(*module), ShellCommandLine, 1, 0) : nullptr;
+    Task *first = started ? AddTask(*module, InstanceOf(*module), enhanced ? ShellCommandLineEnhanced : ShellCommandLine, 1, 0) : nullptr;
     if (!first)
         error = cannot + (started ? "there is not enough memory" : load_failure);
     return first;

@@ -95,6 +95,7 @@ void AddSelectorFunctions(Exports &table);
 void AddStringFunctions(Exports &table);
 void AddSystemFunctions(Exports &table);
 void AddTaskFunctions(Exports &table);
+void AddVirtualDevices(Exports &table);
 
 // And those of neo3x's own TOOLHELP.DLL
 void AddToolhelp(Exports &table);

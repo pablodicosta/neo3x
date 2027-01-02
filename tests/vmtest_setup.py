@@ -22,6 +22,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "setup"), str(ROOT / "tools"), str(ROOT / "tests/kernel")]
 
+import dosfloppy  # noqa: E402
 import neo3x_setup  # noqa: E402
 import pictures  # noqa: E402
 import programs  # noqa: E402
@@ -38,6 +39,11 @@ DOS_FLOPPY = os.environ.get("NEO3X_DOS_FLOPPY", "")
 S3_DRIVERS = os.environ.get("NEO3X_S3_DRIVERS", "")
 NO_PLUGIN = "build/w31probe.so is not built: needs glib-2.0 and qemu-plugin.h"
 TOOLS = ("qemu-system-i386", "qemu-img", "tesseract", "mformat", "mcopy", "nasm")
+DOS_DISKS = os.environ.get("NEO3X_DOS_DISKS", "")
+DOS_622 = OUT / "dos622.img"
+ENHANCED = {"enhanced": True, "dos": DOS_622}  # for w31run.run: the original in 386 Enhanced mode, which needs MS-DOS 6.22
+NO_DOS_DISKS = "set NEO3X_DOS_DISKS to a folder with the setup disks of MS-DOS 6.22 (in test.local.mk)"
+NO_DOS = "set NEO3X_DOS_FLOPPY to a boot disk of Windows 98 (in test.local.mk)"
 
 
 def digests(folder):
@@ -69,6 +75,8 @@ class InstallFromDisks(unittest.TestCase):
         neo3x_setup.install([MEDIA], cls.machine, quiet=True)
         (OUT / "sound-drivers").mkdir()
         cls.sound = w31run.sound_drivers(MEDIA, OUT / "sound-drivers")
+        if DOS_DISKS:
+            dosfloppy.boot_floppy(DOS_DISKS, DOS_622)
 
     def test_windows_installed_in_drive_c(self):
         windows = self.machine / "drive_c" / "WINDOWS"
@@ -141,7 +149,9 @@ class InstallFromDisks(unittest.TestCase):
     @unittest.skipUnless(w31probe.PLUGIN.is_file(), NO_PLUGIN)
     def test_gdi_and_user_start_on_neo3x_as_on_the_original(self):
         """They call the same functions of KERNEL from the same places as on
-        KRNL386, until USER converts the first icon to the colours of the screen."""
+        KRNL386, until USER converts the first icon to the colours of the screen.
+        The original is in Standard mode, the only one that w31probe.py can look into. In Enhanced mode
+        they also see to it that some memory is not swapped out."""
         machine = self.copy("neo3x")
         for options in ((), ("--move-memory",)):
             with self.subTest(options=options):
@@ -151,6 +161,7 @@ class InstallFromDisks(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stderr[-2000:])
                 calls = re.findall(r"(?m)^(GDI|USER)\.EXE, segment (\d+) at ([0-9A-F]{4})h: KERNEL\.([A-Z]\w+)", done.stderr)
                 calls = [call for call in calls if call[3] != "ResourceHandlerDefault"]  # through its address: not logged there
+                self.assertEqual(calls.pop(182), ("USER", "3", "002D", "GLOBALPAGELOCK"))
                 self.assertEqual(calls[:1650], self.calls_on_the_original()[:1650])
 
     def copy(self, name, shell=None):
@@ -174,11 +185,12 @@ class InstallFromDisks(unittest.TestCase):
             with_cards = [made[name] for name in made if name in programs.WITH_SOUND_CARDS]
             without = [made[name] for name in made if name not in programs.WITH_SOUND_CARDS]
             with concurrent.futures.ThreadPoolExecutor() as pool:
-                runs = [pool.submit(w31run.run, cls.machine, some, pictures=shown, sound=cards)
+                runs = [pool.submit(w31run.run, cls.machine, some, pictures=shown, sound=cards, **ENHANCED)
                         for some, cards in ((with_cards, cls.sound), (without, ()))]
             cls.drawn = shown, {name: text for run in runs for name, text in run.result().items()}
         return cls.drawn
 
+    @unittest.skipUnless(DOS_DISKS and pathlib.Path(DOS_DISKS).is_dir(), NO_DOS_DISKS)
     def test_windows_draws_as_on_the_original(self):
         """GDI, USER, Program Manager and other programs of Windows: every pixel, in many situations."""
         shown, expected = self.drawn_on_the_vga()
@@ -223,6 +235,7 @@ class InstallFromDisks(unittest.TestCase):
                     self.assertEqual(pictures.like_neither(machine / f"{picture}.ppm", *originals, but=areas)[:9], [])
 
     @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
+    @unittest.skipUnless(DOS_DISKS and pathlib.Path(DOS_DISKS).is_dir(), NO_DOS_DISKS)
     def test_a_person_can_work_as_on_the_original(self):
         """The sessions of tests/kernel with the programs of Windows: what they
         show, and the files that they save. All at once, since they mostly wait."""
@@ -234,7 +247,7 @@ class InstallFromDisks(unittest.TestCase):
         def original(name):
             for _ in range(6):  # it sometimes falls back to DOS after a fault (docs/KERNEL.md)
                 written = w31run.run(self.machine, [made[name]], others[name], pictures=folder / name,
-                                     sound=self.sound if name in programs.WITH_SOUND_CARDS else ())[made[name].name]
+                                     sound=self.sound if name in programs.WITH_SOUND_CARDS else (), **ENHANCED)[made[name].name]
                 if written.endswith("end\n"):
                     break
             return written
@@ -274,7 +287,8 @@ class InstallFromDisks(unittest.TestCase):
 
     @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
     def test_sound_as_on_the_original(self):
-        """MMSYSTEM with neo3x's drivers, and with those of a Sound Blaster and an Ad Lib card."""
+        """MMSYSTEM with neo3x's drivers, and with those of a Sound Blaster and an Ad Lib card. The original is in Standard
+        mode: in the other one it gives the same, but for a sound that has not ended yet when waves looks."""
         folder = OUT / "sound"
         made = {name: programs.assemble_one(folder, name) for name in (*programs.WITH_SOUND, *programs.WITHOUT_ORIGINAL)}
         library = programs.assemble_one(folder, programs.SOUND_LIBRARY, "DLL")
@@ -307,7 +321,7 @@ class InstallFromDisks(unittest.TestCase):
             self.assertEqual(recorded.result()[0].splitlines(), programs.expected("records").splitlines())
 
     @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
-    @unittest.skipUnless(DOS_FLOPPY and pathlib.Path(DOS_FLOPPY).is_file(), "set NEO3X_DOS_FLOPPY to a boot disk of Windows 98 (in test.local.mk)")
+    @unittest.skipUnless(DOS_FLOPPY and pathlib.Path(DOS_FLOPPY).is_file(), NO_DOS)
     def test_drives_as_on_the_original(self):
         """Floppies that are changed, a CD-ROM drive, the boxes for an empty drive, and File Manager with both."""
         folder = OUT / "drives"
@@ -481,16 +495,21 @@ class InstallFromDisks(unittest.TestCase):
                 for call in logged[start:] if call.registers["caller_cs"] in owners and "." in call.name]
 
     @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
+    @unittest.skipUnless(DOS_DISKS and pathlib.Path(DOS_DISKS).is_dir(), NO_DOS_DISKS)
     def test_the_original_kernel_answers_the_test_programs_as_expected(self):
-        """What neo3x is compared with (tests/kernel/test_kernel.py) is still what KRNL386 does."""
+        """What neo3x is compared with (tests/kernel/test_kernel.py) is still what KRNL386 does, in Enhanced mode.
+        The results in Standard mode are not measured again (decided by the user, 2027-01-01)."""
         folder = OUT / "programs"
         folder.mkdir()
         made, files = programs.assemble(folder)
         system = {program.name: programs.system_files(program) for program in made.values()}
-        results = w31run.run(self.machine, made.values(), files, system=system)
+        results = w31run.run(self.machine, made.values(), files, system=system, **ENHANCED)
         for name, program in made.items():
             with self.subTest(program=name):
-                self.assertEqual(results[program.name].splitlines(), programs.expected(name).splitlines())
+                expected, found = programs.expected_enhanced(name, results[program.name])
+                for number, line in programs.ON_MS_DOS.get(name, {}).items():
+                    expected[number - 1] = line
+                self.assertEqual(found, expected)
 
     def test_import_of_the_installed_folder(self):
         source = self.machine / "drive_c" / "WINDOWS"

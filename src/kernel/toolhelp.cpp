@@ -306,10 +306,10 @@ uint16_t SystemHeapInfo(Kernel &kernel, uint32_t pointer)
 uint16_t MemManInfo(Kernel &kernel, uint32_t pointer)
 {
     constexpr unsigned Numbers = 4, Count = 9, PageSizePlace = Numbers + Count * 4, Size = PageSizePlace + 2;
-    uint8_t *const info = ToolhelpStructure(kernel, pointer, Size);
+    uint8_t *const info = kernel.guest.At(pointer, Size); // the only one that takes any size, which some programs forget to tell
     if (!info)
         return 0;
-    TellFreeMemory(kernel.heap, info + Numbers, Count);
+    TellFreeMemory(kernel, info + Numbers, Count);
     Store16(info + PageSizePlace, PageSize);
     return 1;
 }

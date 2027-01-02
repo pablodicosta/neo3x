@@ -1,0 +1,4 @@
+carry=FFFF
+at work=0000
+the place is always the same=0000
+the function got the version of DOS, and not 0=0001

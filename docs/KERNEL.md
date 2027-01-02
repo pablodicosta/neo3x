@@ -417,7 +417,8 @@ own in phase 2 (docs/PLAN.md).
 What its 34 functions do is published: the SDK has the functions, the structures and the callbacks *(PR)*, and
 chapter 10 of UW says where the original takes each value from. Nothing had to be disassembled.
 
-- **Every structure** begins with its size, and another size gives 0; so does a null pointer *(tested for ClassFirst)*.
+- **Every structure** begins with its size, and another size gives 0; so does a null pointer. Only MemManInfo takes any size (program `toolsize`), and
+  an image editor of 1993 relies on it: it never sets the size, and ends at once when it gets no answer.
 - **A handle or a selector** will do in most places: GlobalHandleToSel only sets bit 0 (UW 626).
 - **Notifications** (NotifyRegister) and **faults** (InterruptRegister): one function for each task, and task 0 is the current one. The
   first that was registered is asked first, and it can keep the event from the others. A function for faults runs as the task that made the
@@ -466,8 +467,8 @@ classes that are there when a program is the shell.
 
 ## What KRNL386 answers, measured
 
-The test programs in `tests/kernel` ran on the original in Standard mode; what each wrote is in
-`tests/kernel/expected`, which neo3x has to repeat. Those files are the full record. This section
+The test programs in `tests/kernel` ran on the original in Standard mode and in Enhanced mode ("386 Enhanced mode" below); what each wrote is
+in `tests/kernel/expected`, which neo3x has to repeat. Those files are the full record. This section
 has what one needs to know to read them, and what the books have otherwise or not at all.
 
 ### The start of a program
@@ -538,7 +539,9 @@ modules it imports, by handle.
   the clipboard, so that it stays when the program ends (program `blocks`).
 - GlobalReAlloc(h, 0, GMEM_MOVEABLE), which is GlobalDiscard, gives 0 if the block is locked, not discardable,
   or its owner's function answers 0.
-- GlobalCompact(-1) throws out all discardable data, but no code.
+- GlobalCompact(-1) throws out all discardable data, and in Enhanced mode all discardable code too (program `mem386`). In Standard mode the code
+  that was called last stays, because it has a part of the memory for itself. neo3x keeps all code then: a difference that stays.
+- A block has at most 16 MB less 64 KB, also where there is more memory; GlobalCompact tells no more either.
 - 112 MB are refused; so is every size there is no memory for, after throwing out what can go.
 
 ### The local heap
@@ -752,10 +755,14 @@ in the table larger first (program `selves`).
 
 ### Files
 
-- INT 21h 60h (the full path) never works in Standard mode: always error 2, and nothing is written.
+- INT 21h 60h (the full path) does not work: always error 2, and nothing is written. So it is in Enhanced mode, and in Standard mode on FreeDOS;
+  there it works on MS-DOS 7.1.
+- INT 21h 34h gives the address of a byte that says whether DOS is at work, for functions that interrupt a program (program `dosbusy`). In neo3x
+  it is always 0. The function leaves the carry flag alone.
 - Reading needs room only for what the file has. Programs ask for 8 KB with a block that just fits a small file (program `reads`).
 - A function that DOS does not have (6Bh, and all after 6Ch) is no error: AL is 0, and the carry flag stays as it was. 71h, for the long names of Windows
-  95, gives 7100h with the carry flag, and programs then use the old functions (program `notdos`, also on MS-DOS 7.1).
+  95, gives 7100h with the carry flag, and programs then use the old functions (program `notdos`, also on MS-DOS 7.1;
+  6.22 leaves the flag as the program had it, which sets it before it asks).
 - FileCDR's function gets the path as drive, directory and the name as the program gave it (`C:\FTEST\watched.txt`), in its
   own case. It is called only after success (39h, 3Ah, 3Ch, 41h, 4301h, 56h were seen), and not when a private
   .INI file that exists is written.
@@ -782,7 +789,7 @@ in the table larger first (program `selves`).
 
 ### DOS, as the programs of Windows use it
 
-Programs `drive`, `files` and `clock`. The reference VM's DOS is FreeDOS.
+Programs `drive` and `files`. The reference VM's DOS is FreeDOS.
 
 - **What is left in AX after success counts.** 47h (current directory) leaves 0100h: Write looks for the end of the path with
   AL = 0, and says "Not enough memory" otherwise. 4Eh and 4Fh leave 0, and 4400h the same as in DX.
@@ -807,7 +814,7 @@ Programs `drive`, `files` and `clock`. The reference VM's DOS is FreeDOS.
 ### Drives and their disks
 
 Programs `floppies` and `cds`, sessions `nodisk` and `diskbar`. The reference is the original on **MS-DOS** 7.1 with MSCDEX 2.25, both from a boot
-disk of Windows 98: Windows 3.1 runs on it in Standard mode, and `tools/w31run.py --dos` starts it. FreeDOS gives the same for floppies, but for one
+disk of Windows 98: `tools/w31run.py --dos` starts Windows 3.1 on it. FreeDOS gives the same for floppies, but for one
 detail (440Dh with an empty drive), and gets on badly with MSCDEX.
 
 - **The kinds of drives:** GetDriveType gives 2 for a floppy drive, 3 for a hard disk, 4 for a CD-ROM drive, which it takes for one of a network, and
@@ -890,6 +897,60 @@ All keep BX, CX and DX unless the table says so.
 | GetLpErrMode.99 | 0 | the address of a byte that is 0 |
 | SetSigHandler.140 | 16 | 0; sets 24h and 26h of the task database, and gives the old ones; a handler of 0 puts KERNEL's back |
 
+## 386 Enhanced mode
+
+On the original, `WIN /3` puts WIN386 below Windows: virtual memory with a swap file, a virtual machine for each DOS program, and virtual device
+drivers (VxDs) in ring 0. In neo3x, Linux has that place. What is left is what a program can see, and that is little: of the 56 test programs that
+run in both modes, 10 give other results, in some 30 lines besides those of `whatmode`. All sessions with Windows' own programs look the
+same, but for an icon in Control Panel.
+
+**How it was measured:** the same programs on the original with `WIN /3` (`tools/w31run.py --enhanced`, docs/DEVTOOLS.md). Files `NAME.386.txt` in
+`tests/kernel/expected` have the results where they differ from Standard mode.
+
+| | Standard mode | Enhanced mode |
+|---|---|---|
+| GetWinFlags, `__WINFLAGS` | 0419h | 0C29h: Enhanced, and paging. Without a swap file (`Paging=off`) 0429h |
+| INT 2Fh 1600h, which version | AL = 0 | AX = 0A03h |
+| 160Ah, version and mode | no answer | no answer either |
+| 1680h to 1682h, 168Bh, for other machines | no answer | AL = 0 |
+| 1683h, which machine | no answer | AL = 0, BX = 1 |
+| 1684h, the functions of a VxD | no answer | ES:DI, or 0:0 |
+| 4300h, 4680h: extended memory, Standard mode | AL = 80h; AX = 0 | no answer |
+| INT 31h 0400h, flags | 000Ah | 0005h |
+| 0001h, a selector that is free already | error | no error |
+| 0008h, more than 1 MB and not whole pages | no error | error |
+| 0500h, MemManInfo, GetFreeMemInfo | only what is free | all numbers; those of TOOLHELP and DPMI are the same |
+| 0501h with 0 bytes | no error | error |
+| 0702h and 0703h, about pages; 0E00h, the coprocessor | not tried | no error; 0E00h gives AX = 0034h |
+| 0900h to 0902h | always on | the program's own interrupt flag, which CLI and STI change too |
+| An unknown function of INT 31h | the DOS extender crashes | error, AX as it was |
+| GlobalCompact(-1) | keeps the code that was called last | throws out all code that can go |
+| TIMER: what it refuses | error 97 | no error; 8 events at a time, not 15 |
+| The BIOS's ticks (0040:006C) and DOS's time | one follows the other | each goes on by itself |
+| The command line of the shell | 4 spaces | 3 spaces |
+
+**Virtual device drivers with functions for programs** (`src/kernel/virtual_devices.cpp`, program `whatmode`): VPICD (3), VTD (5), REBOOT (9),
+VDD (0Ah), VMD (0Ch), VKD (0Dh), VCD (0Eh), SHELL (17h), PAGEFILE (21h) and VTDAPI (442h). Ralf Brown's list has their functions as far as
+they are known. neo3x gives the address of each, with its version as function 0, and refuses unknown functions as each of them does. It has:
+
+- **VTD**, the clock: 0100h in ticks of the PC's clock chip, 0101h and 0102h in milliseconds.
+- **PAGEFILE**, the swap file: 1 names the one of SYSTEM.INI, but with no size, since Linux does the swapping; 3 says how large it is now: 0.
+- **SHELL**: 13h, which USER calls before each box for an error, so that Windows comes in front of a DOS program; 1, how the time is shared.
+- **VCD**, the serial ports: 1 says which there are: none. Control Panel's "386 Enhanced" first says "Unable to initialize ports" then, as
+  on the original on a PC without ports, and opens with an empty list. Its "Virtual Memory" wants to read the hard disk itself (INT 13h, 25h and
+  21h in real mode). neo3x refuses that and the terminal says so, because drive C: is a folder; the window then explains that there can be no
+  permanent swap file on this disk. Nothing that is set there has an effect on neo3x.
+
+**What neo3x does not do:**
+
+- VxDs of programs (.386 files) cannot run. What they ask in SYSTEM.INI is not read; a program that looks for one gets 0:0.
+- 1688h and 168Ah ("MS-DOS") give a program the table of all selectors, to write into it; here it belongs to Linux. The terminal says so when a
+  program asks. That is the same in Standard mode.
+
+**MS-DOS and FreeDOS** differ a little, 6.22 as 7.1, in both modes, and neo3x answers as FreeDOS: 4400h for a file gives 4002h, not 0002h;
+DeletePathname leaves 4100h in AX after success, not 0002h; 6602h with the same code page gives error 2, not 1. MS-DOS is right for what programs
+expect (M14).
+
 ## What KERNEL calls in USER, measured
 
 The program `boot` ran on the original with stand-ins of our own for GDI.EXE and USER.EXE that write down when they are
@@ -921,7 +982,7 @@ called. neo3x (`src/kernel/windows.cpp`) does the same:
   311, 314, 318, 328, 329, 332, 341, 343.
 
 A difference with the books to keep in mind: the pseudocode in WI is of the debug and
-retail KRNL386 together, for Enhanced mode too; neo3x needs the retail one in Standard mode.
+retail KRNL386 together; neo3x needs the retail one.
 
 ## Prior work
 
@@ -953,6 +1014,9 @@ retail KRNL386 together, for Enhanced mode too; neo3x needs the retail one in St
 - Wine, `dlls/krnl386.exe16/error.c`: K327.
 - Our own measurements of 2026-12-29: `tools/w31probe.py run`, Windows 3.1
   (3.10.103) in Standard mode, QEMU 11.1.1.
+- Our own measurements of 2027-01-01: Enhanced mode, on MS-DOS 7.1 and 6.22.
+- Ralf Brown, *Interrupt List*, INT 2Fh 16xxh: the functions of Windows and its virtual device drivers.
+- Wine, `dlls/krnl386.exe16/vxd.c` and `int2f.c` (LGPL-2.1-or-later): how Wine answers in the place of such drivers; read for facts, no code copied.
 - *(PR)* Microsoft, *Windows 3.1 Programmer's Reference* (1992), volumes 1 to 3; with the number of the volume. It and both books below
   are also in the archive of bitsavers.org.
 - *(UW)* Schulman, Maxey and Pietrek, *Undocumented Windows* (Addison-Wesley, 1992),

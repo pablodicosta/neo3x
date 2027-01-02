@@ -1,0 +1,206 @@
+GetWinFlags=0C29
+the virtual device drivers with functions for programs
+driver=0003
+  AX=1684
+  function 0
+    EAX=0000030A
+    ECX=33334444
+    BX=2222
+    carry=0000
+  function 7FFFh
+    EAX=00007FFF
+    ECX=33334444
+    BX=2222
+    carry=FFFF
+driver=0005
+  AX=1684
+  function 0
+    EAX=0000030A
+    ECX=33334444
+    BX=2222
+    carry=0000
+  function 7FFFh
+    EAX=00007FFF
+    ECX=33334444
+    BX=2222
+    carry=FFFF
+driver=0009
+  AX=1684
+  function 0
+    EAX=00000000
+    ECX=33334444
+    BX=2222
+    carry=FFFF
+  function 7FFFh
+    EAX=00007FFF
+    ECX=33334444
+    BX=2222
+    carry=FFFF
+driver=000A
+  AX=1684
+driver=000C
+  AX=1684
+  function 0
+    EAX=00000300
+    ECX=33334444
+    BX=2222
+    carry=0000
+  function 7FFFh
+    EAX=00007FFF
+    ECX=33334444
+    BX=2222
+    carry=FFFF
+driver=000D
+  AX=1684
+  function 0
+    EAX=00000200
+    ECX=33334444
+    BX=2222
+    carry=0000
+  function 7FFFh
+    EAX=00007FFF
+    ECX=33334444
+    BX=2222
+    carry=FFFF
+driver=000E
+  AX=1684
+  function 0
+    EAX=0000030A
+    ECX=33334444
+    BX=2222
+    carry=0000
+  function 7FFFh
+    EAX=FFFFFFFF
+    ECX=33334444
+    BX=2222
+    carry=FFFF
+driver=0017
+  AX=1684
+  function 0
+    EAX=0000030A
+    ECX=33334444
+    BX=1000
+    carry=0000
+  function 7FFFh
+    EAX=FFFFFFFF
+    ECX=33334444
+    BX=2222
+    carry=FFFF
+driver=0021
+  AX=1684
+  function 0
+    EAX=0000010A
+    ECX=33334444
+    BX=2222
+    carry=0000
+  function 7FFFh
+    EAX=00007FFF
+    ECX=33334444
+    BX=2222
+    carry=FFFF
+driver=0442
+  AX=1684
+  function 0
+    EAX=00000001
+    ECX=33334444
+    BX=2222
+    carry=0000
+  function 7FFFh
+    EAX=00000000
+    ECX=33334444
+    BX=2222
+    carry=0000
+one that is not there, with an address before
+  AX=1684
+  DI=0000
+  ES as before=0000
+the clock
+  0100h counts what 0101h tells=0001
+  0102h too=0001
+  and it goes on
+the swap file
+  AX=0001
+  its path=C:\WINDOWS\WIN386.SWP
+1600h, Enhanced mode
+    AX=0A03
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+160Ah, the version and the mode
+    AX=160A
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1610h
+    AX=1610
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1680h, the rest of the turn
+    AX=1600
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1681h, nobody else
+    AX=1600
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1682h, everybody again
+    AX=1600
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1683h, this machine
+    AX=1600
+    BX=0001
+    CX=2222
+    DX=3333
+    carry=FFFF
+1686h, protected mode
+    AX=0000
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1687h, the host
+    AX=1687
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1689h, nothing to do
+    AX=1689
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+168Bh, show a machine
+    AX=1600
+    BX=0001
+    CX=2222
+    DX=3333
+    carry=FFFF
+4300h, extended memory
+    AX=4300
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+4680h, Standard mode
+    AX=4680
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+the driver for the screen, function 0
+    EAX=0000030A
+    ECX=33334444
+    BX=2222
+    carry=0000

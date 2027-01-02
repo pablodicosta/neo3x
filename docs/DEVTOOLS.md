@@ -75,9 +75,15 @@ the next line. `tests/kernel/pictures.py` compares such a file with one of neo3x
 program gets files in place of those in `C:\WINDOWS\SYSTEM`, as `boot` does for GDI and USER. The programs come to the VM on a floppy; what does
 not fit on one runs in another VM after the first.
 
+**386 Enhanced mode:** `--enhanced`, with `--dos` and a boot floppy of MS-DOS 6.22. `tools/dosfloppy.py DISKS OUT.img` makes it from the user's own
+setup disks (`NEO3X_DOS_DISKS` in `test.local.mk`). FreeDOS cannot run Windows in this mode: its kernel
+of 2021 says "Unsupported MS-DOS version", and those of 2026 stop or return to DOS, each in its own way. The DOS of Windows 98 refuses a
+Windows older than its own and halts.
+
 **Disks:** `@disk NAME` puts NAME.img from the folder `--disks` into drive A:, `@disk none` takes it out, and `@disk back` has to come before the
 program ends, because DOS goes on from the first one (`tests/kernel/drives.inc`). With `--dos BOOT.img`, a boot disk of Windows 98 (`NEO3X_DOS_FLOPPY` in
-`test.local.mk`), Windows runs on MS-DOS in place of FreeDOS and has a CD-ROM drive with MSCDEX, for `--cd IMAGE` and `@cd NAME`.
+`test.local.mk`), Windows runs on MS-DOS 7.1 in place of FreeDOS. With `--cd IMAGE` or `--disks` it has a CD-ROM drive too, with
+MSCDEX, for `@cd NAME`.
 `tests/kernel/disks.py` makes such images. For DOS itself, this is the better original.
 
 It needs KVM (`/dev/kvm`): **QEMU's own emulation does not check segment limits,** so

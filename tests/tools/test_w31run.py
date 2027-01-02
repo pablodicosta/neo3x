@@ -23,6 +23,13 @@ class W31Run(unittest.TestCase):
         with self.assertRaises(qemu.QemuError):
             w31run.shell_ini(self.folder, "START.EXE")
 
+    def test_enhanced_mode(self):
+        lines = w31run.autoexec(["A.EXE"], enhanced=True).splitlines()
+        self.assertIn("WIN /3", lines)
+        self.assertNotIn("WIN /S", lines)
+        with self.assertRaisesRegex(qemu.QemuError, "needs MS-DOS"):
+            w31run.run(self.folder, [], enhanced=True)
+
     def test_programs_that_do_not_fit_on_one_floppy(self):
         def file(name, size):
             path = self.folder / name

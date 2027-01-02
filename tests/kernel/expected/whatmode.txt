@@ -1,0 +1,84 @@
+GetWinFlags=0419
+the virtual device drivers with functions for programs
+one that is not there, with an address before
+  AX=1684
+  DI=1234
+  ES as before=0001
+1600h, Enhanced mode
+    AX=1600
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+160Ah, the version and the mode
+    AX=160A
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1610h
+    AX=1610
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1680h, the rest of the turn
+    AX=1680
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1681h, nobody else
+    AX=1681
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1682h, everybody again
+    AX=1682
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1683h, this machine
+    AX=1683
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1686h, protected mode
+    AX=0000
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1687h, the host
+    AX=1687
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+1689h, nothing to do
+    AX=1689
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF
+168Bh, show a machine
+    AX=168B
+    BX=0001
+    CX=2222
+    DX=3333
+    carry=FFFF
+4300h, extended memory
+    AX=4380
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=0000
+4680h, Standard mode
+    AX=0000
+    BX=1111
+    CX=2222
+    DX=3333
+    carry=FFFF

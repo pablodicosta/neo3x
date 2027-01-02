@@ -19,14 +19,11 @@ namespace neo3x
 namespace
 {
 
-// GetWinFlags: protected mode, 486, Standard mode, coprocessor
-constexpr uint16_t WindowsFlags = 0x0419;
-
 Registers &Caller(Kernel &kernel) { return kernel.guest.cpu.registers; }
 
 // The version of DOS is in DX.
 uint32_t GetVersion(Kernel &) { return 0x05000000 | (Kernel::WindowsVersion & 0xff) << 8 | Kernel::WindowsVersion >> 8; }
-uint32_t GetWinFlags(Kernel &) { return WindowsFlags; }
+uint32_t GetWinFlags(Kernel &kernel) { return kernel.WinFlags(); }
 
 uint32_t GetDosEnvironment(Kernel &kernel)
 {
@@ -171,7 +168,6 @@ uint32_t NoneLong(Kernel &, uint32_t) { return 0; }
 
 void AddSystemFunctions(Exports &table)
 {
-    table.AddConstant(178, "__WINFLAGS", WindowsFlags);
     table.Add(1, "FATALEXIT", FatalExit);
     table.Add(3, "GETVERSION", GetVersion);
     table.Add(41, "ENABLEDOS", Nothing);

@@ -12,7 +12,7 @@ It takes ideas and some code from [Neo98](https://github.com/horvath456/neo98),
 which runs Windows 98 programs on Linux; see [NOTICE](NOTICE).
 
 **Status:** early. Phase 1 is done: an installer, and the desktop with Program
-Manager, File Manager and the accessories, in Standard mode. Phase 2 comes next
+Manager, File Manager and the accessories. Phase 2, other people's programs, is at work
 ([docs/PLAN.md](docs/PLAN.md)).
 
 ## Building
@@ -50,6 +50,8 @@ opens a window with Program Manager. The folder's `drive_c` is Windows' drive C:
 `--colors 256` gives one with a palette of 256 colours: many games of the time
 want it, and change their colours while they run. Without it every pixel can have
 any colour, which suits most other programs better.
+
+Windows runs in 386 Enhanced mode, as it did on most PCs. `--standard` gives Standard mode, like `WIN /S`.
 
 Leave Windows with File, Exit Windows. Closing the window is like switching the
 PC off: what programs have not saved is lost.

@@ -1,0 +1,18 @@
+the right size, 0, 2 bytes less, one with a high word
+GlobalInfo=1000
+GlobalFirst=1000
+GlobalEntryHandle=1000
+GlobalEntryModule=1000
+LocalInfo=1000
+LocalFirst=1000
+ModuleFirst=1000
+ModuleFindName=1000
+ModuleFindHandle=1000
+TaskFirst=1000
+TaskFindHandle=1000
+StackTraceCSIPFirst=1000
+MemManInfo=1111
+TimerCount=1000
+MemManInfo without a size
+  the size afterwards=0000
+  size of a page=1000

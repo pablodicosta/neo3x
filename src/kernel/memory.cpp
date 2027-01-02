@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // KERNEL's functions for the global heap, and for the local heap of the
 // caller's data segment.
+#include <algorithm>
 #include <cstdint>
 #include "cpu/bytes.h"
+#include "cpu/memory.h"
 #include "cpu/native_cpu.h"
+#include "kernel/dpmi.h"
 #include "kernel/exports.h"
 #include "kernel/global_heap.h"
 #include "kernel/kernel.h"
@@ -16,7 +19,7 @@ namespace neo3x
 namespace
 {
 
-constexpr uint32_t Everything = 0xffffffff;
+constexpr uint32_t LargestBlock = 0xff0000; // 16 MB less 64 KB
 constexpr uint32_t ArenaSize = 0x30; // what KRNL386 keeps of the largest free block for itself
 
 Registers &Caller(Kernel &kernel) { return kernel.guest.cpu.registers; }
@@ -35,7 +38,7 @@ uint16_t GlobalAlloc(Kernel &kernel, uint16_t flags, uint32_t size)
     // a fixed one.
     const Module *module = kernel.ModuleOf(kernel.guest.cpu.registers.cs);
     const unsigned kind = module && module->library ? flags : flags | unsigned(GlobalHeap::Moveable);
-    const GlobalHeap::Block *block = kernel.heap.Allocate(size, kind, NewOwner(kernel, flags));
+    const GlobalHeap::Block *block = size > LargestBlock ? nullptr : kernel.heap.Allocate(size, kind, NewOwner(kernel, flags));
     return block ? block->Handle() : uint16_t(0);
 }
 
@@ -56,6 +59,8 @@ uint16_t GlobalReAlloc(Kernel &kernel, uint16_t handle, uint32_t size, uint16_t 
     }
     if (!size)
         return flags & GlobalHeap::Moveable && kernel.heap.Discard(*block) ? handle : uint16_t(0);
+    if (size > LargestBlock)
+        return 0;
     if (!block->size)
         block->notify = false;
     const bool may_move = block->moveable || flags & GlobalHeap::Moveable;
@@ -169,11 +174,13 @@ uint16_t GlobalPageUnlock(Kernel &kernel, uint16_t handle)
 
 uint32_t GlobalCompact(Kernel &kernel, uint32_t wanted)
 {
-    // -1 throws out all it can, but no code.
-    if (wanted == Everything)
-        kernel.heap.DiscardData();
-    const uint32_t largest = kernel.heap.Compact(wanted == Everything ? 0 : wanted, true);
-    return largest > ArenaSize ? largest - ArenaSize : 0;
+    // More than there can be, such as -1, throws out all it can. In Standard mode the code that was used last has a place
+    // of its own; here all code stays then.
+    const bool everything = wanted >= GuestMemory::Size;
+    if (everything)
+        kernel.heap.DiscardAll(kernel.enhanced);
+    const uint32_t largest = kernel.heap.Compact(everything ? 0 : wanted, true);
+    return largest > ArenaSize ? std::min(largest - ArenaSize, LargestBlock) : 0;
 }
 
 uint32_t GetFreeSpace(Kernel &kernel, uint16_t) { return kernel.heap.TotalFree(); }
@@ -214,7 +221,11 @@ uint16_t FarSetOwner(Kernel &kernel, uint16_t handle, uint16_t owner)
     return 1;
 }
 
-uint32_t GetFreeMemInfo(Kernel &) { return 0xffffffff; } // only for paged memory
+// Free pages, and all of them. Only Enhanced mode has any.
+uint32_t GetFreeMemInfo(Kernel &kernel)
+{
+    return kernel.enhanced ? (kernel.heap.TotalFree() / PageSize) << 16 | GuestMemory::Size / PageSize : 0xffffffff;
+}
 uint32_t SetSwapAreaSize(Kernel &, uint16_t size) { return size; }
 uint16_t IsSharedSelector(Kernel &, uint16_t) { return 0; }
 

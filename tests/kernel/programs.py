@@ -22,11 +22,20 @@ import webserver  # noqa: E402
 
 # None may be called NOTHERE: several look for a program of that name, which has to be missing.
 PROGRAMS = ("start", "stacked", "apart", "memory", "results", "local", "heaps", "strings", "files", "settings", "modules", "layers", "exported", "folded", "turned", "tail", "resource", "large", "named", "handler", "tasks", "errors",
-            "small", "ports", "notdos", "reads", "faults", "ending", "timers", "clock", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
-            "insides", "stacks", "notices", "catches", "leaves", "owners",
+            "small", "ports", "notdos", "reads", "dosbusy", "whatmode", "faults", "ending", "timers", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
+            "insides", "toolsize", "stacks", "notices", "catches", "leaves", "owners",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libbase", "libmid", "libtop", "libsick", "libexp", "libbad", "libmiss", "penwin")
 OTHER_PROGRAMS = ("user1", "user2", "taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "several", "damages", "unseen", "whole")
+# In 386 Enhanced mode the files are expected/NAME.386.txt, where there is one: then the original answers in another way
+# than in Standard mode. A ? there is for what belongs to one PC or moment.
+ENHANCED, STANDARD = ".386", ("--standard",)
+ONLY_ENHANCED = ("host386", "mem386")
+# In this mode the original runs on MS-DOS 6.22, which the lines with these numbers show; it is no matter of the mode.
+ON_MS_DOS = {"start": {37: "program path=C:\\WINDOWS\\system\\KRNL386.EXE"},
+             "files": {28: "information=0002", 145: "DeletePathname=0002", 180: "set the same code page error=0001"},
+             "notdos": {4: "    carry=0000", 8: "    carry=0000"},  # where MS-DOS 7.1 is as FreeDOS
+             "tasks": {24: "environment=PROMPT=$P$G"}}
 # Those that call the display driver, on a screen with 256 colours. The originals are a
 # driver of S3 (expected/NAME.256.txt) and the VGA's (expected/NAME.txt): each line has to be
 # as from one of them, but for these numbers of lines (docs/DRIVERS.md, "256 colours"):
@@ -55,6 +64,7 @@ TREE = (9, 86, 200, 440)  # File Manager's: the reference VM has other folders o
 FREE_SPACE = (9, 455, 240, 475)  # and less space on it;
 STATUS = (9, 455, 500, 475)  # and C:\WINDOWS holds other test files
 PACKAGE = (24, 46, 64, 94)  # Object Packager's icon in Write has a red of 1, which is black on a VGA
+SECONDS = (576, 410, 586, 423)  # since the first click in Solitaire: 0 or 1, as busy as the computer is
 TEMPORARY = (176, 6, 384, 22)  # the name of the file that it makes for another program is a random one
 RECORD_BUTTON = (271, 143, 286, 158)  # the original's card cannot record as finely as the file is
 DRIVER_LIST = (42, 92, 228, 181)  # Control Panel names the card's two drivers, which neo3x does not have;
@@ -63,7 +73,7 @@ SESSIONS = {
     "sounding": {**dict.fromkeys(("recorder", "played"), (RECORD_BUTTON,)), **dict.fromkeys(("player", "ended", "tune", "devices"), ())},
     "writing": dict.fromkeys(("notepad", "saveas", "saved", "write", "reopened", "cardfile", "calendar", "month", "again"), ()),
     "painting": {"paint": (PALETTE,), "types": (PALETTE,), "loaded": (HIGHER_PALETTE,)},
-    "games": dict.fromkeys(("clock", "digital", "sol", "turned", "dealt"), ()),
+    "games": {**dict.fromkeys(("clock", "digital", "sol", "dealt"), ()), "turned": (SECONDS,)},
     "panel": dict.fromkeys(("color", "fonts", "ports", "mouse", "keyboard", "date", "printers", "intl", "drivers", "sound",
                             "hotdog"), ()) | {"desk": (BLINKING,), "german": (CARET,), "printers": (DRIVER_LIST,)},
     "folders": {**dict.fromkeys(("newdir", "copy"), (TREE, STATUS)), "copied": (TREE, FREE_SPACE),
@@ -126,7 +136,7 @@ def assemble(folder, *options):
             make(name, "EXE", of=f"{program}-system")
     for module in FONTS.values():
         make("font", "FON", of="fonts", module=module)
-    programs = {name: make(name, "EXE") for name in PROGRAMS}
+    programs = {name: make(name, "EXE") for name in (*PROGRAMS, *ONLY_ENHANCED)}
     return programs, [make(name, "DLL") for name in LIBRARIES] + [make(name, "EXE") for name in OTHER_PROGRAMS]
 
 
@@ -165,8 +175,21 @@ def system_files(program):
 
 
 def expected(name, kind=""):
-    """kind: .256 for a screen with 256 colours"""
-    return (HERE / "expected" / f"{name}{kind}.txt").read_text(encoding="cp437")
+    """kind: .256 for a screen with 256 colours, .386 (ENHANCED) for 386 Enhanced mode"""
+    path = HERE / "expected" / f"{name}{kind}.txt"
+    if kind == ENHANCED and not path.exists():
+        path = HERE / "expected" / f"{name}.txt"
+    return path.read_text(encoding="cp437")
+
+
+def expected_enhanced(name, written):
+    """Both as lines; where the expected ones have a ?, the others have it too."""
+    lines, found = expected(name, ENHANCED).splitlines(), written.splitlines()
+    if (HERE / "expected" / f"{name}{ENHANCED}.txt").exists():
+        for i, (line, other) in enumerate(zip(lines, found, strict=False)):
+            if len(line) == len(other):
+                found[i] = "".join("?" if wanted == "?" else has for wanted, has in zip(line, other, strict=True))
+    return lines, found
 
 
 def make_machine(folder, program, files):

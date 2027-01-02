@@ -108,6 +108,8 @@ SEGMENT_AGAIN 1
 ; the time or begin with it, because the original reads them from the disk more
 ; slowly. Within the second it goes on, since the disk's driver waits with it.
 %macro HOLD_CLOCK 3
+    mov word [held_time], %1 << 8 | %2
+    mov word [held_time + 2], %3 << 8 | 20
     SET_CLOCK %1, %2, %3
     call hold_clock
 %endmacro
@@ -128,12 +130,12 @@ SEGMENT_AGAIN 1
     PRESS 'alt-f4'
 %endmacro
 ; A file: its size, a sum of all, and how it begins. If it holds bytes that
-; its program never set: only its size and so many lines of 32 bytes.
-%macro LOG_FILE 1-2 0           ; name, lines
+; its program never set: only its size and its first bytes, as many as are given.
+%macro LOG_FILE 1-2 0           ; name, bytes
     note %1
     TEXT %1
     mov dx, last_text
-    mov word [known_lines], %2
+    mov word [known_bytes], %2
     call log_a_file
 %endmacro
 
@@ -146,6 +148,13 @@ pause:                          ; for SI tenths of a second
     ret
 
 hold_clock:
+    kernel GetWinFlags
+    and ax, 0x20                ; 386 Enhanced mode
+    mov [time_by_dos], ax
+    mov ah, 0x34                ; whether DOS is at work
+    int 0x21
+    mov [dos_at_work], bx
+    mov [dos_at_work + 2], es
     mov ax, 0x40
     mov es, ax
     mov ax, [es:0x6c]
@@ -161,6 +170,8 @@ SAME_SECOND equ 9               ; ticks
     push ds
     MOV_SEGMENT ax, 2
     mov ds, ax
+    cmp word [time_by_dos], 0
+    jne .by_dos
     mov ax, 0x40
     mov es, ax
     mov ax, [held_ticks]
@@ -174,6 +185,22 @@ SAME_SECOND equ 9               ; ticks
     pop es
     pop ax
     retf
+.by_dos:                        ; in Enhanced mode they are only a copy
+    push bx
+    push cx
+    push dx
+    les bx, [dos_at_work]
+    cmp byte [es:bx], 0
+    jne .busy
+    mov cx, [held_time]
+    mov dx, [held_time + 2]
+    mov ah, 0x2d
+    int 0x21
+.busy:
+    pop dx
+    pop cx
+    pop bx
+    jmp .same
 
 FILE_LINES equ 16               ; as many are shown
 FILE_LINE equ 32                ; of that many bytes
@@ -207,22 +234,29 @@ log_a_file:
     inc di
     cmp di, FILE_LINES
     ja .next
-    cmp word [known_lines], 0
-    je .show
-    cmp di, [known_lines]
-    ja .next
-.show:
     mov ax, bp                  ; what this line has
     dec ax
     and ax, FILE_LINE - 1
     inc ax
+    cmp word [known_bytes], 0
+    je .show
+    mov dx, di                  ; and what is known of it
+    dec dx
+    imul dx, FILE_LINE
+    neg dx
+    add dx, [known_bytes]
+    jle .next
+    cmp ax, dx
+    jbe .show
+    mov ax, dx
+.show:
     logm " ", ds, word file_line, ax
     jmp .next
 .end:
     mov ah, 0x3e
     int 0x21
     log " size", bp
-    cmp word [known_lines], 0
+    cmp word [known_bytes], 0
     jne .shown
     log " sum", si
 .shown:
@@ -233,9 +267,12 @@ log_a_file:
 
 SEGMENT_AGAIN 2
 held_ticks: dw 0
+held_time: dw 0, 0             ; CX and DX of INT 21h 2Dh
+time_by_dos: dw 0
+dos_at_work: dd 0
 holder: dw 0
 file_line: times FILE_LINE db 0
-known_lines: dw 0
+known_bytes: dw 0
 SEGMENT_AGAIN 1
 
 start:

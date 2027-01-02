@@ -1,0 +1,33 @@
+8 MB=0001
+    size=00800000
+16 MB less 64 KB=0001
+    size=00FF0000
+16 MB less 64 KB and 1=0000
+    size=00000000
+16 MB=0000
+    size=00000000
+GlobalReAlloc to more than that=0000
+GlobalCompact(0)=00FF0000
+GlobalCompact(-1)=00FF0000
+GlobalCompact(0)
+  code=0001
+  more code=0001
+  data=0001
+  shared data=0001
+-1
+  code=0000
+  more code=0000
+  data=0000
+  shared data=0000
+-65536
+  code=0000
+  more code=0000
+  data=0000
+  shared data=0000
+64 MB
+  code=0000
+  more code=0000
+  data=0000
+  shared data=0000
+from a segment that goes=5555
+and it is called again=3333

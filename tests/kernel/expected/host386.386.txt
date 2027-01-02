@@ -1,0 +1,43 @@
+selectors
+0000h, none=0000
+    carry=FFFF
+0001h=0001
+    carry=0000
+0001h again=0001
+    carry=0000
+0001h of 0=0001
+    carry=FFFF
+0001h of FFFFh, which nobody had=0001
+    carry=FFFF
+000Dh, this selector=000D
+    carry=FFFF
+memory
+0503h, 128 KB in place of 64=0503
+    carry=0000
+0504h=0504
+    carry=FFFF
+0506h=0506
+    carry=FFFF
+0702h=0702
+    carry=0000
+0703h=0703
+    carry=0000
+0502h=0502
+    carry=0000
+0500h tells whole pages=0001
+0100h, below 1 MB=0008
+    carry=FFFF
+    BX=0000
+others
+0401h=0401
+    carry=FFFF
+0A00h=0A00
+    carry=FFFF
+0B11h=0B11
+    carry=FFFF
+0D00h=0D00
+    carry=FFFF
+0E00h, the coprocessor=0034
+    carry=0000
+1234h=1234
+    carry=FFFF

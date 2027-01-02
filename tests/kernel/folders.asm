@@ -88,7 +88,7 @@
     PAUSE 5
     TAKE_PICTURE 'deleted'
     PRESS 'alt-f4'
-    LOG_FILE 'C:\NEWDIR\TRUCKS.BMP', 1
+    LOG_FILE 'C:\NEWDIR\TRUCKS.BMP', 32
     TAKE_PICTURE 'progman'
     PRESS 'alt-f n alt-g'       ; a new group
     MOVE_ACTIVE 40, 80
