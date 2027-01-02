@@ -6,6 +6,7 @@ tools/refvm.py, under tools/w31probe.py, and with the test programs of
 tests/kernel as its shell. Run by `make test-vm`; about five minutes."""
 import concurrent.futures
 import contextlib
+import filecmp
 import hashlib
 import io
 import itertools
@@ -330,23 +331,32 @@ class InstallFromDisks(unittest.TestCase):
         images = programs.make_disks(folder / "images")
         before = digests(images)
         cd = images / f"{programs.CD}.iso"
-        made = {name: programs.assemble_one(folder, name) for name in (*programs.WITH_DISKS, *programs.DISK_SESSIONS)}
+        writing = (*programs.WRITES_TO_DISKS, "diskwork")
+        made = {name: programs.assemble_one(folder, name) for name in (*programs.WITH_DISKS, *writing, *programs.DISK_SESSIONS)}
 
         def original(name):  # each with a PC of its own: they take out the CD
-            return w31run.run(self.machine, [made[name]], pictures=folder, disks=images, dos=DOS_FLOPPY, cd=cd)[made[name].name].splitlines()
+            kind = ENHANCED if name in writing else {"dos": DOS_FLOPPY, "cd": cd}
+            return w31run.run(self.machine, [made[name]], pictures=folder, disks=images, timeout=150, **kind)[made[name].name].splitlines()
 
         def neo3x(name, *options):
             machine = self.copy(f"drives/{name}{''.join(options)}", shell=made[name].name)
             shutil.copy(made[name], machine / "drive_c/WINDOWS")
-            return machine, *programs.run(machine, made[name], timeout=90, images=images, options=("--size", "640x480", "--cd", str(cd), *options))
+            own = programs.make_disks(machine / "images") if name in writing else images
+            return machine, *programs.run(machine, made[name], timeout=150, images=own, options=(
+                "--size", "640x480", *(() if name in writing else ("--cd", str(cd))), *options))
 
         ways = [(name, *options) for name in programs.DISK_SESSIONS for options in ((), ("--move-memory",))]
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
             originals = {name: pool.submit(original, name) for name in made}
             ours = {way: pool.submit(neo3x, *way) for way in ways}
-        for name in programs.WITH_DISKS:
+        for name in (*programs.WITH_DISKS, *programs.WRITES_TO_DISKS):
             with self.subTest(program=name):
                 self.assertEqual(originals[name].result(), programs.expected(name).splitlines())
+        for way in ways:
+            if way[0] in writing:
+                with self.subTest("File Manager's copy of a disk", options=way[1:]):
+                    copied = ours[way].result()[0] / "images"
+                    self.assertTrue(filecmp.cmp(copied / "work.img", copied / "first.img", shallow=False))
         for (name, *options), result in ours.items():
             machine, written, said = result.result()
             with self.subTest(session=name, options=options):
@@ -354,7 +364,7 @@ class InstallFromDisks(unittest.TestCase):
             for picture in programs.DISK_SESSIONS[name]:
                 with self.subTest(session=name, picture=picture, options=options):
                     self.assertEqual(pictures.difference(folder / f"{picture}.ppm", machine / f"{picture}.ppm", inverted=True), "")
-        self.assertEqual(digests(images), before, "nobody writes to an image")
+        self.assertEqual(digests(images), before, "a CD and a protected disk are never written, and these programs write to no other")
 
     @unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "needs KVM (/dev/kvm)")
     def test_windows_starts_again_as_on_the_original(self):

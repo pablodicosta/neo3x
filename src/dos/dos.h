@@ -88,6 +88,8 @@ class Dos
     uint16_t Sectors(const Registers &r, bool write) const;
     // INT 13h
     void BiosDisk(Registers &r) const;
+    // The BIOS's table for floppy drives, whose address is vector 1Eh; zero if there is no selector for it
+    uint32_t DriveTable();
 
     // The same operations for KERNEL. Handles are those of the current program.
     DosError OpenPath(const std::string &full, unsigned mode, uint16_t &handle);
@@ -141,13 +143,19 @@ class Dos
     void SelectDrive(unsigned drive);
     DosError ChangeDirectory(const std::string &full);
     DosError ShapeOf(unsigned drive, DiskShape &shape) const;
-    bool CopySectors(const Disk &disk, uint32_t first, uint32_t count, uint32_t pointer) const;
+    // To the program, or from it: more than 64 KB go on in the next selector
+    bool CopyBytes(std::vector<uint8_t> &all, uint32_t pointer, bool write) const;
+    bool CopySectors(Disk &disk, uint32_t first, uint32_t count, uint32_t pointer, bool write) const;
     DosError DiskParameters(const Registers &r, unsigned drive) const;
     DosError DiskBlock(unsigned drive, uint32_t &block);
+    DosError BlockFromParameters(const Registers &r) const;
+    DosError TrackControl(const Registers &r, unsigned drive, bool &known);
+    DosError FormatTrack(unsigned drive, unsigned track, unsigned head, unsigned count) const;
     DosError FreeSpace(Registers &r, unsigned drive) const;
     DosError TellKindOfDisk(Registers &r, unsigned drive);
     DosError FileTime(Registers &r);
     DosError FindByBlock(Registers &r, bool &known);
+    DosError ChangeLabel(Registers &r, bool &known);
     timeval Now();
     timeval Clock() const;
     void FollowTicks();
@@ -159,10 +167,12 @@ class Dos
     std::chrono::microseconds clock_ahead{0};
     uint32_t ticks = 0; // as they should be in the BIOS data
     // In the memory below 1 MB that DOS has on a PC
-    static constexpr uint32_t OwnPlace = 0x700, OwnSize = 0x30;
+    static constexpr uint32_t OwnPlace = 0x700, OwnSize = 0x40, DriveTablePlace = 0x30;
+    static constexpr uint8_t NewByte = 0xf6; // what a formatted disk is full of
     static constexpr uint16_t AtWork = 0x24, KindOfDisk = 0x25; // in it
     uint16_t OwnSegment();
     uint16_t own_selector = 0;
+    unsigned format_sectors = 0; // in a track, as the program that formats a disk wants it; 0: as the disk has
     // Of the drives that are nobody's current one: all programs share them, as in DOS.
     std::array<std::string, Files::DriveCount> directories;
     std::map<uint16_t, Process> processes;

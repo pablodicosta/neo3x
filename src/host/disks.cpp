@@ -10,6 +10,7 @@
 #include <mutex>
 #include <string>
 #include <system_error>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 #include "dos/cd_image.h"
@@ -85,7 +86,7 @@ std::shared_ptr<Disk> OpenOne(Files::Kind kind, const fs::path &path, std::strin
         std::string label;
         ShortName(path.filename().native(), label);
         std::erase(label, '.');
-        return std::make_shared<HostFolder>(path, label, true);
+        return std::make_shared<HostFolder>(path, label, kind == Files::Kind::CdRom || access(path.c_str(), W_OK));
     }
     if (kind == Files::Kind::Floppy)
         return FloppyImage::Read(path, error);

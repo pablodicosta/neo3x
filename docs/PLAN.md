@@ -71,6 +71,11 @@ and neo3x did not have after phase 1: palettes, sound, more drives, TOOLHELP, DP
     - Known already: some games ask KERNEL which mode Windows runs in, and want a 486 in Enhanced mode.
     - Exit criterion: the test programs give the same as on the original in Enhanced mode, a program that refuses Standard mode runs, and the
       sessions of phase 1 show and save the same as before.
+    - Done: docs/INVARIANTS.md, M12; `--standard` for the other mode. docs/KERNEL.md, "386 Enhanced mode", has what differs, which is little. The
+      trial: the reference VM runs the original in this mode, on MS-DOS 6.22 (docs/DEVTOOLS.md); FreeDOS cannot. A plug-in of an image editor and a
+      game that refuse Standard mode run. Installing a dozen programs for a test machine found more, which is fixed and has tests: SHARE, which a
+      word processor needs, libraries of programs for Windows 2, C:\AUTOEXEC.BAT and PATH, programs whose libraries start others, as the first
+      program of Windows, and writing to floppies, with File Manager's commands to label, format and copy them (wanted by the user, 2027-01-01).
 13. **M13 32-bit programs** (moved here by the user, 2027-01-01, because they need M12):
     - The programs that run on Windows 3.1 with Win32s: Microsoft's Win32s from the user's own files, which many of these programs bring, with
       neo3x in the place of its driver for Enhanced mode, W32S.386 (decided by the user, 2027-01-01).

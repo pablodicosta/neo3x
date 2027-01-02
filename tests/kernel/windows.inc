@@ -68,6 +68,7 @@ MODULE_REFERENCE USER, 'USER'
 %define USER_SetTimer 10
 %define USER_KillTimer 12
 %define USER_CreateWindow 41
+%define USER_FindWindow 50
 %define USER_GetActiveWindow 60
 %define USER_GetDC 66
 %define USER_ReleaseDC 68

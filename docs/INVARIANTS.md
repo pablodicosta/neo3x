@@ -271,7 +271,7 @@ The original that says what is right runs on MS-DOS with MSCDEX, from the user's
 | File Manager shows the drives, their labels, folders, details and sizes as on the original, also after a change of the disk | session `diskbar` |
 | Images of floppies from 160 KB to 2.88 MB are read, also those that do not say how large they are; damaged ones end nothing and hang nothing | `tests/kernel/test_kernel.py` |
 | CDs are read from .ISO files, from raw sectors in all their forms, from CUE sheets with one or several files, and from folders | `tests/kernel/test_kernel.py` |
-| **Nothing is ever written to an image, or to a folder that is a floppy or a CD** | `tests/kernel/test_kernel.py`, `tests/kernel/test_kernel.cpp` (`drives`), `tests/vmtest_setup.py` |
+| **Nothing is ever written to a CD, neither an image nor a folder, or to a floppy whose image or folder is read-only on the host** (until 2027-01-01 to no floppy at all; changed by the user) | `tests/kernel/test_kernel.py`, `tests/kernel/test_kernel.cpp` (`drives`, `images of floppies`), `tests/vmtest_setup.py` |
 | Folders of the host are more hard disks (`--drive`): programs write there; each drive has its own current directory | `tests/kernel/test_kernel.cpp` (`drives`), `tests/kernel/test_kernel.py` |
 | A file that a program has open stays readable when the disk is changed | `tests/kernel/test_kernel.cpp` (`drives`) |
 | The bar below Windows' screen shows what is in the drives; its list changes the disk, takes it out, or asks for others with the desktop's own dialog; several come in the order of their names | `tests/host/test_status_bar.cpp`, `tests/host/test_window.cpp` |
@@ -338,4 +338,9 @@ tests; the VM tests are for Enhanced mode, the usual one (decided by the user, 2
 | PATH and the variables of C:\AUTOEXEC.BAT are those of Windows' programs, and the folders in PATH are searched; nothing else in that file has an effect | `tests/kernel/test_kernel.py` |
 | A new machine has C:\AUTOEXEC.BAT, C:\CONFIG.SYS and C:\DOS\SHARE.EXE, which setup programs want to change or find; those that are there already stay | `tests/vmtest_setup.py`, `tests/setup/test_neo3x_setup.py` |
 | A program can ask how a disk is divided and which kind it is | program `diskkind` |
+| **Programs write to floppies as on the original:** files, folders, attributes and labels, until the disk or its root folder is full, and single sectors | program `writes` |
+| Programs format, read and write whole tracks, by DOS and by the BIOS | program `tracks` |
+| File Manager gives a floppy another label, formats it, and copies it to another one, which is then the same byte for byte | session `diskwork` |
+| After all this an image is in order: its tables are the same, and each cluster belongs to one file | `tests/kernel/test_kernel.py` |
+| What is written to a floppy is in the host's file at once; the same file is one disk, however often it is given; one that somebody else changed is read again; an image that was cut off can be read and written | `tests/kernel/test_kernel.cpp` (`images of floppies`) |
 | A selector may be moved so far that its end is behind all memory | program `strings` |

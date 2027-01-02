@@ -85,6 +85,34 @@ class ProgramsOnNeo3x(unittest.TestCase):
                     self.assertEqual(written, programs.expected(name).splitlines(), said)
                     self.assertTrue(said.startswith("exit code 0\n"), said)
 
+    def test_floppies_are_written_as_on_the_original(self):
+        """Files, folders and labels, a full disk, single sectors and whole tracks; then the images are in order."""
+        for options in ((), ("--move-memory",)):
+            for name in programs.WRITES_TO_DISKS:
+                with self.subTest(program=name, options=options):
+                    images = programs.make_disks(self.folder / "written")
+                    locked = (images / "locked.img").read_bytes()
+                    machine = self.machine("start")
+                    program = shutil.copy(programs.assemble_one(self.folder / "with-disks", name), machine / "drive_c/WINDOWS")
+                    written, said = programs.run(machine, pathlib.Path(program), options=options, images=images)
+                    self.assertEqual(written.splitlines(), programs.expected(name).splitlines(), said)
+                    self.assertTrue(said.startswith("exit code 0\n"), said)
+                    for image in ("work.img", "small.img"):
+                        self.assertEqual(disks.faults(images / image), [], image)
+                    self.assertEqual((images / "locked.img").read_bytes(), locked, "a file that is read-only is a protected disk")
+
+    def test_which_folders_are_written(self):
+        """A folder is a floppy like an image, and protected if it is read-only; a CD never is written."""
+        for option, drive, mode, is_written in (("--floppy", "A", 0o755, True), ("--floppy", "A", 0o555, False), ("--cd", "D", 0o755, False)):
+            with self.subTest(option=option, mode=oct(mode)):
+                folder = pathlib.Path(tempfile.mkdtemp(dir=self.folder))
+                folder.chmod(mode)
+                machine = self.machine("start")
+                program = programs.assemble_one(machine / "drive_c", "hasshare", of="WINDOWS", options=(f"-DDRIVE='{drive}'",))
+                _, said = programs.run(machine, program, options=(option, str(folder)))
+                self.assertEqual([file.name for file in folder.iterdir()], ["LOCKED.TMP"] if is_written else [], said)
+                folder.chmod(0o755)
+
     def test_tables_of_windows_cannot_be_freed(self):
         """Not by a program that takes them for its own memory, as one does after a mistake."""
         machine = self.machine("modules")

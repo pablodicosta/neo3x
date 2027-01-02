@@ -882,10 +882,34 @@ detail (440Dh with an empty drive), and gets on badly with MSCDEX.
   permissions.
 
 In neo3x, a drive is a folder of the host (`src/dos/host_folder.h`), the image of a floppy (`floppy_image.h`) or of a CD (`cd_image.h`), and
-`src/dos/files.h` has them all under their letters. Images, and folders given as a floppy or CD, are never written. A file that a program has open stays
+`src/dos/files.h` has them all under their letters. Floppies are written, CDs never are (below). A file that a program has open stays
 readable when its disk is changed; on the original the program gets an error, or data of the wrong disk.
 
-440Dh with 0866h (the number of a disk) works on the original, but gives a program of Windows no data; neo3x does not have it.
+### Writing to floppies
+
+Programs `writes` and `tracks`, session `diskwork`. The reference is the original in Enhanced mode on MS-DOS 6.22.
+
+- **In neo3x** what a program writes is in the image or folder of the host at once. If the host does not allow that (the file is read-only), the disk is
+  write-protected. An image whose end is missing reads as zeros there, and gets its end back once something is written to it.
+- **A full disk:** a write that does not fit as a whole writes nothing: AX = 0 without an error, and no cluster is used. A folder that cannot be made, or a
+  file when the root folder is full, is error 5. Only the root folder can be full, all others grow.
+- **The size in a folder** changes on DOS only when the file is closed; neo3x has it at once. No known program minds.
+- **Errors of MS-DOS that one would not expect,** also on a hard disk: creating a file with * or ? in its name is 2; deleting a folder with 41h is 2; removing a
+  file with 3Ah is 5. Folders get another name with 56h, but not another place (5).
+- **The label** is an entry of the root folder. 3Ch with attribute 8 makes one, if there is none (else error 5), and it gets the archive mark. 13h and 17h with an
+  extended FCB delete it and give it another name, which is how File Manager does it; 16h makes none (AL = FFh).
+- **440Dh** for tracks: 0840h sets how a track is divided, 0842h formats one (with 1 in the first byte it only says whether that is possible: always), 0841h and
+  0861h write and read one, 0862h verifies one; a track or side that is not there is error 5. 0867h works and changes nothing, and 0868h (the kind of the disk) is always error
+  5 for a program of Windows. 0846h and 0866h (the number of a disk) work on the original, but give a program of Windows no data; neo3x does not have them.
+  In neo3x a disk can only be formatted as large as its image is.
+- **INT 13h** 03h and 05h write and format, as 440Dh does. Vector 1Eh is the address of the BIOS's table for floppy drives, 11 bytes, which File Manager changes
+  while it formats. A PC without the functions 17h and 18h, as the reference VM, answers 1, and so does neo3x.
+- **53h** makes the block of a drive (32h) from the parameters in a first sector, and File Manager writes into the block that 32h gives.
+- **INT 25h for C:** File Manager copies the first sector of C: to a disk that it formats. A disk with more than 65,535 sectors is only read with a packet (CX = FFFFh),
+  else the error is 0207h. In neo3x C: is a folder, and has only this one sector, of neo3x's own: it says that the disk cannot start a PC.
+- File Manager does not format the drive that the PC started from. The reference PC starts from A:, so the session tells DOS that it was C:.
+- **LongPtrAdd** and SetSelectorBase only move where the segment begins: its end may be behind all memory (program `strings`). File Manager goes through a block
+  of 1.4 MB like that when it copies a disk. neo3x then makes the segment shorter, because Linux must not see what is behind the guest's memory.
 
 ### Windows starts again
 

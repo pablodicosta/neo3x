@@ -34,6 +34,7 @@ class HostFolder final : public Disk
     std::string Label() const override { return label; }
     DiskShape Shape() const override;
     uint64_t FreeBytes() const override;
+    bool IsProtected() const override { return is_protected; }
 
     DosError Create(const std::string &path, unsigned attributes, bool only_new, std::shared_ptr<DiskFile> &file) override;
     // The whole text of a file, old or new, without waiting for the disk. Whoever

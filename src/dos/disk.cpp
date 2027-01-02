@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include <utility>
 #include <vector>
+#include "cpu/bytes.h"
 
 namespace neo3x
 {
@@ -143,6 +144,7 @@ bool Disk::Exists(const std::string &path)
 }
 
 bool Disk::ReadSectors(uint32_t, uint32_t, uint8_t *) const { return false; }
+bool Disk::WriteSectors(uint32_t, uint32_t, const uint8_t *) { return false; }
 bool Disk::ReadSound(uint32_t, uint8_t *) const { return false; }
 
 std::vector<CdTrack> Disk::Tracks() const
@@ -158,6 +160,37 @@ DosError Disk::Remove(const std::string &) { return WriteProtected; }
 DosError Disk::Rename(const std::string &, const std::string &) { return WriteProtected; }
 DosError Disk::MakeDirectory(const std::string &) { return WriteProtected; }
 DosError Disk::RemoveDirectory(const std::string &) { return WriteProtected; }
+DosError Disk::Relabel(const std::string &) { return IsProtected() ? WriteProtected : AccessDenied; }
+
+DiskShape DiskShape::From(const uint8_t *parameters)
+{
+    DiskShape shape;
+    shape.sector_size = Load16(parameters);
+    shape.cluster_sectors = parameters[2];
+    shape.reserved = Load16(parameters + 3);
+    shape.fats = parameters[5];
+    shape.root_entries = Load16(parameters + 6);
+    shape.sectors = Load16(parameters + 8);
+    shape.medium = parameters[10];
+    shape.fat_sectors = Load16(parameters + 11);
+    shape.track_sectors = Load16(parameters + 13);
+    shape.heads = Load16(parameters + 15);
+    return shape;
+}
+
+void DiskShape::StoreTo(uint8_t *parameters) const
+{
+    Store16(parameters, uint16_t(sector_size));
+    parameters[2] = uint8_t(cluster_sectors);
+    Store16(parameters + 3, uint16_t(reserved));
+    parameters[5] = uint8_t(fats);
+    Store16(parameters + 6, uint16_t(root_entries));
+    Store16(parameters + 8, uint16_t(sectors < 0x10000 ? sectors : 0));
+    parameters[10] = medium;
+    Store16(parameters + 11, uint16_t(fat_sectors));
+    Store16(parameters + 13, uint16_t(track_sectors));
+    Store16(parameters + 15, uint16_t(heads));
+}
 
 DosError ImageDisk::Walk(const std::string &path, Entry &entry) const
 {

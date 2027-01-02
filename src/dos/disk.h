@@ -75,6 +75,9 @@ struct DiskShape
     uint32_t sectors = 0;
     unsigned sector_size = 512, cluster_sectors = 1, reserved = 1, fats = 2, root_entries = 0, fat_sectors = 0, track_sectors = 0, heads = 0;
     uint8_t medium = 0;
+    // From and to the parameters that the first sector has from byte 11 on
+    static DiskShape From(const uint8_t *parameters);
+    void StoreTo(uint8_t *parameters) const;
     unsigned RootSector() const { return reserved + fats * fat_sectors; }
     unsigned FirstDataSector() const { return RootSector() + (root_entries * 32 + sector_size - 1) / sector_size; }
     unsigned Clusters() const { return sectors > FirstDataSector() ? (sectors - FirstDataSector()) / cluster_sectors : 0; }
@@ -171,19 +174,23 @@ class Disk
     virtual DosError List(const std::string &folder, const Wanted &wanted, std::vector<FileInfo> &found) = 0;
     virtual DosError Open(const std::string &path, Access access, std::shared_ptr<DiskFile> &file) = 0;
     virtual std::string Label() const = 0; // up to 11 letters, or none
+    virtual unsigned LabelAttributes() const { return VolumeLabel; }
     virtual DiskShape Shape() const = 0;
     virtual uint64_t FreeBytes() const { return 0; }
     // Where the host has it; or, with FileNotFound, would have it
     virtual DosError Locate(const std::string &path, std::filesystem::path &host) = 0;
     // As it is: only images have sectors.
     virtual bool ReadSectors(uint32_t first, uint32_t count, uint8_t *at) const;
+    virtual bool WriteSectors(uint32_t first, uint32_t count, const uint8_t *at);
+    // Nobody can write to it, as to a floppy whose tab is closed.
+    virtual bool IsProtected() const { return true; }
     // Not a CD that has only sound
     virtual bool HasFiles() const { return true; }
     // If it is a CD, and one sector of sound. Any other disk is like a CD without music.
     virtual std::vector<CdTrack> Tracks() const;
     virtual bool ReadSound(uint32_t sector, uint8_t *at) const;
 
-    // Only folders can be written.
+    // Folders, and the images of floppies, can be written.
     virtual DosError Create(const std::string &path, unsigned attributes, bool only_new, std::shared_ptr<DiskFile> &file);
     virtual DosError WriteLater(const std::string &path, const std::string &text);
     virtual void EndWriting() {}
@@ -192,6 +199,8 @@ class Disk
     virtual DosError Rename(const std::string &from, const std::string &to);
     virtual DosError MakeDirectory(const std::string &path);
     virtual DosError RemoveDirectory(const std::string &path);
+    // Another name for the label that it has, as 11 characters; with none, the label goes.
+    virtual DosError Relabel(const std::string &name);
 };
 
 // What the images of floppies and CDs have in common
@@ -209,13 +218,14 @@ class ImageDisk : public Disk
     struct Entry : FileInfo
     {
         uint32_t first = 0;
+        size_t place = 0; // of a floppy's entry itself
     };
     virtual Entry Root() const = 0;
     virtual std::vector<Entry> Entries(const Entry &folder) const = 0;
-    virtual ImageFile::Copy CopyOf(const Entry &file) const = 0;
+    DosError Walk(const std::string &path, Entry &entry) const;
 
   private:
-    DosError Walk(const std::string &path, Entry &entry) const;
+    virtual ImageFile::Copy CopyOf(const Entry &file) const = 0;
     const std::filesystem::path place;
 };
 

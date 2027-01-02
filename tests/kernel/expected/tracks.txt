@@ -1,0 +1,96 @@
+--- disk: work
+table of the BIOS=022502121BFF6CF60F08
+it can be written
+kind of the disk: error=0005
+    it=0000
+may it be used: works
+    it=0007
+parameters: works
+set them: works
+can it be formatted so: works
+    it=01
+write a track: works
+format it: works
+BIOS=read
+    carry=0000
+    AH=0000
+    bytes that are not as the first=0000
+verify it: works
+format one too many: error=0005
+on a third side: error=0005
+write a track: works
+read it: works
+    sum=A800
+read a part: works
+    sum=A800
+read beyond the end: works
+BIOS=the drive
+    carry=0000
+    AH=0001
+BIOS=format
+    carry=0000
+    AH=0000
+BIOS=verify
+    carry=0000
+    AH=0000
+BIOS=read
+    carry=0000
+    AH=0000
+    bytes that are not as the first=0000
+block=0000
+    it begins=000000020000010002E0002100200B09001300
+it can be written
+block made from the sector=000700020000010002E0002100200B0900130000000000F0
+--- disk: locked
+kind of the disk: error=0005
+    it=0000
+may it be used: works
+    it=0007
+verify it: works
+write a track: error=0005
+read it: works
+    sum=0000
+--- disk: none
+kind of the disk: error=0005
+    it=0000
+may it be used: works
+    it=0007
+parameters: works
+set them: works
+can it be formatted so: works
+    it=01
+write a track: error=0005
+format it: error=0005
+BIOS=read
+    carry=FFFF
+    bytes that are not as the first=23FE
+verify it: error=0005
+format one too many: error=0005
+on a third side: error=0005
+write a track: error=0005
+read it: error=0005
+    sum=A7A6
+read a part: error=0005
+    sum=A74D
+read beyond the end: error=0005
+BIOS=the drive
+    carry=0000
+    AH=0001
+BIOS=format
+    carry=FFFF
+BIOS=verify
+    carry=FFFF
+BIOS=read
+    carry=FFFF
+    bytes that are not as the first=23FE
+--- disk: back
+C:
+kind of the disk: error=0005
+verify: works
+first sector, as on a small disk=0207
+by a packet: carry=0000
+    the start of its code=EB
+    bytes in a sector=0002
+    a number follows=29
+    its end=55AA
+end

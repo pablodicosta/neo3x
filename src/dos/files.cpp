@@ -237,7 +237,7 @@ DosError Files::WriteLater(const std::string &full, const std::string &text) con
 void Files::EndWriting() const
 {
     for (unsigned drive = 0; drive < DriveCount; ++drive)
-        if (std::shared_ptr<Disk> disk; KindOf(drive) == Kind::HardDisk && !DiskIn(drive, disk))
+        if (std::shared_ptr<Disk> disk; KindOf(drive) != Kind::None && !DiskIn(drive, disk))
             disk->EndWriting();
 }
 
@@ -299,9 +299,9 @@ DosError Files::List(const std::string &pattern, unsigned attributes, std::vecto
     // On a CD it is no part of the folder.
     std::string label = disk->Label();
     if (label.size() > NameLength)
-        label.insert(NameLength, ".");
+        label = label.substr(0, label.find_last_not_of(' ', NameLength - 1) + 1) + "." + label.substr(NameLength);
     if (folder.empty() && !label.empty() && (on_cd ? attributes == VolumeLabel : (attributes & VolumeLabel) != 0) && Matches(wanted, label))
-        found.insert(found.begin(), {label, VolumeLabel | (on_cd ? unsigned(ReadOnly) : 0U), {}, 0});
+        found.insert(found.begin(), {label, disk->LabelAttributes() | (on_cd ? unsigned(ReadOnly) : 0U), {}, 0});
     return found.empty() ? NoMoreFiles : NoError;
 }
 

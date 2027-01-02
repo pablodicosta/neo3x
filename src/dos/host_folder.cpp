@@ -226,7 +226,9 @@ DosError HostFolder::Create(const std::string &path, unsigned attributes, bool o
     if (!error && fs::is_directory(host))
         return AccessDenied;
     if (path.empty() || path.find_first_of("*?") != std::string::npos)
-        return PathNotFound;
+        return FileNotFound;
+    if (attributes & VolumeLabel) // it has one
+        return AccessDenied;
     const int descriptor = open(host.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC | (only_new ? O_EXCL : 0), 0666);
     if (descriptor < 0)
         return ErrorOfHost();
@@ -266,7 +268,9 @@ DosError HostFolder::Remove(const std::string &path)
         return error;
     if (!Describe(host, info))
         return ErrorOfHost();
-    return info.attributes & (ReadOnly | Directory) ? AccessDenied : Result(unlink(host.c_str()));
+    if (info.attributes & Directory)
+        return FileNotFound;
+    return info.attributes & ReadOnly ? AccessDenied : Result(unlink(host.c_str()));
 }
 
 DosError HostFolder::Rename(const std::string &from, const std::string &to)
@@ -277,7 +281,7 @@ DosError HostFolder::Rename(const std::string &from, const std::string &to)
     if (const DosError error = Locate(from, source))
         return error;
     const DosError error = Locate(to, target);
-    if (!error)
+    if (!error || (fs::is_directory(source) && source.parent_path() != target.parent_path())) // folders only get another name
         return AccessDenied;
     return error == FileNotFound ? Result(rename(source.c_str(), target.c_str())) : error;
 }
@@ -298,9 +302,9 @@ DosError HostFolder::RemoveDirectory(const std::string &path)
     if (is_protected)
         return WriteProtected;
     fs::path host;
-    if (Locate(path, host) || !fs::is_directory(host))
+    if (Locate(path, host))
         return PathNotFound;
-    return path.empty() ? AccessDenied : Result(rmdir(host.c_str()));
+    return path.empty() || !fs::is_directory(host) ? AccessDenied : Result(rmdir(host.c_str()));
 }
 
 } // namespace neo3x

@@ -227,6 +227,8 @@ bool Kernel::AddKernelModule(std::string &error)
     default_signal_handler = FarPointer(code, built.internal.at("SignalHandlerDefault"));
     for (unsigned number = 0; number < default_vectors.size(); ++number)
         vectors[number] = default_vectors[number] = FarPointer(code, first_vector + number * Guest::StubSize);
+    constexpr unsigned FloppyTable = 0x1e; // no function, but data
+    vectors[FloppyTable] = default_vectors[FloppyTable] = dos.DriveTable();
     for (unsigned number = 0; number < default_fault_handlers.size(); ++number)
         fault_handlers[number] = default_fault_handlers[number] = FarPointer(code, first_fault + number * Guest::StubSize);
     fault_return = FarPointer(code, built.internal.at("FaultReturn"));

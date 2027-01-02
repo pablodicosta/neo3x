@@ -88,8 +88,11 @@ SESSIONS = {
 # Those that ask for disks (disks). The original has MS-DOS and a CD-ROM drive for them, from the user's boot disk
 # of Windows 98 (tools/w31run.py, dos=); expected/ has what it wrote.
 WITH_DISKS = ("floppies", "cds")
+# These, and the session diskwork, write to their floppies. The original does it in Enhanced mode, on MS-DOS 6.22.
+WRITES_TO_DISKS = ("writes", "tracks")
 DISK_SESSIONS = {"nodisk": ("cdfree", "cdopen", "open", "dos", "exists", "exec", "missing", "create"),
-                 "diskbar": ("floppy", "folder", "cd", "cddetails", "changed")}
+                 "diskbar": ("floppy", "folder", "cd", "cddetails", "changed"),
+                 "diskwork": ("label", "labelled", "format", "sure", "formatted", "empty", "diskcopy")}
 CD = "cd"  # the one that is in the drive at first
 # A CD with music: expected/albums.txt is from the original with the CD-ROM drive of DOSBox-X, which cannot go on after a pause
 # (51 and 53) and does not say where it is after "seek" (66 and 67): there neo3x does as Microsoft's description of MCI says.
@@ -163,6 +166,8 @@ def make_disks(folder):
     disks.floppy(folder / "first.img", "FIRST", {"HELLO.TXT": b"Hello from the first disk", "SUB\\DEEP.TXT": b"deep"})
     disks.floppy(folder / "second.img", "SECOND", {"OTHER.TXT": b"Hello from the second disk", "HELLO.TXT": b"second"})
     disks.floppy(folder / "locked.img", "LOCKED", {"HELLO.TXT": b"Hello from the locked disk"}, protected=True)
+    disks.floppy(folder / "work.img", "WORK", {"HELLO.TXT": b"Hello from the disk to write to", "SUB\\DEEP.TXT": b"deep"})
+    disks.floppy(folder / "small.img", "SMALL", {}, kilobytes=720)
     (folder / f"{CD}.iso").write_bytes(disks.iso("NEO3X_TEST_CD", {
         "HELLO.TXT": b"Hello from the CD", "SUB\\DEEP.TXT": b"deep", "SUB\\MORE\\LONG.BIN": bytes(range(256)) * 20}))
     disks.mixed_cd(folder / f"{MUSIC_CD}.cue", "MUSIC", {"HELLO.TXT": b"Hello from the CD"}, MUSIC_SECONDS)

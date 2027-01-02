@@ -73,8 +73,12 @@ times, or name the folder that has all images. When its setup asks for the next 
 below Windows' screen** and choose it from the list, or drop the image on the window. There you can also choose other
 images or folders, or take a disk out. The CD beside it does the same for CDs.
 
+**Programs can write to floppies, and what they write goes into your image or folder.** Some setups put your name onto their first disk,
+and File Manager can label, format and copy disks. To protect a disk, make the file or folder read-only (`chmod a-w disk1.img`): that is the
+tab of a real one. Keep a copy of images that you want unchanged.
+
 `--cd` is an .ISO image, a .CUE sheet, whose music plays too, or a folder; its drive is D:. `--drive` makes a folder of Linux
-another drive. Programs can write there, but never to a floppy or a CD.
+another drive, where programs can write too. A CD is never changed.
 
 When a setup program wants to restart Windows, let it: neo3x's window stays open.
 

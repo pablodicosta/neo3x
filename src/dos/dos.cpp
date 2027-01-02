@@ -383,9 +383,8 @@ DosError Dos::DeviceControl(Registers &r, bool &known)
     case 0x0f:
         r.eax &= ~0xffu;
         return NoError;
-    case 0x0d: // for drives, by a second number: only 0860h, what kind of disk it is
-        known = r.cx() == 0x0860;
-        return known ? DiskParameters(r, drive) : BadFunction;
+    case 0x0d: // for drives, by a second number; 0860h: what kind of disk it is
+        return r.cx() == 0x0860 ? DiskParameters(r, drive) : TrackControl(r, drive, known);
     default:
         known = false;
         return BadFunction;
@@ -424,16 +423,7 @@ DosError Dos::DiskParameters(const Registers &r, unsigned drive) const
     at[6] = 0;
     // The parameters in its first sector
     std::memset(at + 7, 0, 31);
-    Store16(at + 7, uint16_t(shape.sector_size));
-    at[9] = uint8_t(shape.cluster_sectors);
-    Store16(at + 10, uint16_t(shape.reserved));
-    at[12] = uint8_t(shape.fats);
-    Store16(at + 13, uint16_t(shape.root_entries));
-    Store16(at + 15, uint16_t(shape.sectors < 0x10000 ? shape.sectors : 0));
-    at[17] = shape.medium;
-    Store16(at + 18, uint16_t(shape.fat_sectors));
-    Store16(at + 20, uint16_t(shape.track_sectors));
-    Store16(at + 22, uint16_t(shape.heads));
+    shape.StoreTo(at + 7);
     Store32(at + 24, is_floppy ? 0 : shape.track_sectors); // in front of it
     Store32(at + 28, shape.sectors);
     return NoError;
@@ -474,6 +464,30 @@ void FillBlock(uint8_t *at, const DiskShape &shape)
 }
 
 } // namespace
+
+// 53h: such a block from the parameters of a first sector, for programs that format disks
+DosError Dos::BlockFromParameters(const Registers &r) const
+{
+    const uint8_t *const parameters = guest.At(FarPointer(r.ds, uint16_t(r.esi)), 17);
+    uint8_t *const at = guest.At(FarPointer(r.es, uint16_t(r.ebp)), 0x21);
+    if (!parameters || !at)
+        return AccessDenied;
+    const DiskShape shape = DiskShape::From(parameters);
+    if (!shape.sector_size || !shape.cluster_sectors)
+        return AccessDenied;
+    FillBlock(at, shape);
+    return NoError;
+}
+
+uint32_t Dos::DriveTable()
+{
+    // Of a drive for 1.44 MB, as the BIOS describes it: 512 bytes, 18 sectors in a track, F6h in new ones
+    constexpr uint8_t Table[] = {0xdf, 0x02, 0x25, 0x02, 18, 0x1b, 0xff, 0x6c, NewByte, 0x0f, 0x08};
+    if (!OwnSegment())
+        return 0;
+    std::copy(std::begin(Table), std::end(Table), guest.memory.At(OwnPlace) + DriveTablePlace);
+    return FarPointer(own_selector, DriveTablePlace);
+}
 
 // The block in which DOS itself keeps what it knows of a disk (docs/KERNEL.md).
 // Zero when there is no selector for it, or none for such a drive.
@@ -572,6 +586,39 @@ DosError Dos::FindByBlock(Registers &r, bool &known)
     std::copy_n(label.begin(), std::min<size_t>(label.size(), NameSize), entry);
     entry[NameSize] = uint8_t(files.KindOf(drive) == Files::Kind::CdRom ? VolumeLabel | ReadOnly : unsigned(VolumeLabel));
     r.eax &= ~0xffu;
+    return NoError;
+}
+
+// The same structure, in programs that change a label: 13h removes it, 17h gives it another name, which
+// is behind the first one. 16h would make one, but DOS only does that with 3Ch.
+DosError Dos::ChangeLabel(Registers &r, bool &known)
+{
+    constexpr unsigned ExtendedSize = 7, NameSize = 11, NewNameAt = ExtendedSize + 0x11;
+    const auto function = uint8_t(r.eax >> 8);
+    const uint8_t *const block = guest.At(FarPointer(r.ds, r.dx()), NewNameAt + NameSize);
+    known = block && block[0] == 0xff && block[6] == VolumeLabel;
+    if (!known)
+        return BadFunction;
+    std::shared_ptr<Disk> disk;
+    const DosError missing = files.DiskIn(DriveOf(block[ExtendedSize]), disk);
+    if (missing == NotReady)
+        return missing;
+    r.eax |= 0xff;
+    if (missing || function == 0x16)
+        return NoError; // but with FFh
+    std::string label = disk->Label();
+    label.resize(NameSize, ' ');
+    const auto *const wanted = reinterpret_cast<const char *>(block + ExtendedSize + 1);
+    if (!std::equal(label.begin(), label.end(), wanted, [](char has, char wants) { return wants == '?' || has == wants; }))
+        return NoError;
+    for (unsigned i = 0; i < NameSize; ++i)
+        if (block[NewNameAt + i] != '?')
+            label[i] = char(block[NewNameAt + i]);
+    const DosError error = disk->Relabel(function == 0x13 ? "" : UpperCase(label));
+    if (error == WriteProtected)
+        return files.Protected(DriveOf(block[ExtendedSize]));
+    if (!error)
+        r.eax &= ~0xffu;
     return NoError;
 }
 
@@ -704,6 +751,12 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x11: // and the next one
     case 0x12:
         return FindByBlock(r, known);
+    case 0x13: // for labels
+    case 0x16:
+    case 0x17:
+        return ChangeLabel(r, known);
+    case 0x53:
+        return BlockFromParameters(r);
     case 0x0e: // select a drive; the number of drives
         SelectDrive(r.dx() & 0xff);
         set_low(Files::DriveCount);

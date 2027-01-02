@@ -1,0 +1,292 @@
+--- disk: work
+free=0B1C
+create A:\NEW.TXT: works
+  write 600: works
+    it gives=0258
+  close: works
+  A:\NEW.TXT
+    name=NEW.TXT
+    attributes=20
+    size=58020000
+free=0B1A
+open A:\NEW.TXT: works
+  write 5: works
+    it gives=0005
+  write 1500: works
+    it gives=05DC
+  close: works
+  A:\NEW.TXT
+    name=NEW.TXT
+    attributes=20
+    size=2A080000
+read=082A
+    sum=3520
+free=0B17
+open A:\NEW.TXT: works
+  write 0: works
+    it gives=0000
+  close: works
+  A:\NEW.TXT
+    name=NEW.TXT
+    attributes=20
+    size=64000000
+read=0064
+    sum=7B34
+free=0B1B
+open A:\NEW.TXT: works
+  write 0: works
+    it gives=0000
+  write 7: works
+    it gives=0007
+  close: works
+  A:\NEW.TXT
+    name=NEW.TXT
+    attributes=20
+    size=2F230000
+free=0B0A
+open A:\NEW.TXT: works
+  write 3: error=0005
+  close: works
+create A:\NEW.TXT: error=0050
+create A:\NEW.TXT: works
+  close: works
+  A:\NEW.TXT
+    name=NEW.TXT
+    attributes=22
+    size=00000000
+free=0B1C
+create A:\NODIR\NEW.TXT: error=0003
+create A:\SUB: error=0005
+create A:\: error=0005
+create A:\B*.TXT: error=0002
+create A:\LONGERNAME.TEXT: works
+  write 12: works
+    it gives=000C
+  close: works
+  A:\LONGERNA.TEX
+    name=LONGERNA.TEX
+    attributes=20
+    size=0C000000
+make a folder: works
+again: error=0005
+with the name of a file: error=0005
+in a missing one: error=0003
+in it: works
+  A:\MADE\*.*
+    name=.
+    attributes=10
+    size=00000000
+    name=..
+    attributes=10
+    size=00000000
+    name=DEEP
+    attributes=10
+    size=00000000
+  A:\MADE\DEEP\*.*
+    name=.
+    attributes=10
+    size=00000000
+    name=..
+    attributes=10
+    size=00000000
+free=0B19
+rename A:\NEW.TXT to A:\MADE\OTHER.TXT: works
+  A:\MADE\OTHER.TXT
+    name=OTHER.TXT
+    attributes=22
+    size=00000000
+  A:\NEW.TXT
+    error=0012
+rename A:\MADE\OTHER.TXT to A:\HELLO.TXT: error=0005
+rename A:\MADE\OTHER.TXT to A:\NODIR\X.TXT: error=0003
+rename A:\MISSING.TXT to A:\X.TXT: error=0002
+rename A:\MADE\OTHER.TXT to A:\MADE\OTHER.TXT: error=0005
+rename A:\MADE to A:\RENAMED: works
+rename A:\RENAMED\DEEP to A:\DEEP: error=0005
+  A:\RENAMED\*.*
+    name=.
+    attributes=10
+    size=00000000
+    name=..
+    attributes=10
+    size=00000000
+    name=DEEP
+    attributes=10
+    size=00000000
+    name=OTHER.TXT
+    attributes=22
+    size=00000000
+rename A:\HELLO.TXT to C:\HELLO.TXT: error=0011
+remove a folder that is not empty: error=0005
+change directory: works
+remove that one: error=0010
+the root again: works
+remove it then: works
+remove a file as a folder: error=0005
+remove the root: error=0010
+remove a missing one: error=0003
+free=0B1A
+read-only: works
+  A:\HELLO.TXT
+    name=HELLO.TXT
+    attributes=01
+    size=1F000000
+open A:\HELLO.TXT: error=0005
+create A:\HELLO.TXT: error=0005
+delete it: error=0005
+rename A:\HELLO.TXT to A:\HALLO.TXT: works
+hidden: works
+  A:\HALLO.TXT
+    name=HALLO.TXT
+    attributes=26
+    size=1F000000
+a folder: error=0005
+  A:\HALLO.TXT
+    name=HALLO.TXT
+    attributes=26
+    size=1F000000
+delete a folder: error=0002
+a hidden folder: works
+  A:\SUB
+    name=SUB
+    attributes=12
+    size=00000000
+of a missing file: error=0002
+delete it: works
+delete a hidden folder: error=0002
+delete a missing file: error=0002
+free=0B1B
+  A:\*.*
+    name=WORK
+    attributes=08
+    size=00000000
+create A:\ANOTHER.LBL: error=0005
+  A:\*.*
+    name=WORK
+    attributes=08
+    size=00000000
+delete the label=0000
+  A:\*.*
+    error=0012
+again=00FF
+create A:\THIRD.LBL: works
+  close: works
+  A:\*.*
+    name=THIRD.LBL
+    attributes=28
+    size=00000000
+rename it=0000
+  A:\*.*
+    name=LAST LAB.EL
+    attributes=28
+    size=00000000
+delete it=0000
+make a label=00FF
+  A:\*.*
+    error=0012
+open A:\SUB\DEEP.TXT: works
+its time: works
+  close: works
+  A:\SUB\DEEP.TXT
+    name=DEEP.TXT
+    attributes=20
+    size=04000000
+    time=0060211A
+write a sector: works
+read it: works
+    bytes that differ=0000
+the BIOS writes it: works
+the BIOS reads it: works
+    bytes that differ=0000
+the BIOS looks at it: works
+--- disk: small
+free=02C9
+create A:\BIG.BIN: works
+  write 0: works
+    it gives=0000
+free=0009
+  write 3000: works
+    it gives=0BB8
+  close: works
+  A:\BIG.BIN
+    name=BIG.BIN
+    attributes=20
+    size=38080B00
+free=0006
+create A:\BIG.BIN: works
+  write 0: works
+    it gives=0000
+  write 3000: works
+    it gives=0000
+free=0002
+  write 1000: works
+    it gives=03E8
+  close: works
+  A:\BIG.BIN
+    name=BIG.BIN
+    attributes=20
+    size=A81F0B00
+free=0001
+create A:\BIG.BIN: works
+  write 0: works
+    it gives=0000
+  close: works
+  A:\BIG.BIN
+    name=BIG.BIN
+    attributes=20
+    size=00000000
+free=02C9
+create A:\BIG.BIN: works
+  write 0: works
+    it gives=0000
+  close: works
+  A:\BIG.BIN
+    name=BIG.BIN
+    attributes=20
+    size=60AE0A00
+free=001D
+open A:\BIG.BIN: works
+when it is full=0000
+    carry=FFFF
+  write 10: works
+    it gives=000A
+  close: works
+  A:\BIG.BIN
+    name=BIG.BIN
+    attributes=20
+    size=9A230B00
+free=0000
+create A:\EMPTY.TXT: works
+  write 10: works
+    it gives=0000
+  close: works
+  A:\EMPTY.TXT
+    name=EMPTY.TXT
+    attributes=20
+    size=00000000
+make a folder: error=0005
+delete: works
+free=02C9
+make a folder: works
+files=006D
+    error=0005
+free=02C8
+another folder: error=0005
+free=02C8
+files=0096
+    error=0000
+free=02C4
+  A:\MADE\F0149.TMP
+    name=F0149.TMP
+    attributes=20
+    size=00000000
+  A:\F0100.TMP
+    name=F0100.TMP
+    attributes=20
+    size=00000000
+delete one: works
+create A:\AGAIN.TMP: works
+  close: works
+create A:\AGAIN2.TMP: error=0005
+--- disk: back
+end

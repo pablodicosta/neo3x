@@ -41,6 +41,56 @@ def floppy(path, label, files, protected=False, kilobytes=1440):
     return path
 
 
+def faults(path):
+    """What is wrong with the files of a floppy's image: [] if nothing is."""
+    image = pathlib.Path(path).read_bytes()
+    sector, cluster, reserved, fats, entries, sectors, _, fat_sectors = struct.unpack_from("<HBHBHHBH", image, 11)
+    tables = [image[(reserved + i * fat_sectors) * sector:(reserved + (i + 1) * fat_sectors) * sector] for i in range(fats)]
+    found = [] if len(set(tables)) == 1 else ["the tables of clusters are not the same"]
+    root = (reserved + fats * fat_sectors) * sector
+    data, size = root + entries * 32, cluster * sector
+    count, used = (sectors * sector - data) // size, {}
+
+    def after(number):
+        pair = struct.unpack_from("<H", tables[0], number * 3 // 2)[0]
+        return pair >> 4 if number & 1 else pair & 0xFFF
+
+    def chain(first, name):
+        numbers = []
+        while 2 <= first < count + 2 and first not in used:
+            used[first] = name
+            numbers.append(first)
+            first = after(first)
+        if first in used or (numbers and first < 0xFF8):
+            found.append(f"{name}: its clusters go on with {first}, which belongs to {used.get(first, 'nobody')}")
+        return numbers
+
+    def folder(contents, name, own, parent):
+        for at in range(0, len(contents), 32):
+            entry = contents[at:at + 32]
+            if not entry[0]:
+                if any(contents[at::32]):
+                    found.append(f"{name}: something is behind its end")
+                return
+            first, length = struct.unpack_from("<HI", entry, 26)
+            full = f"{name}\\{entry[:11].decode('cp437')}"
+            if entry[0] == 0xE5:
+                continue
+            if entry[0] == ord("."):
+                if first != (parent if entry[1] == ord(".") else own):
+                    found.append(f"{full}: leads to {first}")
+                continue
+            numbers = chain(first, full)
+            if entry[11] & 0x10:
+                folder(b"".join(image[data + (n - 2) * size:data + (n - 1) * size] for n in numbers), full, first, own)
+            elif len(numbers) != -(-length // size):
+                found.append(f"{full}: {length} bytes in {len(numbers)} clusters")
+
+    folder(image[root:data], "A:", 0, 0)
+    lost = [number for number in range(2, count + 2) if after(number) and number not in used]
+    return found + ([f"clusters that belong to nobody: {lost}"] if lost else [])
+
+
 def _both(number, size):  # in both orders of bytes, as ISO 9660 has it
     return number.to_bytes(size, "little") + number.to_bytes(size, "big")
 

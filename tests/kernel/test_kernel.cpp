@@ -24,6 +24,7 @@
 #include <thread>
 #include <time.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 #include "check.h"
 #include "cpu/bytes.h"
@@ -33,6 +34,7 @@
 #include "dos/disk.h"
 #include "dos/dos.h"
 #include "dos/files.h"
+#include "dos/floppy_image.h"
 #include "dos/host_folder.h"
 #include "kernel/global_heap.h"
 #include "kernel/kernel.h"
@@ -479,7 +481,7 @@ void FileNames()
         EQUAL(Full(name).substr(0, 5), "error");
 }
 
-void WriteFile(const fs::path &path, const char *text) { std::ofstream(path, std::ios::binary) << text; }
+void WriteFile(const fs::path &path, const std::string &text) { std::ofstream(path, std::ios::binary) << text; }
 
 void FilesOfTheHost()
 {
@@ -716,6 +718,98 @@ void FilesOpenTwice()
     EQUAL(asked, 0u);
 }
 
+// An image of 1.44 MB without files, as programs without a first sector of DOS left it
+std::vector<uint8_t> EmptyFloppy()
+{
+    std::vector<uint8_t> image(size_t(2880) * 512);
+    for (const size_t table : {512, 10 * 512})
+    {
+        image[table] = 0xf0;
+        image[table + 1] = image[table + 2] = 0xff;
+    }
+    return image;
+}
+
+std::string ContentsOf(Disk &disk, const std::string &path)
+{
+    std::shared_ptr<DiskFile> file;
+    if (disk.Open(path, Disk::Access::Read, file))
+        return "none";
+    std::string text(20000, 0);
+    text.resize(size_t(std::max<ssize_t>(file->Read(reinterpret_cast<uint8_t *>(text.data()), text.size()), 0)));
+    return text;
+}
+
+void ImagesOfFloppies()
+{
+    Folder folder;
+    const fs::path path = folder.path / "a.img";
+    const auto fill = [&](const std::vector<uint8_t> &bytes) { WriteFile(path, std::string(bytes.begin(), bytes.end())); };
+    fill(EmptyFloppy());
+    std::string error;
+    std::shared_ptr<FloppyImage> disk = FloppyImage::Read(path, error);
+    CHECK(disk);
+    CHECK(!disk->IsProtected());
+    const std::string text(3000, 'x');
+    EQUAL(disk->WriteLater("ONE.TXT", text), NoError);
+    EQUAL(disk->FreeBytes(), (2847u - 6) * 512);
+
+    // The host has it at once, and the same file is the same disk.
+    EQUAL(fs::file_size(path), 2880u * 512);
+    CHECK(FloppyImage::Read(path, error) == disk);
+    // A file that is open when it is deleted is not the next one in its place.
+    std::shared_ptr<DiskFile> old, next;
+    uint8_t byte = 0;
+    EQUAL(disk->Open("ONE.TXT", Disk::Access::Both, old), NoError);
+    EQUAL(disk->Remove("ONE.TXT"), NoError);
+    EQUAL(disk->Create("TWO.TXT", 0, false, next), NoError);
+    EQUAL(next->Write(reinterpret_cast<const uint8_t *>("two"), 3), 3);
+    EQUAL(old->Read(&byte, 1), -1);
+    EQUAL(old->Write(&byte, 1), -1);
+    CHECK(!old->EndHere());
+    EQUAL(ContentsOf(*disk, "TWO.TXT"), "two");
+    // What is behind the end of a file reads as zeros once the file is longer.
+    EQUAL(next->Seek(1, SEEK_SET), 1);
+    CHECK(next->EndHere());
+    EQUAL(next->Seek(4, SEEK_SET), 4);
+    EQUAL(next->Write(reinterpret_cast<const uint8_t *>("o"), 1), 1);
+    EQUAL(ContentsOf(*disk, "TWO.TXT"), std::string("t\0\0\0o", 5));
+    EQUAL(next->Seek(-1, SEEK_SET), -1);
+
+    // Somebody else writes to the file: whoever puts it into the drive again has the new one.
+    fs::last_write_time(path, fs::last_write_time(path) + std::chrono::seconds(2));
+    const std::shared_ptr<FloppyImage> again = FloppyImage::Read(path, error);
+    CHECK(again && again != disk);
+    EQUAL(ContentsOf(*again, "TWO.TXT").size(), 5u);
+
+    // The end of the image is missing: it reads as zeros, and comes back once a program writes there.
+    std::vector<uint8_t> cut = EmptyFloppy();
+    cut.resize(size_t(360) * 1024);
+    cut[11] = 0, cut[12] = 2, cut[13] = 1, cut[14] = 1, cut[16] = 2, cut[17] = 224, cut[19] = 0x40, cut[20] = 0x0b;
+    cut[21] = 0xf0, cut[22] = 9, cut[24] = 18, cut[26] = 2;
+    fill(cut);
+    const std::shared_ptr<FloppyImage> part = FloppyImage::Read(path, error);
+    CHECK(part);
+    std::vector<uint8_t> sector(512, 1);
+    CHECK(part->ReadSectors(2879, 1, sector.data()));
+    EQUAL(sector[511], 0);
+    EQUAL(part->WriteLater("BIG.BIN", std::string(700000, 'x')), NoError);
+    EQUAL(part->WriteLater("TOO.BIG", std::string(800000, 'x')), AccessDenied);
+    EQUAL(part->WriteLater("SMALL.BIN", "small"), NoError);
+    EQUAL(ContentsOf(*part, "SMALL.BIN"), "small");
+    CHECK(fs::file_size(path) > 700000);
+
+    // Read-only for Linux: the tab is closed.
+    fill(EmptyFloppy());
+    fs::permissions(path, fs::perms::owner_read);
+    const std::shared_ptr<FloppyImage> locked = FloppyImage::Read(path, error);
+    CHECK(locked && locked->IsProtected());
+    EQUAL(locked->WriteLater("ONE.TXT", text), WriteProtected);
+    EQUAL(locked->MakeDirectory("SUB"), WriteProtected);
+    EQUAL(locked->Relabel("LABEL"), WriteProtected);
+    CHECK(!locked->WriteSectors(0, 1, cut.data()));
+}
+
 void Times()
 {
     for (const std::time_t seconds : {std::time_t(946684800), std::time_t(1767000000)})
@@ -769,6 +863,7 @@ const Test tests[] = {
     {"file_names", FileNames},
     {"files_of_the_host", FilesOfTheHost},
     {"drives", DrivesOfDos},
+    {"images of floppies", ImagesOfFloppies},
     {"files open twice", FilesOpenTwice},
     {"writing_later", WritingLater},
     {"times", Times},
