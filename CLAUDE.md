@@ -11,7 +11,8 @@ user changes them.
 - A milestone is finished only when tests cover what it delivered, its
   guarantees are listed in docs/INVARIANTS.md, each with the test that
   guards it, and `make milestone` passes: everything, also the VM tests, with
-  no test skipped. The VM tests are run only then, not before other commits.
+  no test skipped, except the installation test, unless INSTALL=1. The VM tests
+  are run only then, not before other commits.
 - Before every commit, run `make check`: the lint and the fast tests, with no
   test skipped. Commit only when it passes. The pre-commit hook in tools/hooks
   runs it (`git config core.hooksPath tools/hooks`); never bypass it. A
@@ -64,10 +65,12 @@ user changes them.
 
     make            build
     make test       fast tests
-    make test-vm    tests that boot VMs (paths in test.local.mk, not in git)
+    make test-vm    tests against the original (paths in test.local.mk, not in git)
+    make record     forgets what was recorded of the original for them
     make lint       checks the code: includes, unused code, likely bugs, these rules
     make fix        corrects the simple things that make lint finds
     make check      lint and the fast tests, nothing skipped: before every commit
-    make milestone  everything, also the VM tests: at the end of a milestone
+    make milestone  everything, also the VM tests: at the end of a milestone;
+                    INSTALL=1 adds the installation of Windows
 
 Dev tools (reference VM, kmcp, DOSBox-X MCP, code-graph): docs/DEVTOOLS.md.

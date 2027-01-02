@@ -2,11 +2,13 @@
 # Convenience wrapper around CMake.
 #   make             build, and put what people get into dist/
 #   make test        the fast tests
-#   make test-vm     the tests that boot virtual machines (QEMU)
+#   make test-vm     the tests with the real Windows, in virtual machines (QEMU) or as recorded there
+#   make record      forgets what was recorded
 #   make lint        checks the code: leftovers, includes, likely bugs, the project's rules
 #   make fix         corrects the simple things that make lint finds; look at the changes
 #   make check       lint and the fast tests, none skipped: run before every commit
 #   make milestone   everything, also the VM tests, none skipped: at the end of a milestone
+#                   INSTALL=1 adds the installer's own tests
 #   make clean       removes what was compiled, and dist/
 # build/tmp/ has what the tools and tests leave behind (virtual machines, test
 # machines, logs); make clean keeps it.
@@ -20,7 +22,7 @@ BUILD ?= build
 -include test.local.mk
 export NEO3X_DOS_DISKS NEO3X_DOS_FLOPPY NEO3X_WIN31_MEDIA NEO3X_LIZARD NEO3X_S3_DRIVERS
 
-.PHONY: all build strict-build dist test test-vm lint fix check milestone clean
+.PHONY: all build strict-build dist test test-vm lint fix check milestone record clean
 
 all: dist
 
@@ -60,7 +62,11 @@ check: strict-build
 	python3 -I tools/run_checks.py --build $(BUILD)
 
 milestone: strict-build
-	python3 -I tools/run_checks.py --build $(BUILD) --vm
+	python3 -I tools/run_checks.py --build $(BUILD) --vm $(if $(INSTALL),--install)
+
+# What the original answered in the VM tests: made again by the next make milestone (tests/originals.py)
+record:
+	rm -rf $(BUILD)/tmp/originals
 
 clean:
 	rm -rf dist

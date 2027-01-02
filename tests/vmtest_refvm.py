@@ -15,6 +15,8 @@ import subprocess
 import sys
 import unittest
 
+import originals
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RUN = ROOT / "build/tmp/vmtest-refvm"
 FLOPPY = os.environ.get("NEO3X_DOS_FLOPPY", "")
@@ -58,6 +60,8 @@ def digest(path):
 @unittest.skipUnless(FLOPPY and pathlib.Path(FLOPPY).is_file(),
                      "set NEO3X_DOS_FLOPPY to a DOS boot floppy image (in test.local.mk)")
 class RefVmOnDosFloppy(unittest.TestCase):
+    WHEN_CHANGED = originals.REFERENCE_PC
+
     def setUp(self):
         refvm("quit", check=False)
         shutil.rmtree(RUN, ignore_errors=True)

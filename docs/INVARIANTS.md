@@ -2,10 +2,10 @@
 # Guarantees
 
 What neo3x must always do. Each line names the test that guards it. `make
-check` runs the fast ones before every commit, `make milestone` all of them,
-also those in virtual machines (`vmtest_*.py`), at the end of a milestone. A
-milestone adds its lines when it is finished. Only the user changes or removes
-a line, or weakens its test.
+check` runs the fast ones before every commit, `make milestone` also those
+against the original (`vmtest_*.py`), at the end of a milestone; docs/DEVTOOLS.md,
+"The tests", has the details. A milestone adds its lines when it is finished.
+Only the user changes or removes a line, or weakens its test.
 
 ## In every milestone: KERNEL's own data
 
@@ -32,6 +32,8 @@ task databases have segments of their own. Tests without a file name are cases o
 | `dist/` has the program, the installer and the licenses, both work from there, and nothing else is in it | `tests/tools/test_dist.py` |
 | `make clean` removes what was compiled and `dist/`, and keeps `build/tmp/` | `tests/tools/test_dist.py` |
 | `make test` runs every `test_*.py` under tests/; `make milestone` also runs every `vmtest_*.py`; it and `make check` fail if any test is skipped | `make milestone` itself |
+| The tests run side by side, each once; what the original answers and shows in them is recorded, and measured again only when the test, its files, the Windows or the tool that runs it has changed, or after `make record`; timers and sound are never recorded, but run live on both when something of them has changed | `tests/tools/test_run_tests.py`, `tests/tools/test_originals.py` |
+| `make milestone` leaves out the installer's own tests, and INSTALL=1 adds them (decided by the user, 2027-01-02); those of the tools for the reference VM run when these have changed | `tests/tools/test_run_tests.py` |
 | `make check` and `make milestone` go through all their parts, also after one that failed, and list at the end what failed | `tests/tools/test_run_checks.py` |
 | The pre-commit hook leaves out the checks only for a commit that changes nothing but files that no test uses: `docs/`, `.md` and a few more by name | `tests/tools/test_pre_commit.py` |
 | QEMU's interrupt log becomes a list of INT calls with their registers: only the vectors asked for, software interrupts unless told otherwise | `tests/setup/test_qemu.py` IntLog |
@@ -42,6 +44,7 @@ task databases have segments of their own. Tests without a file name are cases o
 | The MCP server drives the same running VM (status, screen text) | `tests/vmtest_refvm.py` |
 | Neither the disk nor the floppy given to the reference VM is ever written | `tests/vmtest_refvm.py` |
 | `make lint` finds files without an SPDX line, binary files, unused and missing includes, unused names, functions that nothing calls and likely bugs; `make fix` corrects the simple ones and leaves code alone that does not compile | `tests/tools/test_lint.py` |
+| `make lint` looks at a C++ file again when it, a header of the project that it uses, the settings or the compiler has changed since it was found clean | `tests/tools/test_lint.py` |
 | No block of 70 tokens or more appears twice in src/, setup/, tools/ or tests/, even with other names or constants; the detector finds such copies across files | `tests/tools/test_check_duplicates.py` |
 
 ## M1: installer
@@ -79,7 +82,6 @@ Tests without a file name are cases of `tests/cpu/test_cpu.cpp` (ctest `cpu_test
 | A crash in neo3x's own code is not taken for one of the guest's | `host_crash` |
 | NE files are read correctly: segments, exports by number and name, relocations, imports | `tests/tools/test_ne.py` |
 | The probe of the reference VM names modules, segments and tasks correctly, and adds up calls, instructions and accesses | `tests/tools/test_w31probe.py` |
-| The findings the design rests on still hold on the original: the order in which modules start, GDI's direct use of the local handle table, the signal at a program's end, and that neither USER, GDI, Notepad nor any driver uses a task database or a module table | `tests/vmtest_setup.py` |
 
 ## M3: KERNEL and DOS
 
@@ -92,7 +94,7 @@ only on neo3x, for what the original does not do, such as neo3x's own messages. 
 |---|---|
 | Every program that has a file in `expected` writes on neo3x exactly what it wrote on the original KRNL386, line for line | `tests/kernel/test_kernel.py` |
 | That still holds when every block of memory that may move does so before each allocation | `tests/kernel/test_kernel.py` |
-| The recorded answers are still what KRNL386 gives, on a Windows 3.1 installed for the test | `tests/vmtest_setup.py` |
+| The recorded answers are what KRNL386 gives, on a Windows 3.1 installed for the test; each is measured when its program changes | `tests/vmtest_setup.py` |
 | The start of a program: registers, PSP, environment, command line, task database, version | program `start` |
 | Global memory: allocate, resize, lock, fix, move, discard, blocks of more than 64 KB, selectors, DOS memory | `memory` |
 | The local heap, with its layout in the program's own segment: blocks, handle table, growing, shrinking, LocalNotify | `local` |
@@ -229,7 +231,7 @@ DOSBox-X, and Microsoft's driver for the VGA (docs/DRIVERS.md).
 | Guarantee | Test |
 |---|---|
 | What the display driver answers and draws with 256 colours is, line by line, as from one of the two; the exceptions are listed by number in tests/kernel/programs.py | programs `mixed`, `colors`, `blits`, `lines`, `letters` |
-| What S3's driver answers is still what is recorded | `tests/vmtest_setup.py` |
+| What S3's driver answers is what is recorded | `tests/vmtest_setup.py` |
 | Every pixel that GDI draws is as from one of the two | program `draws` |
 | The nearest of the 20 colours that never change, and the dots of which the others are mixed | program `mixed` |
 | A program's palette: where its colours go, animation without a changed pixel, a second palette behind and in front, all colours but black and white | program `palette` |
@@ -247,8 +249,8 @@ card, with the drivers from Windows' own disks.
 |---|---|
 | Wave output: results, errors, flags, positions, who is told what and when, pause, loops, reset, sounds from files | program `waves` |
 | A block is reported only when it has been heard to its end; the position is then the end | program `waves`, `tests/sound/test_sound.cpp` |
-| What programs play reaches the host sample by sample, without a gap between blocks | `tests/sound/test_sound.cpp`, `tests/vmtest_setup.py` |
-| Recording: results, errors, flags, who is told; buffers are filled one after the other with what the microphone hears, and nothing is lost | program `records`, `tests/vmtest_setup.py` |
+| What programs play reaches the host sample by sample, without a gap between blocks | `tests/sound/test_sound.cpp`, `tests/vmtest_timing.py` |
+| Recording: results, errors, flags, who is told; buffers are filled one after the other with what the microphone hears, and nothing is lost | program `records`, `tests/vmtest_timing.py` |
 | The microphone is open only while a program records | `tests/sound/test_sound.cpp` |
 | MIDI output, to the device and through the MIDI Mapper as Setup leaves it: results, errors, who is told | program `tunes` |
 | Notes have their pitch and end; the drums are on channel 10, or on 16 in the MIDI Mapper's simple version of a tune | `tests/sound/test_sound.cpp` |

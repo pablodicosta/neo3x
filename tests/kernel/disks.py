@@ -24,13 +24,14 @@ def floppy(path, label, files, protected=False, kilobytes=1440):
     path = pathlib.Path(path)
     if path.exists():
         path.chmod(0o644)
+    seconds = time.mktime((*DATE, 0, 0, -1))
+    fat.MTOOLS_ENV["SOURCE_DATE_EPOCH"] = str(int(seconds))  # the time of the label and the folders
     boot = path.with_name("boot")
     boot.write_bytes(BOOT_SECTOR)
-    fat.mtools("mformat", "-i", path, "-C", "-f", kilobytes, "-B", boot, "-v", label, "::")
+    fat.mtools("mformat", "-i", path, "-C", "-f", kilobytes, "-N", "19920406", "-B", boot, "-v", label, "::")
     boot.unlink()
     for folder in dict.fromkeys(name.rpartition("\\")[0] for name in files if "\\" in name):
         fat.make_dir(path, 0, folder)
-    seconds = time.mktime((*DATE, 0, 0, -1))
     staged = path.with_name("stage")
     for name, contents in files.items():
         staged.write_bytes(contents)

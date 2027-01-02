@@ -334,8 +334,8 @@ returns at once for others.
   instructions can be skipped (`src/cpu/instruction.cpp`): those with a mode byte that read or write memory, MOV with an offset, POP and MOV of a
   segment register, LDS and the like, XLAT, and a near CALL through memory. Not: string instructions, PUSH, far CALL, JMP, RET, IMUL with a
   constant, BOUND, the coprocessor's, and any with LOCK or REP.
-- The original is fragile here: in about one of six sessions of `trouble` it falls back to DOS while a box closes. `make test-vm`
-  then starts it again.
+- The original is fragile here: in about one of six sessions of `trouble` it falls back to DOS while a box closes. Then
+  `tests/vmtest_setup.py` records it again.
 
 ### Refused arguments
 

@@ -34,6 +34,7 @@ cannot do it, and the DOS of Windows 98 refuses it.
 The VM needs KVM (/dev/kvm): QEMU's own emulation does not check segment
 limits, so programs that break them get other answers."""
 import argparse
+import concurrent.futures
 import itertools
 import pathlib
 import re
@@ -158,6 +159,9 @@ def make_floppy(path, machine, programs, files, system, settings, dos=None, enha
                        with_settings(shell_ini(machine, program.name.upper()), settings).replace("\n", "\r\n").encode("cp437"))
 
 
+AT_ONCE, MOST_PROGRAMS = 4, 15  # VMs, and programs in each
+
+
 def floppies(programs, files, system, room=FLOPPY_ROOM):
     """The programs in groups, each of which fits on one floppy together with all the files."""
     def size(paths):
@@ -166,7 +170,7 @@ def floppies(programs, files, system, room=FLOPPY_ROOM):
     groups = []
     for program in programs:
         needed = size([program, *system.get(program.name, ())]) + SETTINGS_ROOM
-        group = next((group for group in groups if group["used"] + needed <= room), None)
+        group = next((group for group in groups if group["used"] + needed <= room and len(group["programs"]) < MOST_PROGRAMS), None)
         if group is None:
             group = {"used": size(files), "programs": []}
             groups.append(group)
@@ -283,7 +287,7 @@ def split_results(text):
 def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None, sound=(), disks=None, dos=None, cd=None, accel="kvm",
         enhanced=False):
     """{program: the text of its RESULT.TXT}. timeout: seconds without a sign of life.
-    Programs that do not fit on one floppy run in several VMs, one after the other.
+    Programs that do not fit on one floppy, or are too many for it, run in several VMs side by side.
     system: {program's file name: files that replace those in C:\\WINDOWS\\SYSTEM for it}
     pictures: the folder for the pictures that programs ask for
     sound: the files of sound_drivers, for a PC with sound cards
@@ -297,10 +301,10 @@ def run(machine, programs, files=(), timeout=60.0, system=None, pictures=None, s
     qemu.require_tools(("qemu-system-i386", "nasm", "mformat", "mcopy"))
     programs, files = [pathlib.Path(p) for p in programs], [pathlib.Path(f) for f in files]
     system = {program.name: [*(system or {}).get(program.name, ()), *sound] for program in programs}
-    results = {}
-    for some in floppies(programs, files, system, MS_DOS_ROOM if dos else FLOPPY_ROOM):
-        results |= run_floppy(machine, some, files, timeout, system, pictures, sound, disks, dos, cd, accel, enhanced)
-    return results
+    with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
+        results = pool.map(lambda some: run_floppy(machine, some, files, timeout, system, pictures, sound, disks, dos, cd, accel, enhanced),
+                           floppies(programs, files, system, MS_DOS_ROOM if dos else FLOPPY_ROOM))
+        return {name: text for one in results for name, text in one.items()}
 
 
 def run_floppy(machine, programs, files, timeout, system, pictures, sound, disks, dos, cd, accel, enhanced):

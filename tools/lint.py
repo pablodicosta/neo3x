@@ -19,6 +19,7 @@ New files count too, before `git add`. Exit status: 0 clean, 1 something
 found, 2 a tool is missing or did not work."""
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 import pathlib
@@ -167,9 +168,33 @@ def check_cpp(files, build):
         text = (ROOT / name).read_text()
         if sorted_includes(name, text) != text:
             problems.append(f"{name}: includes out of order; `make fix` sorts them")
-    for found in in_parallel(clang_tidy, commands.values()):
+    # Most files are as they were when they were last found clean.
+    known = build / "lint-clean.json"
+    was_clean = json.loads(known.read_text()) if known.is_file() else {}
+    settings = [(ROOT / ".clang-tidy").read_text(), *(run([tool, "--version"]).stdout for tool in ("clang-tidy", "c++"))]
+    states = {name: state_of(name, [*settings, *commands[name]], build) for name in commands}
+    to_check = [name for name in commands if was_clean.get(name) != states[name]]
+    for name, found in zip(to_check, in_parallel(clang_tidy, [commands[name] for name in to_check]), strict=True):
         problems += found
+        if found:
+            del states[name]
+    known.write_text(json.dumps(states, indent=0))
     return sorted(set(problems))
+
+
+def state_of(name, settings, build):
+    """Stands for a C++ file, all headers of the project that it uses, and how it is checked."""
+    digest, waiting, seen = hashlib.sha256("\0".join(settings).encode()), [ROOT / name], set()
+    while waiting:
+        file = waiting.pop()
+        if file in seen or not file.is_file():
+            continue
+        seen.add(file)
+        content = file.read_bytes()
+        digest.update(content)
+        waiting += [folder / header for header in re.findall(r'(?m)^\s*#\s*include\s+"([^"]+)"', content.decode())
+                    for folder in (file.parent, ROOT / "src", ROOT / "tests", build / "generated")]
+    return digest.hexdigest()
 
 
 def replacements_in(exported):

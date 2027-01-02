@@ -17,8 +17,13 @@ SEGMENT_AGAIN 1
 %include "picture.inc"
 %include "drives.inc"
 
+%ifdef QUICK                    ; for neo3x: the original needs longer to start programs and to draw
+  %define TIME(tenths) (((tenths) + 2) / 3)
+%else
+  %define TIME(tenths) (tenths)
+%endif
 %macro PAUSE 1                  ; tenths of a second
-    mov si, %1
+    mov si, TIME(%1)
     call pause
 %endmacro
 ; Starts a program and gives it time to draw.

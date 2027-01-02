@@ -4,6 +4,7 @@ import pathlib
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 
 import lint
 
@@ -104,6 +105,22 @@ class Checkers(unittest.TestCase):
         header = self.write("a.h", "#pragma once\n#include <cstdint>\n#include <vector>\n"
                                    "inline uint8_t one() { return 1; }\nconstexpr int Constant = 1;\n")
         self.assert_found(self.check_cpp(header), "header vector is not used")
+
+    @unittest.skipUnless(shutil.which("clang-tidy"), "clang-tidy is not installed")
+    def test_a_clean_file_is_checked_again_when_it_or_a_header_changes(self):
+        self.write("own.h", "#pragma once\ninline int one() { return 1; }\n")
+        source = self.write("a.cpp", '#include "own.h"\nint two() { return one() + 1; }\n')
+        checked = []
+        with unittest.mock.patch.object(lint, "clang_tidy", side_effect=lambda command: checked.append(command) or []):
+            for change, count in (((), 1), ((), 1), (("own.h", "#pragma once\ninline int one() { return 2; }\n"), 2),
+                                  (("a.cpp", '#include "own.h"\nint two() { return one(); }\n'), 3), ((), 3)):
+                if change:
+                    self.write(*change)
+                self.assertEqual(self.check_cpp(source), [])
+                self.assertEqual(len(checked), count)
+        self.write("a.cpp", '#include "own.h"\nstatic int left() { return one(); }\n')
+        for _ in range(2):  # what is wrong is told each time
+            self.assert_found(self.check_cpp(source), "unused function 'left'")
 
     @unittest.skipUnless(shutil.which("clang-tidy"), "clang-tidy is not installed")
     def test_fixes_cpp_and_leaves_the_rest(self):

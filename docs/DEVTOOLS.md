@@ -72,8 +72,8 @@ A program can ask for keys and mouse movements: it writes a line such as `@press
 `@click` or `@drag 100 50` to COM1 (`tests/kernel/ask.inc`; the tool's description has the commands). `@picture NAME` saves the
 screen as a PPM file in the folder `--pictures` and then presses Esc (`tests/kernel/picture.inc`); `@wait 12` waits 1.2 seconds before
 the next line. `tests/kernel/pictures.py` compares such a file with one of neo3x. With `run(..., system=)`, a
-program gets files in place of those in `C:\WINDOWS\SYSTEM`, as `boot` does for GDI and USER. The programs come to the VM on a floppy; what does
-not fit on one runs in another VM after the first.
+program gets files in place of those in `C:\WINDOWS\SYSTEM`, as `boot` does for GDI and USER. The programs come to the VM on a floppy; those
+that do not fit on one, or are more than 15, run in other VMs beside the first.
 
 **386 Enhanced mode:** `--enhanced`, with `--dos` and a boot floppy of MS-DOS 6.22. `tools/dosfloppy.py DISKS OUT.img` makes it from the user's own
 setup disks (`NEO3X_DOS_DISKS` in `test.local.mk`). FreeDOS cannot run Windows in this mode: its kernel
@@ -99,11 +99,45 @@ compare first, then write the difference. To add one:
 2. run it on the original with `w31run.py`, twice, and keep the result as
    `expected/NAME.txt`. **An expected file only ever comes from the original**, never
    from neo3x;
-3. `make test` compares neo3x with it; `make test-vm` checks the original again.
+3. `make test` compares neo3x with it; `make test-vm` measures the original for what has changed since (`tests/originals.py`).
 
 **Sessions** use the programs of Windows as a person does, on the original and on neo3x: `tests/kernel/session.inc` has the words
 for that, `SESSIONS` in `programs.py` the pictures to compare. Each picture closes a dialog that is open, because
-of its Esc. A session does not know when a program is ready: it waits a fixed time.
+of its Esc. A session does not know when a program is ready: it waits a fixed time (`PAUSE`), which is a third as long on neo3x (`QUICK`).
+
+## The tests
+
+| Command | What runs | When |
+|---|---|---|
+| `make test` | the fast tests: all `test_*.py` and the C++ tests | while working |
+| `make check` | the lint and the fast tests, nothing skipped | before every commit; the hook does it |
+| `make test-vm` | the tests against the original: all `vmtest_*.py` | |
+| `make milestone` | all of it, nothing skipped | at the end of a milestone |
+| `make milestone INSTALL=1` | also an installation of Windows from the user's disks (`InstallFromDisks`) | when the user wants it |
+| `make record` | nothing: it throws away the recordings of the original | when they are in doubt |
+
+`tests/run_tests.py` runs the Python tests side by side, each part in a process of its own. `--only NAME ...` runs single ones, by the last part of
+their names, and `--times` says how long each took. The VM tests need the paths in `test.local.mk`, which make passes on.
+
+**The original is recorded.** It always does the same, so `tests/originals.py` keeps what it answered and showed in `build/tmp/originals`, never in git
+(the pictures show Microsoft's work). The next run measures again what depends on something that has changed: the test program, its files and disks, the
+installed Windows, or the tool that runs it. An answer that is not as it should be is not kept, but left beside it as `NAME-not-good`. At most six
+recordings are made at once, because the original never rests, and a busy PC disturbs it. The Windows for all this is installed once, and
+again when something in `setup/` or the disks have changed; so a change of the installer is tried even without INSTALL=1.
+
+**What depends on the time is never recorded.** `tests/vmtest_timing.py` runs it live on both, whenever a file of its list `WHEN_CHANGED` has changed since it
+passed (`build/tmp/passed.json`):
+
+| Program | What it looks at |
+|---|---|
+| `timers` | SYSTEM's timers: after how many ticks of the PC's clock a function is called, also while the program computes or has interrupts off |
+| `waves` | sound: when a block is done, who is told and when, positions, pauses, loops |
+| `records` | recording: when a buffer is full and given back |
+| `tunes` | MIDI: when a block is done and who is told |
+| `tells` | MCI: who is told when music ends, is stopped or closed |
+
+`timers` only asks the original there, up to three times, since it is late by a tick now and then; neo3x has the same expected file in the fast tests. The
+tests of the tools for the reference VM (`ReferencePc`, `vmtest_refvm.py`) also run only when these have changed.
 
 ## Running a program on neo3x
 
