@@ -28,7 +28,7 @@ target_include_directories(neo3x_cpu PUBLIC src)
 # KERNEL and DOS: docs/KERNEL.md; the drivers: docs/DRIVERS.md
 add_library(neo3x_kernel STATIC
     src/dos/cd_image.cpp src/dos/disk.cpp src/dos/dos.cpp src/dos/files.cpp src/dos/floppy_image.cpp src/dos/host_folder.cpp src/dos/late_writer.cpp
-    src/dos/sectors.cpp src/dos/setup_batch.cpp
+    src/dos/sectors.cpp src/dos/setup_batch.cpp src/dos/sharing.cpp
     src/drivers/absent.cpp src/drivers/cd_rom.cpp src/drivers/dib.cpp src/drivers/display.cpp src/drivers/drawing.cpp src/drivers/palette.cpp
     src/drivers/drivers.cpp src/drivers/input.cpp src/drivers/joystick.cpp src/drivers/keyboard.cpp src/drivers/keyboard_layout.cpp
     src/drivers/midi.cpp src/drivers/mouse.cpp src/drivers/raster.cpp src/drivers/screen.cpp src/drivers/surface.cpp

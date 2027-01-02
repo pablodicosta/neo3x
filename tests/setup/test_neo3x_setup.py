@@ -70,6 +70,18 @@ class AnswerFile(unittest.TestCase):
             self.assertIn(line, lines)
         self.assertNotIn("[options]", lines, "no tutorial and no application search")
 
+    def test_files_of_dos(self):
+        """What a PC has on C: for setup programs; those that are there already stay."""
+        with tempfile.TemporaryDirectory() as folder:
+            drive_c = pathlib.Path(folder)
+            (drive_c / "CONFIG.SYS").write_bytes(b"own")
+            neo3x_setup.make_dos_files(drive_c)
+            self.assertEqual((drive_c / "CONFIG.SYS").read_bytes(), b"own")
+            self.assertIn(b"PATH C:\\WINDOWS;C:\\DOS\r\n", (drive_c / "AUTOEXEC.BAT").read_bytes())
+            share = (drive_c / "DOS/SHARE.EXE").read_bytes()
+            self.assertEqual(share[:2], b"MZ")
+            self.assertEqual((int.from_bytes(share[4:6], "little") - 1) * 512 + int.from_bytes(share[2:4], "little"), len(share))
+
     def test_user_names(self):
         for bad in ("", 'say "hi"', "x" * 31, "naïve"):
             with self.assertRaises(ValueError):

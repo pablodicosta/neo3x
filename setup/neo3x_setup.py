@@ -9,6 +9,8 @@ unattended (SETUP /H) on FreeDOS in a QEMU without a display.
 
 The machine folder gets:
     drive_c/WINDOWS     Windows 3.1, as Setup installed it: neo3x's C:
+    drive_c/AUTOEXEC.BAT, CONFIG.SYS, DOS/SHARE.EXE
+                        as a PC has them, for setup programs
     reference/disk.img  the same installation on a FAT16 disk: the reference VM
     reference/boot.img  a FreeDOS floppy that starts it with WIN /S
     machine.json, setup.log
@@ -20,6 +22,7 @@ import os
 import pathlib
 import re
 import shutil
+import struct
 import sys
 import time
 
@@ -58,6 +61,15 @@ ECHO NEO3X_WINDOWS_START>COM1
 WIN /S
 ECHO NEO3X_WINDOWS_EXIT>COM1
 """
+
+# What every PC with Windows has on C:. Setup programs add lines to them; neo3x reads PATH and SET in the first one.
+START_FILES = {
+    "AUTOEXEC.BAT": "@ECHO OFF\nPROMPT $P$G\nPATH C:\\WINDOWS;C:\\DOS\nSET TEMP=C:\\WINDOWS\\TEMP\n",
+    "CONFIG.SYS": "FILES=40\nBUFFERS=30\nDEVICE=C:\\WINDOWS\\HIMEM.SYS\n",
+}
+# Setup programs that want SHARE look for this file, and add it to AUTOEXEC.BAT. What it is for is in neo3x's own DOS.
+# This one only says so, should DOS ever start it.
+SHARE, SHARE_SAYS = "DOS/SHARE.EXE", b"SHARE is a part of neo3x's own DOS.\r\n$"
 
 # Questions Setup asks even in unattended mode, as OCR reads them, and the
 # answers. Setup looks for MS-DOS system files on the boot floppy, which
@@ -159,6 +171,26 @@ def check_boot(run_dir, disk, floppy, log, timeout=180.0):
         machine.quit()
 
 
+def share_program():
+    """A program of DOS that prints SHARE_SAYS"""
+    header_size, stack_size = 32, 256
+    code = bytes((0x0E, 0x1F, 0xBA, 0x0E, 0x00, 0xB4, 0x09, 0xCD, 0x21, 0xB8, 0x00, 0x4C, 0xCD, 0x21)) + SHARE_SAYS  # the text is at 0Eh
+    size = header_size + len(code)
+    header = struct.pack("<2s13H", b"MZ", size % 512, size // 512 + 1, 0, header_size // 16, stack_size // 16, 0xFFFF,
+                         (len(code) + 15) // 16, stack_size, 0, 0, 0, header_size - 4, 0)
+    return header.ljust(header_size, b"\0") + code
+
+
+def make_dos_files(drive_c):
+    """What is not there yet"""
+    for name, text in START_FILES.items():
+        if not (drive_c / name).exists():
+            (drive_c / name).write_text(text, newline="\r\n")
+    if not (drive_c / SHARE).exists():
+        (drive_c / SHARE).parent.mkdir(exist_ok=True)
+        (drive_c / SHARE).write_bytes(share_program())
+
+
 def add_cd_audio(disk, offset, disks):
     """The driver for audio CDs, which Setup names in SYSTEM.INI but leaves on the disks
     until the user installs it with Control Panel."""
@@ -207,6 +239,7 @@ def install(paths, machine_dir, user="neo3x", timeout=1200.0, boot_check=True, k
         missing = missing_files(windows)
         if missing:
             raise SetupError(f"the installation lacks {', '.join(missing)}")
+        make_dos_files(machine_dir / "drive_c")
         reference = machine_dir / "reference"
         reference.mkdir()
         shutil.move(disk, reference / "disk.img")

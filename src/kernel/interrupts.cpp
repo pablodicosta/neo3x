@@ -291,6 +291,8 @@ void Kernel::DefaultInterrupt(unsigned number, Registers &r)
     case 0x2f:
         if (r.ax() >> 8 == 0x15)
             drivers->cd_rom.Interrupt(r);
+        else if (r.ax() == 0x1000) // is SHARE there? In Enhanced mode Windows says so in any case.
+            r.eax |= enhanced ? 0xffu : 0;
         else if (r.ax() == 0x4b20) // where USER writes the name of a program that is to run while Windows is down
         {
             Registers::Low(r.eax, 0);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The environment that DOS gives Windows, and Windows its programs. On a PC it comes from C:\AUTOEXEC.BAT, where setup
 // programs add their folder to PATH, and lines with SET. neo3x reads these lines. What else such a file starts are
-// programs of DOS, and has no effect.
+// programs of DOS, and has no effect, SHARE included: what that is for is always there (src/dos/sharing.cpp).
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>

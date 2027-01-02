@@ -1,0 +1,149 @@
+INT 2Fh 1000h=00FF
+opened in this program
+ with=0000
+  =000000000000000
+ with=0001
+  =000000000000000
+ with=0002
+  =000000000000000
+ with=0010
+  =000000000000000
+ with=0011
+  =000000000000000
+ with=0012
+  =000000000000000
+ with=0020
+  =000000000000000
+ with=0021
+  =000000000000000
+ with=0022
+  =000000000000000
+ with=0030
+  =000000000000000
+ with=0031
+  =000000000000000
+ with=0032
+  =000000000000000
+ with=0040
+  =000000000000000
+ with=0041
+  =000000000000000
+ with=0042
+  =000000000000000
+opened in another program
+ with 00
+  =000000000000000
+ with 02
+  =000000000000000
+ with 12
+  =000000000000000
+ with 20
+  =000000000000000
+ with 22
+  =000000000000000
+ with 32
+  =000000000000000
+ with 40
+  =000000000000000
+ with 42
+  =000000000000000
+the same with a file that is read-only
+ with 00
+  =055055055055055
+ with 20
+  =055055055055055
+ with 40
+  =055055055055055
+this program itself
+  =000000000000000
+modes that there are not
+FAILS= 52h
+  error=000C
+  59h=000C
+FAILS= 03h
+  error=000C
+  59h=000C
+= C2h, not for children
+while another has it open with 42
+= delete
+= rename
+= set the attributes
+FAILS= create a new one
+  error=0050
+  59h=0050
+= 6C00h, in its place
+= create
+=  then open with 42
+=  with 00
+while another has it open with 00
+= delete
+= rename
+= set the attributes
+FAILS= create a new one
+  error=0050
+  59h=0050
+= 6C00h, in its place
+= create
+=  then open with 42
+=  with 00
+while nobody has it open
+= delete
+= rename
+= set the attributes
+FAILS= create a new one
+  error=0050
+  59h=0050
+= 6C00h, in its place
+= create
+=  then open with 42
+=  with 00
+two handles of one file that was opened once
+= one is closed: open
+= both are closed
+locks
+FAILS= bytes 10 to 19
+  error=0001
+  59h=0001
+FAILS= byte 19, by the other handle
+  error=0001
+  59h=0001
+  class and action=0704
+FAILS= byte 20, by the other
+  error=0001
+  59h=0001
+FAILS= 10 to 19 again, by the same
+  error=0001
+  59h=0001
+= the other reads up to it
+= the other reads one of them
+  class and action=0704
+  its place=000B
+= the other writes one of them
+= the same reads one of them
+FAILS= unlock a half
+  error=0001
+  59h=0001
+FAILS= unlock, by the other
+  error=0001
+  59h=0001
+FAILS= unlock
+  error=0001
+  59h=0001
+FAILS= unlock again
+  error=0001
+  59h=0001
+FAILS= behind the end of the file
+  error=0001
+  59h=0001
+FAILS= 5C02h
+  error=0001
+  59h=0001
+FAILS= of no file
+  error=0006
+  59h=0006
+FAILS= closed: the other can have it
+  error=0001
+  59h=0001
+locked by another program
+= read one of them
+= after its end

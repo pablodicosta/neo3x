@@ -330,8 +330,12 @@ tests; the VM tests are for Enhanced mode, the usual one (decided by the user, 2
 | In Enhanced mode GlobalCompact(-1) throws out code too, also that of its caller, which comes back when it is needed | program `mem386` |
 | A program can ask whether DOS is at work, also from a timer's function | program `dosbusy` |
 | TOOLHELP refuses a structure without its right size, and only MemManInfo takes any | program `toolsize` |
+| **In Enhanced mode files that are open twice are watched over, always, as with Microsoft's VSHARE.386:** two opens go together exactly when they do there, in one program and in two, and nobody is asked | program `shares`, `tests/kernel/test_kernel.cpp` (`files open twice`) |
+| Locks keep others from reading and writing, and end with the file or its program | program `shares` |
+| No line switches that on or off, neither in C:\AUTOEXEC.BAT nor in SYSTEM.INI; in Standard mode everybody may open everything | `tests/kernel/test_kernel.py` |
 | Programs for Windows 2 find their libraries, which end in .EXE, and newer ones only those that end in .DLL | `tests/kernel/test_kernel.py` |
 | A program can read beyond the end of the environment, as setup programs do | programs `start`, `tasks` |
 | PATH and the variables of C:\AUTOEXEC.BAT are those of Windows' programs, and the folders in PATH are searched; nothing else in that file has an effect | `tests/kernel/test_kernel.py` |
+| A new machine has C:\AUTOEXEC.BAT, C:\CONFIG.SYS and C:\DOS\SHARE.EXE, which setup programs want to change or find; those that are there already stay | `tests/vmtest_setup.py`, `tests/setup/test_neo3x_setup.py` |
 | A program can ask how a disk is divided and which kind it is | program `diskkind` |
 | A selector may be moved so far that its end is behind all memory | program `strings` |

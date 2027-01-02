@@ -85,6 +85,8 @@ class InstallFromDisks(unittest.TestCase):
         for group in ("MAIN.GRP", "ACCESSOR.GRP", "GAMES.GRP", "STARTUP.GRP"):
             self.assertTrue((windows / group).is_file(), group)
         self.assertEqual((windows / "SYSTEM/MCICDA.DRV").read_bytes()[:2], b"MZ", "the driver for audio CDs, from the disks")
+        for name in ("AUTOEXEC.BAT", "CONFIG.SYS", "DOS/SHARE.EXE"):
+            self.assertTrue((windows.parent / name).is_file(), f"{name}, which setup programs want to change")
         system_ini = (windows / "SYSTEM.INI").read_text(encoding="cp437")
         self.assertIn("display.drv=vga.drv", system_ini)
         self.assertIn("shell=progman.exe", system_ini)

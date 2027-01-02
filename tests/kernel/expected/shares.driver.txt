@@ -1,0 +1,165 @@
+INT 2Fh 1000h=00FF
+opened in this program
+ with=0000
+  =000sss0sssss0ss
+ with=0001
+  =000sssssssss0ss
+ with=0002
+  =000sssssssss0ss
+ with=0010
+  =sssssssssssssss
+ with=0011
+  =sssssssssssssss
+ with=0012
+  =sssssssssssssss
+ with=0020
+  =0sssss0sssss0ss
+ with=0021
+  =sssssssss0ss0ss
+ with=0022
+  =ssssssssssss0ss
+ with=0030
+  =sssssss0sssss0s
+ with=0031
+  =ssssssssss0ss0s
+ with=0032
+  =sssssssssssss0s
+ with=0040
+  =000sss000sss000
+ with=0041
+  =sssssssss000000
+ with=0042
+  =ssssssssssss000
+opened in another program
+ with 00
+  =000sss0sssss0ss
+ with 02
+  =000sssssssss0ss
+ with 12
+  =sssssssssssssss
+ with 20
+  =0sssss0sssss0ss
+ with 22
+  =ssssssssssss0ss
+ with 32
+  =sssssssssssss0s
+ with 40
+  =000sss000sss000
+ with 42
+  =ssssssssssss000
+the same with a file that is read-only
+ with 00
+  =055s55055s55055
+ with 20
+  =055s55055s55055
+ with 40
+  =055s55055s55055
+this program itself
+  =000000000000000
+modes that there are not
+FAILS= 52h
+  error=000C
+  59h=000C
+FAILS= 03h
+  error=000C
+  59h=000C
+= C2h, not for children
+while another has it open with 42
+FAILS= delete
+  error=0005
+  59h=0005
+FAILS= rename
+  error=0005
+  59h=0020
+FAILS= set the attributes
+  error=0005
+  59h=0020
+FAILS= create a new one
+  error=0050
+  59h=0050
+= 6C00h, in its place
+FAILS= create
+  error=0005
+  59h=0020
+while another has it open with 00
+FAILS= delete
+  error=0005
+  59h=0005
+FAILS= rename
+  error=0005
+  59h=0020
+FAILS= set the attributes
+  error=0005
+  59h=0020
+FAILS= create a new one
+  error=0050
+  59h=0050
+FAILS= 6C00h, in its place
+  error=0005
+  59h=0020
+= create
+FAILS=  then open with 42
+  error=0005
+  59h=0020
+=  with 00
+while nobody has it open
+= delete
+= rename
+= set the attributes
+FAILS= create a new one
+  error=0050
+  59h=0050
+= 6C00h, in its place
+= create
+FAILS=  then open with 42
+  error=0005
+  59h=0020
+=  with 00
+two handles of one file that was opened once
+FAILS= one is closed: open
+  error=0005
+  59h=0020
+= both are closed
+locks
+= bytes 10 to 19
+FAILS= byte 19, by the other handle
+  error=0021
+  59h=0021
+  class and action=0A02
+= byte 20, by the other
+FAILS= 10 to 19 again, by the same
+  error=0021
+  59h=0021
+= the other reads up to it
+FAILS= the other reads one of them
+  error=0005
+  59h=0021
+  class and action=0A02
+  its place=0005
+FAILS= the other writes one of them
+  error=0005
+  59h=0021
+= the same reads one of them
+FAILS= unlock a half
+  error=0021
+  59h=0021
+FAILS= unlock, by the other
+  error=0021
+  59h=0021
+= unlock
+FAILS= unlock again
+  error=0021
+  59h=0021
+= behind the end of the file
+FAILS= 5C02h
+  error=0001
+  59h=0001
+FAILS= of no file
+  error=0006
+  59h=0006
+= closed: the other can have it
+locked by another program
+FAILS= read one of them
+  error=0005
+  59h=0021
+= after its end

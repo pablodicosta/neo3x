@@ -22,11 +22,11 @@ import webserver  # noqa: E402
 
 # None may be called NOTHERE: several look for a program of that name, which has to be missing.
 PROGRAMS = ("start", "stacked", "apart", "memory", "results", "local", "heaps", "strings", "files", "settings", "modules", "layers", "exported", "folded", "turned", "tail", "resource", "large", "named", "handler", "tasks", "errors",
-            "small", "ports", "notdos", "reads", "dosbusy", "diskkind", "whatmode", "faults", "ending", "timers", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
+            "small", "ports", "notdos", "reads", "dosbusy", "diskkind", "shares", "whatmode", "faults", "ending", "timers", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
             "insides", "toolsize", "stacks", "notices", "catches", "leaves", "owners",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libbase", "libmid", "libtop", "libsick", "libexp", "libbad", "libmiss", "penwin")
-OTHER_PROGRAMS = ("user1", "user2", "taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "several", "damages", "unseen", "whole")
+OTHER_PROGRAMS = ("holder", "user1", "user2", "taskb", "selfload", "waits", "waitkey", "askdisp", "broken", "faulty", "misses", "several", "damages", "unseen", "whole")
 # In 386 Enhanced mode the files are expected/NAME.386.txt, where there is one: then the original answers in another way
 # than in Standard mode. A ? there is for what belongs to one PC or moment.
 ENHANCED, STANDARD = ".386", ("--standard",)

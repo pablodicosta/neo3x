@@ -818,6 +818,40 @@ Programs `drive` and `files`. The reference VM's DOS is FreeDOS.
   (0300h), 440Ah (0) and 4301h (= CX), 33h with an unknown AL (AL = FFh), the number of drives after 0Eh (5; neo3x: 26), and 1Bh, 1Ch, 37h,
   38h, 58h, 5D06h, 65h.
 
+### SHARE: files that are open twice
+
+Programs with OLE 2 want somebody who watches over files that are open twice, and some do not start without: a word processor says "You must exit Windows and load
+SHARE.EXE". Microsoft had two: SHARE.EXE, a program of MS-DOS, and VSHARE.386, a driver for Enhanced mode, which came with Windows for Workgroups and with programs.
+
+**In neo3x** what the driver does is part of DOS (`src/dos/sharing.cpp`): always there in Enhanced mode, never in Standard mode (decided by the user, 2027-01-01). What
+setup programs add changes nothing: a line with SHARE in C:\AUTOEXEC.BAT or C:\CONFIG.SYS, or `device=vshare.386` in SYSTEM.INI. C:\DOS\SHARE.EXE, which they look for,
+is a small program of neo3x's own that does nothing. So programs that want SHARE, and games that SHARE.EXE would stop, run on the same machine.
+
+Measured with the VSHARE.386 (14,933 bytes, 1994-01-11) that comes with an image editor of the time, with SHARE.EXE of MS-DOS 6.22, with both, and with none (program
+`shares`; `expected/shares.driver.txt` is from the first, `shares.386.txt` from the last). The driver starts Windows 3.1 only with SHARE.EXE or with one more line in
+CONFIG.SYS, such as FCBS=16,8; otherwise Windows stays at its logo. The version for Windows for Workgroups does not start in 3.1. With both it is as with the driver alone.
+
+With VSHARE.386, and in neo3x:
+
+- **Opening:** bits 4 to 6 of the mode say what nobody else may do: 1 anything, 2 write, 3 read, 4 nothing is denied. Two opens go together if
+  neither denies what the other wants, no matter whether they are of the same program. 0, as before DOS 3, goes together with 0; with the others it only keeps
+  writers away, but it does not go together with 3. 5 to 7 are error 0Ch.
+- **Refused:** error 5, and 59h says 20h, class 0Ah (locked), action 2 (try later). So it is for renaming a file that is open, creating it again and changing its
+  attributes, in whatever way it is open. Deleting it is error 5 too, but 59h says 5. Nobody is ever asked.
+- **Locks** (5Ch) belong to one open of the file. Another one that reads or writes a byte of them gets error 5 (59h: 21h), and its place stays. Setting
+  a lock over another one, also an own one, is error 21h. They are taken away only as they were set, or when the file is closed.
+- KERNEL does not keep the files of programs and libraries open: any mode works for them.
+- INT 2Fh 1000h says in Enhanced mode that SHARE is there, even without the driver.
+- The files of a CD are not watched over.
+
+What SHARE.EXE does differently, which neo3x does not have: 0 goes together only with 0, unless the file is read-only; deleting gives error 2; and the box "Sharing
+violation on drive C.", with Cancel and Retry, comes if a program does not say how it shares a file. A game that opens its own data twice, once in the old way, was tried on
+the original: it runs with the driver and with none. With SHARE.EXE it stops, and asks to be installed again, because its file "must have the READ ONLY attribute".
+
+A setup program tries whether locks work, but that is not enough for it: it also wants `device=vshare.386` in SYSTEM.INI, or else looks for SHARE in C:\CONFIG.SYS and
+C:\AUTOEXEC.BAT and for SHARE.EXE in the folders of PATH, which it then adds to C:\AUTOEXEC.BAT. Without the file it gives up. So a machine needs the dummy.
+The reference VM has no SHARE. FreeDOS, in Standard mode, takes modes that there are not (52h), which MS-DOS and neo3x refuse.
+
 ### Drives and their disks
 
 Programs `floppies` and `cds`, sessions `nodisk` and `diskbar`. The reference is the original on **MS-DOS** 7.1 with MSCDEX 2.25, both from a boot
@@ -1028,7 +1062,7 @@ retail KRNL386 together; neo3x needs the retail one.
 - Wine, `dlls/krnl386.exe16/error.c`: K327.
 - Our own measurements of 2026-12-29: `tools/w31probe.py run`, Windows 3.1
   (3.10.103) in Standard mode, QEMU 11.1.1.
-- Our own measurements of 2027-01-01: Enhanced mode, on MS-DOS 7.1 and 6.22.
+- Our own measurements of 2027-01-01: Enhanced mode, on MS-DOS 7.1 and 6.22; SHARE.EXE of MS-DOS 6.22 and VSHARE.386.
 - Ralf Brown, *Interrupt List*, INT 2Fh 16xxh: the functions of Windows and its virtual device drivers.
 - Wine, `dlls/krnl386.exe16/vxd.c` and `int2f.c` (LGPL-2.1-or-later): how Wine answers in the place of such drivers; read for facts, no code copied.
 - *(PR)* Microsoft, *Windows 3.1 Programmer's Reference* (1992), volumes 1 to 3; with the number of the volume. It and both books below

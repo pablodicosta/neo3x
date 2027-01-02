@@ -29,13 +29,30 @@ class Dos
     static constexpr unsigned StandardHandles = 5; // input, output, error, AUX, PRN
     static constexpr unsigned FirstHandles = 20;
 
+    enum Access : unsigned // the low bits of the mode for opening
+    {
+        OnlyRead = 0,
+        OnlyWrite = 1,
+        ReadAndWrite = 2,
+        AccessBits = 7,
+    };
     // Whether DOS has a function with this number in AH. What it does not have is no error there, only AL is 0 (program `notdos`).
     static constexpr bool HasFunction(unsigned number) { return number != 0x6b && number <= 0x6c; }
+    static constexpr unsigned SharingOf(unsigned mode) { return mode >> 4 & 7; }
+    static constexpr unsigned LastSharing = 4; // nothing is denied to others
     struct OpenFile
     {
         std::shared_ptr<DiskFile> file;
         std::string path;
         bool readable = true, writable = true, device = false, created = false, written = false, time_set = false;
+        unsigned access = ReadAndWrite, sharing = 0; // of the mode that it was opened with
+        struct Range
+        {
+            uint64_t from = 0, count = 0;
+        };
+        std::vector<Range> locks;
+        bool HasLock(uint64_t from, uint64_t count) const;
+        void SetMode(unsigned mode);
     };
 
     // What DOS keeps for each program, by its PSP.
@@ -74,7 +91,7 @@ class Dos
 
     // The same operations for KERNEL. Handles are those of the current program.
     DosError OpenPath(const std::string &full, unsigned mode, uint16_t &handle);
-    DosError CreatePath(const std::string &full, unsigned attributes, bool only_new, uint16_t &handle);
+    DosError CreatePath(const std::string &full, unsigned attributes, bool only_new, uint16_t &handle, unsigned mode = ReadAndWrite);
     DosError Close(uint16_t handle);
     DosError Read(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t &done);
     DosError Write(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t &done);
@@ -91,6 +108,8 @@ class Dos
 
     Guest &guest;
     Files files;
+    // In Enhanced mode: files that are open twice are watched over (sharing.cpp). Without that everybody may open everything.
+    bool has_share = false;
     // Asks the user, and says whether to try again. The error is NotReady or WriteProtected.
     std::function<bool(unsigned drive, DosError error)> on_disk_error = [](unsigned, DosError) { return false; };
     // Is told which file a program has written, made, removed or renamed.
@@ -108,6 +127,12 @@ class Dos
     DosError AddHandle(std::shared_ptr<OpenFile> file, uint16_t &handle);
     DosError FindNext();
     DosError ExtendedOpen(Registers &r);
+    // SHARE (sharing.cpp)
+    template <typename Check> bool AnyOpen(const std::string &full, Check check) const;
+    DosError CheckNotOpen(const std::string &full) const;
+    DosError CheckSharing(const std::string &full, unsigned mode) const;
+    DosError CheckLocks(const OpenFile &file, uint32_t count) const;
+    DosError LockFile(const Registers &r);
     DosError DeviceControl(Registers &r, bool &known);
     // As programs give it: 1 is A:, 0 the current one
     unsigned DriveOf(uint8_t number) const { return number ? number - 1u : current->place.drive; }

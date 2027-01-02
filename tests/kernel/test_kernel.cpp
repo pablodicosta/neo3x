@@ -689,6 +689,33 @@ void DrivesOfDos()
     EQUAL(std::distance(fs::directory_iterator(second.path), fs::directory_iterator()), 1);
 }
 
+// A file that somebody has for himself: another open gets an error, and the user is never asked. Without the driver of
+// Enhanced mode everybody may have it.
+void FilesOpenTwice()
+{
+    Folder folder;
+    Kernel kernel(folder.path);
+    std::string error;
+    CHECK(kernel.guest.Create(error));
+    Dos &dos = kernel.dos;
+    dos.AddProcess(1, nullptr);
+    dos.Select(1);
+    WriteFile(folder.path / "A.TXT", "text");
+    unsigned asked = 0;
+    dos.on_disk_error = [&](unsigned, DosError) {
+        ++asked;
+        return false;
+    };
+    uint16_t handle = 0, other = 0;
+    const auto open_again = [&] { return dos.OpenPath("C:\\A.TXT", 0, other); };
+    EQUAL(dos.OpenPath("C:\\A.TXT", 0x12, handle), NoError);
+    EQUAL(dos.WithDisk(open_again), NoError);
+    EQUAL(dos.Close(other), NoError);
+    dos.has_share = true;
+    EQUAL(dos.WithDisk(open_again), SharingViolation);
+    EQUAL(asked, 0u);
+}
+
 void Times()
 {
     for (const std::time_t seconds : {std::time_t(946684800), std::time_t(1767000000)})
@@ -742,6 +769,7 @@ const Test tests[] = {
     {"file_names", FileNames},
     {"files_of_the_host", FilesOfTheHost},
     {"drives", DrivesOfDos},
+    {"files open twice", FilesOpenTwice},
     {"writing_later", WritingLater},
     {"times", Times},
     {"time_from_ticks", TimeFromTicks},

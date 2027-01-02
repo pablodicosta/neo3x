@@ -129,6 +129,14 @@ DosError Dos::ChangeDirectory(const std::string &full)
     return NoError;
 }
 
+void Dos::OpenFile::SetMode(unsigned mode)
+{
+    access = mode & AccessBits;
+    sharing = SharingOf(mode);
+    readable = access != OnlyWrite;
+    writable = access != OnlyRead;
+}
+
 DosError Dos::AddHandle(std::shared_ptr<OpenFile> file, uint16_t &handle)
 {
     const auto free = std::find(current->handles.begin(), current->handles.end(), nullptr);
@@ -144,25 +152,31 @@ DosError Dos::OpenPath(const std::string &full, unsigned mode, uint16_t &handle)
     auto file = std::make_shared<OpenFile>();
     file->path = full;
     file->device = Files::IsDevice(full);
-    const unsigned access = mode & 7;
-    if (access > 2)
-        return AccessDenied;
-    file->readable = access != 1;
-    file->writable = access != 0;
+    const unsigned access = mode & AccessBits;
+    if (access > ReadAndWrite || SharingOf(mode) > LastSharing)
+        return BadAccess;
+    file->SetMode(mode);
     static constexpr Disk::Access ways[] = {Disk::Access::Read, Disk::Access::Write, Disk::Access::Both};
     if (file->device)
         file->file = Nothing(access == 0 ? O_RDONLY : access == 1 ? O_WRONLY : O_RDWR);
     else if (const DosError error = files.Open(full, ways[access], file->file))
         return error;
+    else if (const DosError violation = CheckSharing(full, mode))
+        return violation;
     return AddHandle(std::move(file), handle);
 }
 
-DosError Dos::CreatePath(const std::string &full, unsigned attributes, bool only_new, uint16_t &handle)
+// The mode: what function 6Ch says besides
+DosError Dos::CreatePath(const std::string &full, unsigned attributes, bool only_new, uint16_t &handle, unsigned mode)
 {
     if (Files::IsDevice(full))
-        return OpenPath(full, 2, handle);
+        return OpenPath(full, mode, handle);
+    if (!only_new) // in the place of one that may be open
+        if (const DosError error = CheckSharing(full, mode))
+            return error;
     auto file = std::make_shared<OpenFile>();
     file->path = full;
+    file->SetMode(mode);
     file->created = true;
     if (const DosError error = files.Create(full, attributes, only_new, file->file))
         return error;
@@ -212,6 +226,8 @@ DosError Dos::Read(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t &
         return BadHandle;
     if (!file->readable)
         return AccessDenied;
+    if (const DosError error = CheckLocks(*file, count))
+        return error;
     // Only what the file has needs room: programs ask for more than their block can hold (program `reads`).
     std::vector<uint8_t> bytes(count);
     const ssize_t found = count ? file->file->Read(bytes.data(), count) : 0;
@@ -236,6 +252,8 @@ DosError Dos::Write(uint16_t handle, uint32_t pointer, uint32_t count, uint32_t 
         return AccessDenied;
     if (file->file->IsProtected())
         return files.Protected(unsigned(file->path[0] - 'A'));
+    if (const DosError error = CheckLocks(*file, count))
+        return error;
     file->written = true;
     on_change(file->path);
     // Writing nothing ends the file here.
@@ -299,12 +317,12 @@ DosError Dos::ExtendedOpen(Registers &r)
         if (!if_missing)
             return FileNotFound;
         action = Created;
-        error = CreatePath(full, r.cx(), true, handle);
+        error = CreatePath(full, r.cx(), true, handle, r.bx() & 0xff);
     }
     else if (if_there == 2)
     {
         action = Replaced;
-        error = CreatePath(full, r.cx(), false, handle);
+        error = CreatePath(full, r.cx(), false, handle, r.bx() & 0xff);
     }
     else
         error = if_there == 1 ? OpenPath(full, r.bx(), handle) : FileExists;
@@ -799,6 +817,8 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x41:
         if (const DosError error = PathAt(r.ds, r.dx(), full))
             return error;
+        if (CheckNotOpen(full))
+            return AccessDenied;
         on_change(full);
         return files.Remove(full);
     case 0x42:
@@ -812,7 +832,10 @@ DosError Dos::Serve(Registers &r, bool &known)
         if (const DosError error = PathAt(r.ds, r.dx(), full))
             return error;
         if (low == 1)
-            return files.SetAttributes(full, r.cx());
+        {
+            const DosError error = CheckNotOpen(full);
+            return error ? error : files.SetAttributes(full, r.cx());
+        }
         unsigned attributes = 0;
         if (const DosError error = low ? BadFunction : files.Attributes(full, attributes))
             return error;
@@ -880,6 +903,8 @@ DosError Dos::Serve(Registers &r, bool &known)
             return error;
         if (const DosError error = PathAt(r.es, uint16_t(r.edi), to))
             return error;
+        if (const DosError error = CheckNotOpen(full))
+            return error;
         on_change(full);
         on_change(to);
         return files.Rename(full, to);
@@ -889,7 +914,11 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x59: // more about the last error: its class, what to do, where it was
     {
         // Its class, and what to do about it
-        const uint16_t kind = last_error == WriteProtected ? 0x0b07 : last_error == NotReady ? 0x0507 : 0x0803;
+        const uint16_t kind = last_error == WriteProtected                                      ? 0x0b07
+                              : last_error == NotReady                                          ? 0x0507
+                              : last_error == SharingViolation || last_error == LockViolation ? 0x0a02 // it is locked; try later
+                              : last_error == BadFunction                                       ? 0x0704
+                                                                                                : 0x0803;
         Registers::Low(r.eax, last_error);
         Registers::Low(r.ebx, last_error ? kind : uint16_t(0));
         Registers::Low(r.ecx, uint16_t(0x0200 | (r.cx() & 0xff)));
@@ -924,8 +953,8 @@ DosError Dos::Serve(Registers &r, bool &known)
         }
         return AccessDenied;
     }
-    case 0x5c: // locking a part of a file: there is nobody else
-        return File(r.bx()) ? NoError : BadHandle;
+    case 0x5c:
+        return LockFile(r);
     case 0x5f: // drives of a network, which there is not; known, but the same answer
         known = low == 2;
         return BadFunction;
@@ -965,7 +994,7 @@ DosError Dos::WithDisk(const std::function<DosError()> &work) const
 // As MS-DOS answers when the function for critical errors says "fail" (docs/KERNEL.md)
 DosError Dos::AfterFailure(uint8_t function, DosError error) const
 {
-    if (error == WriteProtected)
+    if (error == WriteProtected || error == SharingViolation || (error == LockViolation && function != 0x5c))
         return AccessDenied;
     if (error != NotReady)
         return error;

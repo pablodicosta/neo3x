@@ -260,6 +260,7 @@ bool Kernel::SetUp(std::string &error)
         return false;
     first_fpu = guest.cpu.fpu;
     dos.follows_ticks = !enhanced;
+    dos.has_share = enhanced;
     GlobalHeap::Block *prefix = heap.Allocate(psp::Size, GlobalHeap::ZeroInit, 0, true);
     if (!prefix)
         return false;

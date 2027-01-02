@@ -31,6 +31,7 @@ enum DosError : uint16_t
     AccessDenied = 5,
     BadHandle = 6,
     NotEnoughMemory = 8,
+    BadAccess = 12,
     BadDrive = 15,
     IsCurrentDirectory = 16,
     NotSameDrive = 17,
@@ -38,6 +39,8 @@ enum DosError : uint16_t
     // These two are for the user, who can change the disk: see Dos::Interrupt.
     WriteProtected = 19,
     NotReady = 21,
+    SharingViolation = 32, // someone else has the file open, and not in a way that goes together (sharing.cpp)
+    LockViolation = 33,
     FileExists = 80,
 };
 

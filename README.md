@@ -53,6 +53,9 @@ any colour, which suits most other programs better.
 
 Windows runs in 386 Enhanced mode, as it did on most PCs. `--standard` gives Standard mode, like `WIN /S`.
 
+`C:\AUTOEXEC.BAT` and `C:\CONFIG.SYS` are there because setup programs want to change them. neo3x starts no DOS, and only takes
+`PATH` and `SET` from the first one. Programs that ask for SHARE find it without any line: that is built in.
+
 Leave Windows with File, Exit Windows. Closing the window is like switching the
 PC off: what programs have not saved is lost.
 

@@ -48,6 +48,8 @@ class ProgramsOnNeo3x(unittest.TestCase):
             with self.subTest(program=name):
                 written, said = programs.run(self.machine(name), program, options=options)
                 lines = (programs.expected(name).splitlines(), written.splitlines()) if standard else programs.expected_enhanced(name, written)
+                if name == "shares" and not standard:  # as on the original with Microsoft's VSHARE.386
+                    lines = programs.expected(name, ".driver").splitlines(), written.splitlines()
                 difference = "\n".join(difflib.unified_diff(*lines, "original", "neo3x", n=2, lineterm=""))
                 self.assertFalse(difference, f"{difference}\n{said}")
                 self.assertTrue(said.startswith("exit code 0\n"), said)
@@ -347,6 +349,21 @@ class ProgramsOnNeo3x(unittest.TestCase):
                 else:
                     self.assertEqual(written, "")
                     self.assertIn(f"it needs the library {library}.{'EXE' if values else 'DLL'}, which is not in", said)
+
+    def test_share_needs_no_line_in_a_start_file(self):
+        """In Enhanced mode it is always there, in Standard mode never: the lines of setup programs change nothing."""
+        program = programs.assemble_one(self.folder / "share", "hasshare")
+        lines = (("AUTOEXEC.BAT", ""), ("AUTOEXEC.BAT", "@loadhigh C:\\DOS\\SHARE.EXE /l:500 /f:5100"), ("WINDOWS/SYSTEM.INI", "[386Enh]\ndevice=vshare.386"))
+        for number, (file, line) in enumerate(lines):
+            for options, there in (((), 1), (programs.STANDARD, 0)):
+                with self.subTest(line=line, options=options):
+                    machine = self.folder / f"machine-share-{number}-{there}"
+                    programs.make_machine(machine, program, [])
+                    with open(machine / "drive_c" / file, "a", newline="\r\n") as out:
+                        out.write(f"{line}\n")
+                    written, said = programs.run(machine, program, options=options)
+                    self.assertEqual(written, f"SHARE is there={there:04X}\n", said)
+                    self.assertEqual(said, "exit code 0\n")
 
     def test_folders_in_path_are_searched(self):
         """C:\\AUTOEXEC.BAT sets PATH, as setup programs change it, and other variables."""
