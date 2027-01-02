@@ -394,7 +394,10 @@ mouse movements, and Windows runs in another. So the window answers whatever Win
 - **The bar below Windows' screen** (`status_bar.cpp`) has a floppy and a CD with the names of the disks that are in. neo3x draws it itself, with the letters
   of SSERIFE.FON from the user's Windows, so it needs no toolkit until M16. For files it asks the desktop's portal
   (`org.freedesktop.portal.FileChooser`), which shows KDE's or GNOME's own dialog. The host's pointer is seen only over the bar.
-- When the window loses the focus, all keys that are down are released, so that Alt does not stay down after Alt+Tab.
+- When the window loses the focus, all keys that are down are released, so that none stays down for Windows.
+- **Shortcuts that the desktop has too**, such as Alt+Tab, Alt+F4 and Ctrl+Esc, are for Windows while the window has the focus (wanted by the user,
+  2027-01-02). It asks for the whole keyboard while Alt or Ctrl is down, and gives it back then: the keys for the volume and the Meta key stay the
+  desktop's. On Wayland that is the protocol keyboard-shortcuts-inhibit, which KWin grants in 0.2 ms; other desktops may ask the user first.
 - Its size can be changed: the picture keeps its shape, and is sharp when each pixel becomes a whole number of the monitor's.
 - **Closing it is like switching the PC off:** neo3x ends as soon as changed settings are written; what programs have not saved is lost.
   Ctrl-C in the terminal does the same. Exit Windows ends it in order.

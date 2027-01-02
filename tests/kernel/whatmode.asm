@@ -65,7 +65,23 @@ SEGMENT_AGAIN 1
     log '    carry', ax
 %endmacro
 
+%macro SWITCHING 2              ; what USER does for Alt+Tab, so that the windows of DOS programs wait
+    mov ax, %2
+    mov dx, 0x14
+    push ds
+    push es
+    call far [entry]
+    pop es
+    pop ds
+    pushf
+    log %1, ax
+    popf
+    sbb ax, ax
+    log '    carry', ax
+%endmacro
+
 SCREEN equ 0x0a
+SHELL equ 0x17
 
 start:
     kernel InitTask
@@ -163,6 +179,11 @@ start:
     ASK '168Bh, show a machine', 0x168b, 1
     ASK '4300h, extended memory', 0x4300
     ASK '4680h, Standard mode', 0x4680
+    DRIVER SHELL
+    jz near .no_shell
+    SWITCHING 'USER switches between programs', 1
+    SWITCHING 'and has done it', 0
+.no_shell:
     ; The last one, because after this the original fails when any driver is called.
     DRIVER SCREEN
     jz .no_screen

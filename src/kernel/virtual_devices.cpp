@@ -116,6 +116,7 @@ Answer ServeShell(Kernel &kernel, uint16_t function)
         TellShares = 1, // of the processor's time
         SetShares = 2,
         ShowThisMachine = 0x13, // USER asks for it before it shows a box for an error
+        IsSwitching = 0x14,     // USER says so for Alt+Tab, and when it is over: windows of DOS programs have to wait
     };
     if (function == TellShares)
     {
@@ -130,7 +131,7 @@ Answer ServeShell(Kernel &kernel, uint16_t function)
         Registers::Low(r.esi, uint16_t(least)); // in milliseconds
         return Answer::Done;
     }
-    return function == SetShares || function == ShowThisMachine ? Answer::Done : Answer::NotKnown;
+    return function == SetShares || function == ShowThisMachine || function == IsSwitching ? Answer::Done : Answer::NotKnown;
 }
 
 // The serial ports: neo3x has none.

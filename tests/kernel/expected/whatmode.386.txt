@@ -199,6 +199,10 @@ the swap file
     CX=2222
     DX=3333
     carry=FFFF
+USER switches between programs=0001
+    carry=0000
+and has done it=0000
+    carry=0000
 the driver for the screen, function 0
     EAX=0000030A
     ECX=33334444

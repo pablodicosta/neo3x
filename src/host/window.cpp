@@ -80,6 +80,7 @@ class MonitorWindow
         SDL_Rect room;
         if (!SDL_GetDisplayUsableBounds(0, &room) && room.w > 0 && room.h > 0)
             scale = std::min({1.0, double(room.w) / width, double(room.h) / height});
+        SDL_SetHint(SDL_HINT_ALLOW_ALT_TAB_WHILE_GRABBED, "0"); // Windows has it then (AskForShortcuts)
         window.reset(SDL_CreateWindow("neo3x", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, int(width * scale), int(height * scale),
                                       SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI));
         if (window)
@@ -167,12 +168,14 @@ class MonitorWindow
             return;
         }
         PutKey(key, pressed);
+        AskForShortcuts();
     }
     void ReleaseKeys()
     {
         for (size_t key = 0; key < down.size(); ++key)
             if (down[key])
                 PutKey(SDL_Scancode(key), false);
+        AskForShortcuts();
     }
     void PointerMoved(int x, int y)
     {
@@ -266,6 +269,14 @@ class MonitorWindow
         const SDL_Rect place = {x, y, canvas.Width(), canvas.Height()};
         SDL_RenderCopy(renderer.get(), drawn.get(), nullptr, &place);
     }
+    // Windows has shortcuts that the desktop has too, such as Alt+Tab and Ctrl+Esc. While Alt or Ctrl is down, all keys are
+    // for Windows. Not always: then the keys for the volume, and those of the desktop's own menu, would do nothing.
+    void AskForShortcuts()
+    {
+        const bool wanted = down[SDL_SCANCODE_LALT] || down[SDL_SCANCODE_RALT] || down[SDL_SCANCODE_LCTRL] || down[SDL_SCANCODE_RCTRL];
+        if (wanted != std::exchange(has_shortcuts, wanted))
+            SDL_SetWindowKeyboardGrab(window.get(), wanted ? SDL_TRUE : SDL_FALSE);
+    }
     void PutKey(SDL_Scancode key, bool pressed)
     {
         const uint16_t code = ScanCode(key);
@@ -288,7 +299,7 @@ class MonitorWindow
     std::array<bool, SDL_NUM_SCANCODES> down = {};
     uint16_t buttons = 0, for_bar = 0; // that are down, for Windows and for the bar
     StatusBar bar;
-    bool bar_changed = true, was_over_bar = false;
+    bool bar_changed = true, was_over_bar = false, has_shortcuts = false;
     const std::shared_ptr<Choice> choice = std::make_shared<Choice>();
     uint32_t chosen_event = 0;
 };

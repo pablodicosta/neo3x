@@ -1007,7 +1007,7 @@ they are known. neo3x gives the address of each, with its version as function 0,
 
 - **VTD**, the clock: 0100h in ticks of the PC's clock chip, 0101h and 0102h in milliseconds.
 - **PAGEFILE**, the swap file: 1 names the one of SYSTEM.INI, but with no size, since Linux does the swapping; 3 says how large it is now: 0.
-- **SHELL**: 13h, which USER calls before each box for an error, so that Windows comes in front of a DOS program; 1, how the time is shared.
+- **SHELL**: 13h, which USER calls before each box for an error, so that Windows comes in front of a DOS program; 14h, with AX = 1 and then 0, while it switches with Alt+Tab; 1, how the time is shared.
 - **VCD**, the serial ports: 1 says which there are: none. Control Panel's "386 Enhanced" first says "Unable to initialize ports" then, as
   on the original on a PC without ports, and opens with an empty list. Its "Virtual Memory" wants to read the hard disk itself (INT 13h, 25h and
   21h in real mode). neo3x refuses that and the terminal says so, because drive C: is a folder; the window then explains that there can be no

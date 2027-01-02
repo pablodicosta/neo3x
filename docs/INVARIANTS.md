@@ -153,6 +153,7 @@ Programs are in `tests/kernel`, as for M3 and M4. Tests without a file name are 
 | KERNEL's functions leave in CX, DX and ES what the original leaves there | program `results` |
 | Resources that come with the module get to the function from SetResourceHandler at their first use, once | program `handler` |
 | Keys arrive as a PC's scan codes by their place on the keyboard; those that are down are released when the window loses the focus | `keys`, `focus` |
+| While Alt or Ctrl is down the desktop's shortcuts are for Windows, such as Alt+Tab; at all other times the desktop has them | `shortcuts` |
 | The mouse arrives as places on the screen, never outside it, and buttons | `mouse` |
 | Closing the window ends neo3x whatever Windows does, as soon as changed settings are written (M6); without a display neo3x says why it cannot open a window | `closing`, `no_display` |
 | DISPLAY's functions are neo3x's own, and its resources those of the file that `display.drv=` names; none without that file | `tests/kernel/test_kernel.py` |

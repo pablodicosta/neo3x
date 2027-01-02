@@ -233,6 +233,50 @@ void WhatIsDroppedIsInTheDrive()
 }
 
 // Another window gets the key's release then: Windows must not think that Alt is still down.
+// The window asks the desktop for its shortcuts while Alt or Ctrl is down, and only then.
+bool BecomesAskedForShortcuts(bool wanted)
+{
+    const auto asks = [] {
+        for (uint32_t id = 1; id < 100; ++id) // each window of this process has another one
+            if (SDL_Window *const window = SDL_GetWindowFromID(id))
+                return (SDL_GetWindowFlags(window) & SDL_WINDOW_KEYBOARD_GRABBED) != 0;
+        return false;
+    };
+    for (int i = 0; i < 400 && asks() != wanted; ++i) // it does so after Windows has the key
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    return asks() == wanted;
+}
+
+void ShortcutsAreForWindows()
+{
+    Session session;
+    CHECK(session.Run([&] {
+        const auto press = [&](SDL_Scancode key, bool down) {
+            Press(key, down);
+            return session.Next().code;
+        };
+        press(SDL_SCANCODE_A, true);
+        press(SDL_SCANCODE_A, false);
+        CHECK(BecomesAskedForShortcuts(false));
+        press(SDL_SCANCODE_LALT, true);
+        CHECK(BecomesAskedForShortcuts(true));
+        EQUAL(press(SDL_SCANCODE_TAB, true), 0x0f);
+        press(SDL_SCANCODE_TAB, false);
+        press(SDL_SCANCODE_RCTRL, true);
+        press(SDL_SCANCODE_LALT, false);
+        CHECK(BecomesAskedForShortcuts(true)); // Ctrl is still down
+        press(SDL_SCANCODE_RCTRL, false);
+        CHECK(BecomesAskedForShortcuts(false));
+        press(SDL_SCANCODE_LCTRL, true);
+        CHECK(BecomesAskedForShortcuts(true));
+        SDL_Event event = {};
+        event.type = SDL_WINDOWEVENT;
+        event.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
+        SDL_PushEvent(&event);
+        CHECK(BecomesAskedForShortcuts(false));
+    }));
+}
+
 void KeysAreReleasedWhenTheWindowLosesTheFocus()
 {
     Session session;
@@ -384,6 +428,7 @@ const Test tests[] = {
     {"drop_ends", TheEndOfADropHasNoFile},
     {"dropped", WhatIsDroppedIsInTheDrive},
     {"focus", KeysAreReleasedWhenTheWindowLosesTheFocus},
+    {"shortcuts", ShortcutsAreForWindows},
     {"mouse", TheMouseArrivesAsPlacesAndButtons},
     {"trail", ATrailFollowsThePointerAndGoesWhenItRests},
     {"gamepad", AGamepadIsTheJoystick},
