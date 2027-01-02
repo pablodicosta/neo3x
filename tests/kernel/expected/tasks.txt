@@ -22,6 +22,7 @@ PSP 5Ch=02000300
 PSP 80h=0C207265706F72742074
 PSP 32h=0014
 environment=PATH=C:\WINDOWS
+environment limit=0000FFFF
 WaitEvent=0000
 GetNumTasks=0002
 parent is a task=0001
@@ -189,6 +190,7 @@ PSP 5Ch=02000700
 PSP 80h=0272710057494E444F57
 PSP 32h=0014
 environment=OWN=1
+environment limit=0000001F
 WaitEvent=0000
 GetNumTasks=0002
 parent is a task=0001

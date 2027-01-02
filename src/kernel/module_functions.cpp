@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -162,15 +163,19 @@ uint32_t LoadModule(Kernel &kernel, uint32_t name, uint32_t parameters)
             tail[i] = *at;
     const uint8_t *show = kernel.guest.At(Load32(block + 6), 4);
     const uint16_t show_command = show ? Load16(show + 2) : uint16_t(1);
-    // An environment of its own is copied.
+    // An environment of its own is copied, as far as it has variables: each ends with a zero, and the last one with two.
     uint16_t environment = 0;
     if (const GlobalHeap::Block *given = Load16(block) ? kernel.heap.Find(Load16(block)) : nullptr)
     {
         const uint16_t from = given->selector;
-        if (GlobalHeap::Block *copy = kernel.heap.Allocate(given->size, 0, kernel.CurrentPsp(), true))
+        const uint8_t *const first = kernel.heap.Data(*given);
+        constexpr uint8_t End[] = {0, 0};
+        const auto length = uint32_t(std::search(first, first + given->size, std::begin(End), std::end(End)) - first);
+        const uint32_t size = std::min(length + uint32_t(std::size(End)), given->size);
+        if (GlobalHeap::Block *copy = kernel.heap.Allocate(size, 0, kernel.CurrentPsp(), true))
         {
             const GlobalHeap::Block *source = kernel.heap.Find(from);
-            std::memcpy(kernel.heap.Data(*copy), kernel.heap.Data(*source), std::min(source->size, copy->size));
+            std::memcpy(kernel.heap.Data(*copy), kernel.heap.Data(*source), std::min(source->size, size));
             environment = copy->selector;
         }
     }

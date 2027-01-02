@@ -104,6 +104,10 @@ start:
     cmp dword [es:di], 'wind'
     jne .skip
     logs "environment", es, di
+    push es
+    kernel GetSelectorLimit, es ; programs read more than it has: a setup program 512 bytes from each variable on
+    pop es
+    logd "environment limit", dx, ax
 .skip:
     xor al, al
     mov cx, 0xffff

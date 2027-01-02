@@ -373,7 +373,14 @@ void Kernel::ServeDos(Registers &r, bool tell)
     const uint32_t name_at = FarPointer(r.ds, ax >> 8 == 0x6c ? uint16_t(r.esi) : r.dx());
     const Place place = dos.current->place;
     if (!dos.Interrupt(r))
-        ReportMissingFunction("INT 21h (DOS) function " + Hex(ax));
+    {
+        // Programs ask so for what others add to DOS, such as a network.
+        const std::string function = "INT 21h (DOS) function " + Hex(ax);
+        if (Dos::HasFunction(ax >> 8))
+            ReportMissingFunction(function);
+        else
+            ReportMissingFunction(function, "MS-DOS has no such one either, so the program got the same answer as there: nothing is there (AL = 0)");
+    }
     MirrorPlace();
     if (!tell || r.eflags & Registers::Carry || !guest.ReadString(name_at, changed))
         return;

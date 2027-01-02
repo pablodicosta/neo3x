@@ -480,6 +480,8 @@ has what one needs to know to read them, and what the books have otherwise or no
   length, at 80h, is 0, BX is 80h. Otherwise the first 0Dh becomes a 0, wherever it is, also behind another 0; the length is not used for that (program `tail`).
 - The PSP begins with `CD 20`. 32h holds 14h (the number of file handles), 5Ch the words 2 and how to show the
   window, 6Ch `00 20 20 20`. The first handle a program gets is 5.
+- The environment's selector has the limit FFFFh, and a setup program reads 512 bytes from each variable on. One that a program gives with LoadModule is
+  copied up to its two zeros, and has only this size (program `tasks`).
 - The environment has the strings, then the word 1, then the program's path. For the shell that path is
   KRNL386's.
 - GetVersion gives 0A03h, GetWinFlags 0419h. `__0040H` is at 400h with the limit FFFFh.
@@ -757,6 +759,11 @@ in the table larger first (program `selves`).
 
 - INT 21h 60h (the full path) does not work: always error 2, and nothing is written. So it is in Enhanced mode, and in Standard mode on FreeDOS;
   there it works on MS-DOS 7.1.
+- INT 21h 1Bh and 1Ch tell how a disk is divided, as 36h does, and the address of a byte for its kind (program `diskkind`). They leave the carry flag
+  alone.
+- PATH is searched too, after Windows' folders and the program's own, for libraries and by OpenFile. neo3x reads the lines with PATH and SET in
+  C:\AUTOEXEC.BAT (`src/kernel/environment.cpp`): setup programs add their folders there. All else in that file is for DOS, which does not start in neo3x, and has no
+  effect, SHARE included (decided by the user, 2027-01-01).
 - INT 21h 34h gives the address of a byte that says whether DOS is at work, for functions that interrupt a program (program `dosbusy`). In neo3x
   it is always 0. The function leaves the carry flag alone.
 - Reading needs room only for what the file has. Programs ask for 8 KB with a block that just fits a small file (program `reads`).
@@ -869,6 +876,13 @@ Every function that gets a far pointer loads the segment it points into if that 
 is behind its end. Functions that only get a handle (GlobalHandle, GlobalSize) do not. USER's RegisterClass
 gives KERNEL such pointers into the resources and code of the program. GlobalHandle of a block that was thrown out gives in AX
 what it was called with, of one in memory its handle.
+
+### Libraries of programs for Windows 2
+
+A program or library for Windows before 3.0 (the version in its header) gets a library as NAME.EXE, also if there is a NAME.DLL, and never as
+NAME.DLL. Newer ones get only NAME.DLL. The original also warns the user of such a program, and once more for each of its libraries
+("Application Compatibility Warning", a dialog box in KRNL386's resources); neo3x does not. Many of them write into their own code, which is a
+fault in protected mode, on the original too.
 
 ### The usage count of a library that goes
 

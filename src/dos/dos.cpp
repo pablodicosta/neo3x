@@ -504,6 +504,27 @@ DosError Dos::FreeSpace(Registers &r, unsigned drive) const
     return NoError;
 }
 
+// How it is divided, as FreeSpace tells it, and a byte for its kind: F8h for a hard disk
+DosError Dos::TellKindOfDisk(Registers &r, unsigned drive)
+{
+    Registers told = r;
+    DiskShape shape;
+    if (const DosError error = FreeSpace(told, drive))
+        return error;
+    if (told.ax() == 0xffff || ShapeOf(drive, shape) || !OwnSegment())
+    {
+        r.eax |= 0xff;
+        return NoError;
+    }
+    guest.memory.At(OwnPlace)[KindOfDisk] = shape.medium;
+    Registers::Low(r.eax, uint16_t((r.ax() & 0xff00) | told.ax()));
+    Registers::Low(r.ecx, told.cx());
+    Registers::Low(r.edx, told.dx());
+    r.ds = OwnSegment();
+    Registers::Low(r.ebx, KindOfDisk);
+    return NoError;
+}
+
 // Finds a file by a file control block, as programs for DOS 1 did. Only the
 // disk's label is still asked for in this way.
 DosError Dos::FindByBlock(Registers &r, bool &known)
@@ -672,6 +693,10 @@ DosError Dos::Serve(Registers &r, bool &known)
     case 0x19:
         set_low(current->place.drive);
         return NoError;
+    case 0x1b:
+        return TellKindOfDisk(r, DriveOf(0));
+    case 0x1c:
+        return TellKindOfDisk(r, DriveOf(uint8_t(r.edx)));
     case 0x1a:
         current->transfer_area = FarPointer(r.ds, r.dx());
         return NoError;
@@ -961,13 +986,12 @@ DosError Dos::AfterFailure(uint8_t function, DosError error) const
 
 bool Dos::Interrupt(Registers &r)
 {
-    constexpr uint8_t NoFunction = 0x6b, LastFunction = 0x6c, LongNames = 0x71;
+    constexpr uint8_t LongNames = 0x71;
     bool known = true;
     const auto function = uint8_t(r.eax >> 8);
-    if (function == NoFunction || function > LastFunction)
+    if (!HasFunction(function))
     {
-        // What DOS does not have itself is no error, only AL is 0 (program `notdos`). Of the functions
-        // for long names, which came with Windows 95, programs ask whether they are there.
+        // Of the functions for long names, which came with Windows 95, programs ask whether they are there.
         Registers::Low(r.eax, uint16_t(r.ax() & 0xff00));
         if (function == LongNames)
             r.eflags |= Registers::Carry;
@@ -975,7 +999,7 @@ bool Dos::Interrupt(Registers &r)
     }
     const DosError failure = WithDisk([&] { return Serve(r, known); });
     DosError error = AfterFailure(function, failure);
-    if (failure == NotReady && (function == 0x11 || function == 0x32 || function == 0x36))
+    if (failure == NotReady && (function == 0x11 || function == 0x1b || function == 0x1c || function == 0x32 || function == 0x36))
     {
         // These have no error, only an answer that says it.
         Registers::Low(r.eax, function == 0x36 ? uint16_t(0xffff) : uint16_t(r.ax() | 0xff));
@@ -984,7 +1008,7 @@ bool Dos::Interrupt(Registers &r)
     }
     // FileExists from opening is an error that a program sees as such; making
     // a directory or another name for a file gives "access denied" instead.
-    const bool leaves_flags = function == 0x34; // it has no errors
+    const bool leaves_flags = function == 0x1b || function == 0x1c || function == 0x34; // these have no errors
     if (error || !leaves_flags)
         r.eflags = error ? r.eflags | Registers::Carry : r.eflags & ~Registers::Carry;
     if (error)

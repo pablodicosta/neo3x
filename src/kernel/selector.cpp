@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include "cpu/ldt.h"
+#include "cpu/memory.h"
 #include "kernel/exports.h"
 #include "kernel/global_heap.h"
 #include "kernel/kernel.h"
@@ -98,13 +99,18 @@ uint32_t GetSelectorBase(Kernel &kernel, uint16_t selector)
     return segment ? segment->base : 0;
 }
 
+// The selector keeps its limit, as when a program goes through a large block with one. What would be behind
+// the guest's memory then is no part of it here.
 uint16_t SetSelectorBase(Kernel &kernel, uint16_t selector, uint32_t base)
 {
+    constexpr uint32_t Page = 0x1000, LargestInBytes = 0xfffff;
     const Segment *found = kernel.guest.ldt.Find(selector | 4);
     if (!found)
         return 0;
     Segment segment = *found;
     segment.base = base;
+    if (const uint32_t room = base < GuestMemory::Size ? GuestMemory::Size - base : 0; room && !segment.expand_down && segment.limit >= room)
+        segment.limit = (room - 1 > LargestInBytes ? room & ~(Page - 1) : room) - 1;
     return Change(kernel, selector, segment) ? selector : uint16_t(0);
 }
 

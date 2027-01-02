@@ -330,3 +330,8 @@ tests; the VM tests are for Enhanced mode, the usual one (decided by the user, 2
 | In Enhanced mode GlobalCompact(-1) throws out code too, also that of its caller, which comes back when it is needed | program `mem386` |
 | A program can ask whether DOS is at work, also from a timer's function | program `dosbusy` |
 | TOOLHELP refuses a structure without its right size, and only MemManInfo takes any | program `toolsize` |
+| Programs for Windows 2 find their libraries, which end in .EXE, and newer ones only those that end in .DLL | `tests/kernel/test_kernel.py` |
+| A program can read beyond the end of the environment, as setup programs do | programs `start`, `tasks` |
+| PATH and the variables of C:\AUTOEXEC.BAT are those of Windows' programs, and the folders in PATH are searched; nothing else in that file has an effect | `tests/kernel/test_kernel.py` |
+| A program can ask how a disk is divided and which kind it is | program `diskkind` |
+| A selector may be moved so far that its end is behind all memory | program `strings` |

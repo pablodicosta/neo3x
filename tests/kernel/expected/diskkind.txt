@@ -1,0 +1,24 @@
+1Bh, this drive
+ carry=FFFF
+ AL is FFh=0000
+ sectors in a cluster less those of 36h=0000
+ bytes in a sector less=0000
+ clusters less=0000
+ which kind=00F8
+1Ch, 0
+ carry=FFFF
+ AL is FFh=0000
+ sectors in a cluster less those of 36h=0000
+ bytes in a sector less=0000
+ clusters less=0000
+ which kind=00F8
+1Ch, drive C:
+ carry=FFFF
+ AL is FFh=0000
+ sectors in a cluster less those of 36h=0000
+ bytes in a sector less=0000
+ clusters less=0000
+ which kind=00F8
+1Ch, drive Q:
+ carry=FFFF
+ AL is FFh=0001

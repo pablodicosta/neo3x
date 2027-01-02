@@ -10,6 +10,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <vector>
 #include "cpu/bytes.h"
 #include "cpu/guest.h"
 #include "cpu/instruction.h"
@@ -237,9 +238,9 @@ bool Kernel::AddKernelModule(std::string &error)
     return true;
 }
 
-uint16_t Kernel::AddEnvironment(std::initializer_list<std::string> variables, const std::string &program)
+uint16_t Kernel::AddEnvironment(const std::vector<std::string> &variables, const std::string &program)
 {
-    std::string text;
+    std::string text, ignored;
     for (const std::string &variable : variables)
         text += variable + '\0';
     text += '\0';
@@ -248,7 +249,9 @@ uint16_t Kernel::AddEnvironment(std::initializer_list<std::string> variables, co
     if (!block)
         return 0;
     std::memcpy(heap.Data(*block), text.data(), text.size());
-    return block->selector;
+    // Its selector reaches as far as that of a segment of DOS. A setup program reads 512 bytes from each variable on.
+    const Segment *const own = guest.ldt.Find(block->selector);
+    return own && guest.ldt.Set(Ldt::Slot(block->selector), {own->base, 0xffff}, ignored) ? block->selector : uint16_t(0);
 }
 
 bool Kernel::SetUp(std::string &error)
@@ -261,9 +264,7 @@ bool Kernel::SetUp(std::string &error)
     if (!prefix)
         return false;
     kernel_psp = prefix->owner = prefix->selector;
-    environment = AddEnvironment({std::string("PATH=") + WindowsDirectory, std::string("TEMP=") + WindowsDirectory + "\\TEMP",
-                                  std::string("windir=") + WindowsDirectory},
-                                 KernelPath);
+    environment = AddEnvironment(DosVariables(), KernelPath);
     uint8_t *const own = heap.Data(*heap.Find(kernel_psp));
     Store16(own, 0x20cd); // INT 20h
     Store16(own + psp::Environment, environment);

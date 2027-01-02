@@ -22,7 +22,7 @@ import webserver  # noqa: E402
 
 # None may be called NOTHERE: several look for a program of that name, which has to be missing.
 PROGRAMS = ("start", "stacked", "apart", "memory", "results", "local", "heaps", "strings", "files", "settings", "modules", "layers", "exported", "folded", "turned", "tail", "resource", "large", "named", "handler", "tasks", "errors",
-            "small", "ports", "notdos", "reads", "dosbusy", "whatmode", "faults", "ending", "timers", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
+            "small", "ports", "notdos", "reads", "dosbusy", "diskkind", "whatmode", "faults", "ending", "timers", "keys", "input", "boot", "devices", "exceptn", "dpmi", "selves", "lookups", "blocks",
             "insides", "toolsize", "stacks", "notices", "catches", "leaves", "owners",
             "colors", "blits", "lines", "letters", "dibs", "drive", "boxes", "ignore")
 LIBRARIES = ("libone", "libtwo", "libbase", "libmid", "libtop", "libsick", "libexp", "libbad", "libmiss", "penwin")
@@ -32,7 +32,7 @@ OTHER_PROGRAMS = ("user1", "user2", "taskb", "selfload", "waits", "waitkey", "as
 ENHANCED, STANDARD = ".386", ("--standard",)
 ONLY_ENHANCED = ("host386", "mem386")
 # In this mode the original runs on MS-DOS 6.22, which the lines with these numbers show; it is no matter of the mode.
-ON_MS_DOS = {"start": {37: "program path=C:\\WINDOWS\\system\\KRNL386.EXE"},
+ON_MS_DOS = {"start": {38: "program path=C:\\WINDOWS\\system\\KRNL386.EXE"},
              "files": {28: "information=0002", 145: "DeletePathname=0002", 180: "set the same code page error=0001"},
              "notdos": {4: "    carry=0000", 8: "    carry=0000"},  # where MS-DOS 7.1 is as FreeDOS
              "tasks": {24: "environment=PROMPT=$P$G"}}

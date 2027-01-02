@@ -33,6 +33,7 @@ PSP 6Ch=00202020
 environment offset=0000
 environment less PSP 2Ch=0000
 environment=windir=C:\WINDOWS
+environment limit=0000FFFF
 strings after it=0001
 program path=C:\WINDOWS\SYSTEM\KRNL386.EXE
 GetVersion=0A03

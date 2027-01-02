@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -699,6 +700,8 @@ std::vector<std::string> Kernel::SearchFolders() const
         if (std::find(folders.begin(), folders.end(), own) == folders.end())
             folders.push_back(own);
     }
+    std::copy_if(path_folders.begin(), path_folders.end(), std::back_inserter(folders),
+                 [&](const std::string &one) { return std::find(folders.begin(), folders.end(), one) == folders.end(); });
     return folders;
 }
 
@@ -722,6 +725,9 @@ uint16_t Kernel::AddWithImports(const std::string &path, Module *&module, std::v
         return error;
     const Reader file(module->file);
     const size_t header = file.Header();
+    // Programs for Windows 2 have libraries that are called so, and get no others (docs/KERNEL.md).
+    constexpr uint16_t Windows3 = 0x0300;
+    const std::string extension = file.Word(header + table::ExpectedVersion) < Windows3 ? ".EXE" : ".DLL";
     std::string why; // the first reason
     const auto fails = [&](const std::string &reason) {
         if (why.empty())
@@ -735,12 +741,12 @@ uint16_t Kernel::AddWithImports(const std::string &path, Module *&module, std::v
         if (!imported)
         {
             DosError not_found;
-            const std::string library = SearchFile(name + ".DLL", not_found);
+            const std::string library = SearchFile(name + extension, not_found);
             if (not_found)
             {
-                fails(WhyLibraryMissing(name));
-                missing.emplace_back(name, path);
-                ShowMissingFile(name + ".DLL");
+                fails(WhyLibraryMissing(name + extension));
+                missing.emplace_back(name + extension, path);
+                ShowMissingFile(name + extension);
                 continue;
             }
             const size_t before = added.size();

@@ -63,6 +63,10 @@ report:
     mov ax, [es:0x2c]
     mov es, ax
     logs "environment", es, 0
+    push es
+    kernel GetSelectorLimit, es
+    pop es
+    logd "environment limit", dx, ax
     kernel WaitEvent, 0
     log "WaitEvent", ax
     kernel GetNumTasks

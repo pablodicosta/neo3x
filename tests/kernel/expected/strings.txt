@@ -112,4 +112,6 @@ GetFreeSpace over 64 KB=0001
 LongPtrAdd of no pointer=00000000
 LongPtrAdd=00000004
 base after it=00011240
+LongPtrAdd near the end=00000000
+base after it=03F90000
 end

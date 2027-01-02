@@ -106,14 +106,14 @@ Task *Kernel::StartShell(const std::string &program, std::string &error)
         error = cannot + "it is a library, which only programs can use";
         return nullptr;
     }
-    bool started = false;
-    CallSafely([&] { started = Start(to_start); });
     current = nullptr;
     heap.Free(*heap.Find(first_task->handle));
     first_task.reset();
-    Task *first = started ? AddTask(*module, InstanceOf(*module), enhanced ? ShellCommandLineEnhanced : ShellCommandLine, 1, 0) : nullptr;
-    if (!first)
-        error = cannot + (started ? "there is not enough memory" : load_failure);
+    Task *const first = AddTask(*module, InstanceOf(*module), enhanced ? ShellCommandLineEnhanced : ShellCommandLine, 1, 0);
+    if (first)
+        first->to_start = std::move(to_start); // they may start other programs, and wait for them
+    else
+        error = cannot + "there is not enough memory";
     return first;
 }
 

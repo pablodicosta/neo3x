@@ -326,6 +326,42 @@ class ProgramsOnNeo3x(unittest.TestCase):
         self.assertIn("it needs USER, a part of Windows that was not started, because of --kernel-only",
                       self.why_not_started(machine, "DRAWS.EXE"))
 
+    def test_libraries_of_programs_for_windows_2(self):
+        """Their files end in .EXE, and no others are found. Programs for Windows 3 find only those that end in .DLL.
+        Measured on the original, which first warns the user of a program for Windows 2."""
+        def make(name, source, extension="EXE", **values):
+            options = [f"-D{key}={value}" if value else f"-D{key}" for key, value in values.items()]
+            return programs.assemble_one(self.folder / "old", source, extension, module=name, options=options)
+        libraries = [make("LIBOLD", "libexe"), make("LIBNEW", "libexe", "DLL"),
+                     make("LIBBOTH", "libexe", SAYS="0xeeee"), make("LIBBOTH", "libexe", "DLL", SAYS="0xdddd")]
+        old = {"FOR_WINDOWS_2": ""}
+        for library, values, answer in (("LIBOLD", old, "1111"), ("LIBBOTH", old, "EEEE"), ("LIBNEW", old, None),
+                                        ("LIBNEW", {}, "1111"), ("LIBBOTH", {}, "DDDD"), ("LIBOLD", {}, None)):
+            with self.subTest(library=library, windows=2 if values else 3):
+                program = make("USER2" if values else "USER3", "useexe", LIBRARY_NAME=f"'{library}'", **values)
+                machine = self.folder / f"machine-{library}-{len(values)}"
+                programs.make_machine(machine, program, libraries)
+                written, said = programs.run(machine, program)
+                if answer:
+                    self.assertIn(f"its library says={answer}", written, said)
+                else:
+                    self.assertEqual(written, "")
+                    self.assertIn(f"it needs the library {library}.{'EXE' if values else 'DLL'}, which is not in", said)
+
+    def test_folders_in_path_are_searched(self):
+        """C:\\AUTOEXEC.BAT sets PATH, as setup programs change it, and other variables."""
+        library = programs.assemble_one(self.folder / "path", "libexe", "DLL", module="LIBFAR")
+        program = programs.assemble_one(self.folder / "path", "useexe", module="USEFAR", options=["-DLIBRARY_NAME='LIBFAR'"])
+        for lines, found in ((["@ECHO OFF", "set Extra=c:\\extra", "  PATH=%PATH%;%EXTRA%\\", "WIN"], True), (["REM PATH C:\\EXTRA"], False)):
+            with self.subTest(lines=lines):
+                machine = self.folder / f"machine-path-{found}"
+                programs.make_machine(machine, program, [])
+                (machine / "drive_c/EXTRA").mkdir()
+                shutil.copy(library, machine / "drive_c/EXTRA")
+                (machine / "drive_c/AUTOEXEC.BAT").write_text("\n".join(lines) + "\n", newline="\r\n")
+                written, said = programs.run(machine, program)
+                self.assertEqual("its library says=1111" in written, found, said)
+
     def test_all_libraries_that_are_missing_are_listed(self):
         """Each once, with the first file that needs it. (The boxes: program boxes.)"""
         self.assertIn("it needs the library FIRST.DLL, which is not in C:\\WINDOWS or C:\\WINDOWS\\SYSTEM\n"

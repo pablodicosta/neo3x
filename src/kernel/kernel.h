@@ -195,7 +195,7 @@ class Kernel
     std::string Callers() const;
     // The running program, and the place in guest.cpu.registers
     std::string CallerPlace() const;
-    void ReportMissingFunction(const std::string &function) const;
+    void ReportMissingFunction(const std::string &function, const std::string &outcome = "the program got an error back") const;
     // Where another module called into this one, and which function
     struct OutsideCall
     {
@@ -419,7 +419,10 @@ class Kernel
     void TellUserOfFirstTask();
     void TellUserIdle();
     void ExitThroughUser();
-    uint16_t AddEnvironment(std::initializer_list<std::string> variables, const std::string &program);
+    uint16_t AddEnvironment(const std::vector<std::string> &variables, const std::string &program);
+    // "PATH=C:\\WINDOWS" and so on, with what C:\\AUTOEXEC.BAT sets (environment.cpp)
+    std::vector<std::string> DosVariables();
+    std::vector<std::string> path_folders; // of PATH
     bool Fault(const Event &event);
     bool FaultUncaught(const Event &event); // that nobody of `catchers` wanted
     void InterruptUncaught(unsigned number);
@@ -451,8 +454,8 @@ class Kernel
     std::string EveryTaskWaits() const;
     std::string TextOf(const CallLog::Record &call) const;
     std::string WhyNotFound(std::string_view name, DosError error) const;
-    std::string WhyLibraryMissing(const std::string &name) const;
-    using MissingLibraries = std::vector<std::pair<std::string, std::string>>; // name, the file that needs it
+    std::string WhyLibraryMissing(const std::string &file) const;
+    using MissingLibraries = std::vector<std::pair<std::string, std::string>>; // its file, and the one that needs it
     std::string ListMissing(const MissingLibraries &libraries) const;
     std::string SearchedFolders() const;
     // Keep the reason; return the error, or false.

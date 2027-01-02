@@ -272,6 +272,11 @@ MODULE_REFERENCE KERNEL, 'KERNEL'
         dw MODULE_TABLE - HEADER, IMPORTED_NAMES - HEADER
         dd NON_RESIDENT
         dw export_count, SHIFT, 0
+    %ifdef FOR_WINDOWS_2           ; marked as ready for 3.0, or the user is warned
+        db 2, 2
+        dw 0, 0, 0, 0x0203
+    %else
         db 2, 0
         dw 0, 0, 0, 0x030a
+    %endif
 %endmacro

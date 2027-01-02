@@ -29,6 +29,8 @@ class Dos
     static constexpr unsigned StandardHandles = 5; // input, output, error, AUX, PRN
     static constexpr unsigned FirstHandles = 20;
 
+    // Whether DOS has a function with this number in AH. What it does not have is no error there, only AL is 0 (program `notdos`).
+    static constexpr bool HasFunction(unsigned number) { return number != 0x6b && number <= 0x6c; }
     struct OpenFile
     {
         std::shared_ptr<DiskFile> file;
@@ -118,6 +120,7 @@ class Dos
     DosError DiskParameters(const Registers &r, unsigned drive) const;
     DosError DiskBlock(unsigned drive, uint32_t &block);
     DosError FreeSpace(Registers &r, unsigned drive) const;
+    DosError TellKindOfDisk(Registers &r, unsigned drive);
     DosError FileTime(Registers &r);
     DosError FindByBlock(Registers &r, bool &known);
     timeval Now();
@@ -132,7 +135,7 @@ class Dos
     uint32_t ticks = 0; // as they should be in the BIOS data
     // In the memory below 1 MB that DOS has on a PC
     static constexpr uint32_t OwnPlace = 0x700, OwnSize = 0x30;
-    static constexpr uint16_t AtWork = 0x24; // in it
+    static constexpr uint16_t AtWork = 0x24, KindOfDisk = 0x25; // in it
     uint16_t OwnSegment();
     uint16_t own_selector = 0;
     // Of the drives that are nobody's current one: all programs share them, as in DOS.

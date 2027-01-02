@@ -311,6 +311,13 @@ start:
     logd "LongPtrAdd", dx, ax
     kernel GetSelectorBase, si
     logd "base after it", dx, ax
+    kernel SetSelectorLimit, si, dword 0xfffff ; its end goes beyond the 64 MB that neo3x has
+    kernel SetSelectorBase, si, dword 0x3f80000
+    kernel LongPtrAdd, si, word 0, dword 0x10000
+    sub dx, si
+    logd "LongPtrAdd near the end", dx, ax
+    kernel GetSelectorBase, si
+    logd "base after it", dx, ax
     kernel FreeSelector, si
     note "end"
     mov ax, 0x4c00

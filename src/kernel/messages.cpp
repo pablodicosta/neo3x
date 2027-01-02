@@ -148,9 +148,9 @@ std::string Kernel::Callers() const
     return text;
 }
 
-void Kernel::ReportMissingFunction(const std::string &function) const
+void Kernel::ReportMissingFunction(const std::string &function, const std::string &outcome) const
 {
-    Report(CallerPlace() + " called " + function + ", which neo3x does not have; the program got an error back");
+    Report(CallerPlace() + " called " + function + ", which neo3x does not have; " + outcome);
 }
 
 std::string Kernel::TextOf(const CallLog::Record &call) const
@@ -377,11 +377,12 @@ std::string Kernel::WhyNotFound(std::string_view name, DosError error) const
     return "there is no " + (full == name ? "such file" : "file " + full) + on_linux + (searched ? ", and none of that name in " + SearchedFolders() : "");
 }
 
-std::string Kernel::WhyLibraryMissing(const std::string &name) const
+std::string Kernel::WhyLibraryMissing(const std::string &file) const
 {
+    const std::string name = file.substr(0, file.rfind('.'));
     if (IsWindowsPart(name))
         return "it needs " + name + ", a part of Windows that was not started, because of --kernel-only";
-    return "it needs the library " + name + ".DLL, which is not in " + SearchedFolders();
+    return "it needs the library " + file + ", which is not in " + SearchedFolders();
 }
 
 // Each once, if there are several
@@ -389,11 +390,11 @@ std::string Kernel::ListMissing(const MissingLibraries &libraries) const
 {
     std::string text;
     std::vector<std::string> listed;
-    for (const auto &[name, importer] : libraries)
-        if (!IsWindowsPart(name) && std::find(listed.begin(), listed.end(), name) == listed.end())
+    for (const auto &[file, importer] : libraries)
+        if (!IsWindowsPart(file.substr(0, file.rfind('.'))) && std::find(listed.begin(), listed.end(), file) == listed.end())
         {
-            text.append(NextLine).append("  ").append(name).append(".DLL, for ").append(importer);
-            listed.push_back(name);
+            text.append(NextLine).append("  ").append(file).append(", for ").append(importer);
+            listed.push_back(file);
         }
     return listed.size() > 1 ? NextLine + std::to_string(listed.size()) + " libraries are missing:" + text : "";
 }
